@@ -59,9 +59,8 @@ defmodule Mix.Tasks.Dala.Emulators do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
-    {opts, _, _} = OptionParser.parse(args, switches: @switches)
+    DalaDev.CLI.configure_output([])
+    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
     cond do
       opts[:start] -> do_start(opts)
@@ -196,16 +195,18 @@ defmodule Mix.Tasks.Dala.Emulators do
 
     case Emulators.start_android(avd_name, extra) do
       :ok ->
-        DalaDev.Output.success(
-          "Started. (boots in background — `adb wait-for-device` to block)"
-        )
+        DalaDev.Output.success("Started. (boots in background — `adb wait-for-device` to block)")
 
       {:error, reason} ->
         Mix.raise(reason)
     end
   end
 
-  defp start_resolved({:android, %Emulators{name: avd_name, running: true, serial: serial}}, _opts, _extra) do
+  defp start_resolved(
+         {:android, %Emulators{name: avd_name, running: true, serial: serial}},
+         _opts,
+         _extra
+       ) do
     DalaDev.Output.info("Already running: #{avd_name} (#{serial})")
   end
 
@@ -229,7 +230,9 @@ defmodule Mix.Tasks.Dala.Emulators do
   end
 
   defp start_resolved(:not_found, opts, _extra) do
-    Mix.raise("No emulator/simulator matched #{inspect(opts[:id])}. Run `mix dala.emulators --list`.")
+    Mix.raise(
+      "No emulator/simulator matched #{inspect(opts[:id])}. Run `mix dala.emulators --list`."
+    )
   end
 
   defp describe_extra([]), do: ""
@@ -376,7 +379,6 @@ defmodule Mix.Tasks.Dala.Emulators do
     fake = %Device{platform: :ios, type: :simulator, serial: udid}
     Device.match_id?(fake, id)
   end
-
 
   defp pad(s, n) do
     pad_len = max(n - String.length(s), 0)

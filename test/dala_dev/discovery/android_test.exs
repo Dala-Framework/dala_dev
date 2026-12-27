@@ -11,7 +11,14 @@ defmodule DalaDev.Discovery.AndroidTest do
       R5CW3089HVB            device product:star2q model:SM-G991B device:r0s
       """
 
-      assert [%Device{platform: :android, serial: "R5CW3089HVB", type: :physical, status: :discovered}] =
+      assert [
+               %Device{
+                 platform: :android,
+                 serial: "R5CW3089HVB",
+                 type: :physical,
+                 status: :discovered
+               }
+             ] =
                Android.parse_devices_output(output)
     end
 

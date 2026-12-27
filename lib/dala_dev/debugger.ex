@@ -218,13 +218,13 @@ defmodule DalaDev.Debugger do
 
     report = %{
       node: node(),
-      total: format_bytes(Keyword.get(mem, :total, 0)),
-      processes: format_bytes(Keyword.get(mem, :processes_used, 0)),
-      system: format_bytes(Keyword.get(mem, :system, 0)),
-      atom: format_bytes(Keyword.get(mem, :atom_used, 0)),
-      binary: format_bytes(Keyword.get(mem, :binary, 0)),
-      code: format_bytes(Keyword.get(mem, :code, 0)),
-      ets: format_bytes(Keyword.get(mem, :ets, 0)),
+      total: DalaDev.Utils.format_bytes(Keyword.get(mem, :total, 0)),
+      processes: DalaDev.Utils.format_bytes(Keyword.get(mem, :processes_used, 0)),
+      system: DalaDev.Utils.format_bytes(Keyword.get(mem, :system, 0)),
+      atom: DalaDev.Utils.format_bytes(Keyword.get(mem, :atom_used, 0)),
+      binary: DalaDev.Utils.format_bytes(Keyword.get(mem, :binary, 0)),
+      code: DalaDev.Utils.format_bytes(Keyword.get(mem, :code, 0)),
+      ets: DalaDev.Utils.format_bytes(Keyword.get(mem, :ets, 0)),
       raw: mem
     }
 
@@ -393,15 +393,4 @@ defmodule DalaDev.Debugger do
 
   defp format_mfa({mod, fun, arity}), do: "#{inspect(mod)}.#{fun}/#{arity}"
   defp format_mfa(other), do: inspect(other)
-
-  defp format_bytes(bytes) when bytes < 1024, do: "#{bytes} B"
-
-  defp format_bytes(bytes) when bytes < 1024 * 1024,
-    do: "#{Float.round(bytes / 1024, 1)} KB"
-
-  defp format_bytes(bytes) when bytes < 1024 * 1024 * 1024,
-    do: "#{Float.round(bytes / (1024 * 1024), 1)} MB"
-
-  defp format_bytes(bytes),
-    do: "#{Float.round(bytes / (1024 * 1024 * 1024), 1)} GB"
 end

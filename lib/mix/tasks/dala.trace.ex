@@ -37,13 +37,12 @@ defmodule Mix.Tasks.Dala.Trace do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
 
     Mix.Task.run("app.config")
 
     {parsed_opts, _} =
-      OptionParser.parse(args,
+      DalaDev.CLI.parse(args,
         strict: [
           node: :keep,
           export: :string,
@@ -127,7 +126,9 @@ defmodule Mix.Tasks.Dala.Trace do
 
   defp print_traces(traces) do
     Enum.each(traces, fn trace ->
-      DalaDev.Output.info("[#{trace[:type]}] #{trace[:module]}.#{trace[:function]} - #{trace[:pid]}")
+      DalaDev.Output.info(
+        "[#{trace[:type]}] #{trace[:module]}.#{trace[:function]} - #{trace[:pid]}"
+      )
     end)
   end
 end

@@ -98,10 +98,7 @@ defmodule DalaDev.Bench.ADBHelper do
   """
   @spec run(String.t(), [String.t()]) :: {:ok, String.t()} | {:error, String.t()}
   def run(serial, args) do
-    case System.cmd("adb", ["-s", serial | args], stderr_to_stdout: true) do
-      {out, 0} -> {:ok, String.trim(out)}
-      {out, _} -> {:error, String.trim(out)}
-    end
+    DalaDev.Cmd.run("adb", ["-s", serial | args], stderr_to_stdout: true)
   end
 
   @doc """
@@ -109,8 +106,10 @@ defmodule DalaDev.Bench.ADBHelper do
   """
   @spec run_raw(String.t(), [String.t()]) :: String.t()
   def run_raw(serial, args) do
-    {out, _} = System.cmd("adb", ["-s", serial | args], stderr_to_stdout: true)
-    out
+    case DalaDev.Cmd.exec("adb", ["-s", serial | args], stderr_to_stdout: true) do
+      {:ok, {out, _}} -> out
+      {:error, _} -> ""
+    end
   end
 
   @doc """

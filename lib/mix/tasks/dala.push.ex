@@ -26,11 +26,10 @@ defmodule Mix.Tasks.Dala.Push do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
 
     {opts, _, _} =
-      OptionParser.parse(args,
+      DalaDev.CLI.parse(args,
         switches: [all: :boolean, cookie: :string, device: :string],
         aliases: [c: :cookie, d: :device]
       )

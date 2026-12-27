@@ -85,7 +85,7 @@ defmodule Mix.Tasks.Dala.Enable do
 
   @impl Mix.Task
   def run([]) do
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
 
     DalaDev.Output.error("Usage: mix dala.enable FEATURE [FEATURE ...]")
     DalaDev.Output.info("Valid features: #{Enum.join(@valid_features, ", ")}")
@@ -93,10 +93,9 @@ defmodule Mix.Tasks.Dala.Enable do
   end
 
   def run(argv) do
-    argv = DalaDev.Utils.normalize_cli_args(argv || [])
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
 
-    {_opts, features, _} = OptionParser.parse(argv, strict: [])
+    {_opts, features, _} = DalaDev.CLI.parse(argv, strict: [])
 
     project_dir = File.cwd!()
 

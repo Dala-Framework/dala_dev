@@ -52,11 +52,10 @@ defmodule Mix.Tasks.Dala.Watch do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
 
     {opts, _, _} =
-      OptionParser.parse(args,
+      DalaDev.CLI.parse(args,
         switches: [cookie: :string, debounce: :integer, interval: :integer],
         aliases: [c: :cookie]
       )
@@ -67,7 +66,6 @@ defmodule Mix.Tasks.Dala.Watch do
 
     File.mkdir_p!("_build")
     File.write!(@pid_file, to_string(:os.getpid()))
-
 
     DalaDev.Output.step("dala.watch — watching lib/ for changes (Ctrl-C to stop)")
 

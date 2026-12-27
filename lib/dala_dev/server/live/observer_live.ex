@@ -218,13 +218,7 @@ defmodule DalaDev.Server.ObserverLive do
   end
 
   defp format_bytes(nil), do: "0 B"
-  defp format_bytes(bytes) when bytes < 1024, do: "#{bytes} B"
-  defp format_bytes(bytes) when bytes < 1024 * 1024, do: "#{Float.round(bytes / 1024, 1)} KB"
-
-  defp format_bytes(bytes) when bytes < 1024 * 1024 * 1024,
-    do: "#{Float.round(bytes / (1024 * 1024), 1)} MB"
-
-  defp format_bytes(bytes), do: "#{Float.round(bytes / (1024 * 1024 * 1024), 1)} GB"
+  defp format_bytes(bytes), do: DalaDev.Utils.format_bytes(bytes)
 
   defp format_uptime(nil), do: "N/A"
 

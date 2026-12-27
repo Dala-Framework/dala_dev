@@ -66,9 +66,8 @@ defmodule Mix.Tasks.Dala.Cache do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
-    {opts, _, _} = OptionParser.parse(args, switches: @switches)
+    DalaDev.CLI.configure_output([])
+    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
     targets = resolve_targets(opts)
 
@@ -78,7 +77,10 @@ defmodule Mix.Tasks.Dala.Cache do
     cond do
       opts[:clear] != true ->
         DalaDev.Output.info("")
-        DalaDev.Output.hint("(read-only — pass --clear to delete; add --include-transitive to widen)")
+
+        DalaDev.Output.hint(
+          "(read-only — pass --clear to delete; add --include-transitive to widen)"
+        )
 
       opts[:dry_run] == true ->
         DalaDev.Output.info("")
@@ -285,9 +287,7 @@ defmodule Mix.Tasks.Dala.Cache do
             DalaDev.Output.success("deleted #{t.path}")
 
           {:error, reason, file} ->
-            DalaDev.Output.error(
-              "failed #{t.path} — #{inspect(reason)} (#{file})"
-            )
+            DalaDev.Output.error("failed #{t.path} — #{inspect(reason)} (#{file})")
         end
       end
     end)

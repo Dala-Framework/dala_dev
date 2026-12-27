@@ -37,10 +37,9 @@ defmodule Mix.Tasks.Dala.FileLs do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
 
-    {opts, positional, _} = OptionParser.parse(args, switches: @switches)
+    {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
 
     remote_path =
       case positional do

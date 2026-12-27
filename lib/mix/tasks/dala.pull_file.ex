@@ -30,9 +30,8 @@ defmodule Mix.Tasks.Dala.PullFile do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
-    {opts, positional, _} = OptionParser.parse(args, switches: @switches)
+    DalaDev.CLI.configure_output([])
+    {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
 
     case positional do
       [remote_path, local_path] ->

@@ -93,9 +93,16 @@ These are the commands users run via `mix dala.<task>`:
 
 - **`DalaDev.Discovery.Android`** — Discovers Android devices via `adb`, parses device listings
 - **`DalaDev.Discovery.IOS`** — Discovers iOS simulators and devices via `xcrun simctl` and `devicectl`
-- **`DalaDev.NativeBuild`** — Cross-compilation logic for Android (arm64/arm32) and iOS (simulator/device)
+- **`DalaDev.NativeBuild`** — Cross-compilation logic for Android (arm64/arm32) and iOS (simulator/device); facade over extracted helpers
+- **`DalaDev.Build.Config`** — dala.exs loading, elixir-lib resolution, SDK dir reading (used by `NativeBuild` facade)
+- **`DalaDev.Build.Targets`** — platform narrowing, iOS target selection, toolchain detection, physical-device detection, serial filtering (used by `NativeBuild` facade)
+- **`DalaDev.Build.Ios.Script`** — generated iOS physical-device build script (`build_device.sh`) body
 - **`DalaDev.OtpDownloader`** — Downloads and caches pre-built OTP tarballs for mobile platforms
-- **`DalaDev.Deployer`** — Handles the deployment pipeline: build → package → install → launch
+- **`DalaDev.Deployer`** — Handles the deployment pipeline: build → package → install → launch; facade over extracted helpers
+- **`DalaDev.Deploy.Beams`** — BEAM dir collection/counting and crypto shim generation (used by `Deployer` facade)
+- **`DalaDev.Deploy.Dist`** — local dist setup and dist push helpers
+- **`DalaDev.Deploy.Android`** — Android deploy/push/restart helpers (used by `Deployer` facade)
+- **`DalaDev.Deploy.Ios`** — iOS simulator/physical deploy helpers (used by `Deployer` facade)
 - **`DalaDev.HotPush`** — Hot-pushes changed BEAM modules via RPC (no restart)
 - **`DalaDev.Emulators`** — Manages emulator lifecycle and configuration
 - **`DalaDev.Connector`** — Discovery → tunnel → restart → connect orchestration
@@ -681,9 +688,11 @@ Many of these functions contain parsing logic or platform-specific narrowing log
 - `DalaDev.Discovery.Android.parse_devices_output/1` — Parses `adb devices -l` output
 
 **iOS device/simulator discovery**:
-- `DalaDev.Discovery.IOS.parse_simctl_json/1` — Parses `xcrun simctl list -j` JSON output
-- `DalaDev.Discovery.IOS.parse_simctl_text/1` — Parses text output from simctl
-- `DalaDev.Discovery.IOS.parse_runtime_version/1` — Extracts iOS runtime version info
+- `DalaDev.Discovery.IOS.parse_simctl_json/1` — Parses `xcrun simctl list -j` JSON output (delegates to `DalaDev.Discovery.IOS.Parsing`)
+- `DalaDev.Discovery.IOS.parse_simctl_text/1` — Parses text output from simctl (delegates to `DalaDev.Discovery.IOS.Parsing`)
+- `DalaDev.Discovery.IOS.parse_runtime_version/1` — Extracts iOS runtime version info (delegates to `DalaDev.Discovery.IOS.Parsing`)
+- `DalaDev.Discovery.IOS.Devices.*` — simulator/physical listing, LAN/EPMD discovery, IPv4 resolution (behind `DalaDev.Discovery.IOS` facade)
+- `DalaDev.Discovery.IOS.Control.*` — iOS simulator/device control helpers (`launch_app/3`, `terminate_app/2`, `restart_app_physical/2`, `enable_accessibility/1`) behind the `DalaDev.Discovery.IOS` facade
 
 ### Build and Platform Logic
 
@@ -807,9 +816,21 @@ Many of these functions contain parsing logic or platform-specific narrowing log
 
 **Shared utilities**:
 - `DalaDev.Utils.compile_regex/2` — Centralized regex compilation
-- `DalaDev.Utils.run_adb_with_timeout/2` — ADB command with timeout protection (runs `adb` directly with no shell, kills the process on timeout; works on macOS/Linux/Windows without GNU `timeout`; `opts[:exec]` overrides execution — test seam)
+- `DalaDev.Utils.run_adb_with_timeout/2` — ADB command with timeout protection (runs `adb` directly with no shell, kills the process on timeout; works on macOS/Linux/Windows without GNU `timeout`; `opts[:exec]` overrides execution — test seam; delegates to `DalaDev.Cmd`)
+- `DalaDev.Utils.run_adb_for_device/3` — Same with `-s <serial>` prepended
+- `DalaDev.Utils.format_bytes/1` — Canonical human-readable byte formatter ("512 B", "1.5 KB")
+- `DalaDev.Utils.format_compact_bytes/1` — Compact formatter ("512B", "1.5K", "2.0M")
 - `DalaDev.Utils.parse_adb_devices_output/1` — Parses ADB devices output
 - `DalaDev.Utils.normalize_cli_args/1` — Rewrites underscored long flags (`--dry_run`) to hyphenated form before OptionParser; call at the top of every Mix task run/1
+
+**Command execution**:
+- `DalaDev.Cmd.exec/3` — Runs an external command and returns raw `{:ok, {output, exit_code}} | {:error, reason}`; options `timeout:`, `stderr_to_stdout:`, `cd:`, `env:`, injectable `exec:` seam
+- `DalaDev.Cmd.run/3` — Like `exec/3` but returns trimmed `{:ok, output} | {:error, output | :timeout | {:crashed, reason}}`
+
+**CLI parsing**:
+- `DalaDev.CLI.parse/2` — Normalizes argv (`Utils.normalize_cli_args/1`) then `OptionParser.parse/2`; returns `{opts, positional, invalid}`
+- `DalaDev.CLI.parse!/2` — Strict variant (raises on invalid options)
+- `DalaDev.CLI.configure_output/1` — Applies `--quiet`/`--json` opts via `DalaDev.Output.configure/1`
 
 ### Output and CLI Ergonomics
 
@@ -817,7 +838,7 @@ Many of these functions contain parsing logic or platform-specific narrowing log
 - `DalaDev.Output.configure/1` — Sets `--quiet` / `--json` mode (call at top of each Mix task)
 - `DalaDev.Output.step/2`, `info/1`, `success/1`, `warn/1`, `error/1`, `hint/1` — Semantic output helpers; use these instead of raw `IO.puts`
 - `DalaDev.Output.timed/2` — Wraps a long operation, prints elapsed time
-- `DalaDev.Output.format_elapsed/1`, `format_bytes/1` — Human-readable formatting
+- `DalaDev.Output.format_elapsed/1`, `format_bytes/1` — Human-readable formatting (`format_bytes/1` delegates to `DalaDev.Utils.format_bytes/1`)
 
 **Dev server dependency guard**:
 - `DalaDev.ServerDeps.ensure_available!/0` — Raises with install hint when optional Phoenix deps are missing
@@ -887,6 +908,15 @@ Many of these functions contain parsing logic or platform-specific narrowing log
 
 **Android release build**:
 - `Mix.Tasks.Dala.Release.Android.format_size/1` — Formats file sizes for release notes
+
+**iOS release/build helpers**:
+- `DalaDev.Release.build_ipa/1` — Builds a signed iOS `.ipa` (facade; delegates to `DalaDev.Release.Ios`)
+- `DalaDev.Release.resolve_distribution_signing/1` — Resolves distribution identity/profile (delegates to `DalaDev.Release.Signing`)
+- `DalaDev.Release.parse_mobileprovision/1` — Parses provisioning profile metadata (delegates to `DalaDev.Release.Signing`)
+- `DalaDev.Release.Script.release_device_sh/0` — Generated release shell script body
+
+**Battery bench helpers**:
+- `DalaDev.Bench.Flags.resolve_build_flags/1` / `describe_mode/1` — Shared battery-bench flag resolution (used by both bench task public seams)
 
 ### Dala Runtime Reference
 

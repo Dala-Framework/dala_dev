@@ -49,6 +49,22 @@ defmodule DalaDev.UtilsTest do
     end
   end
 
+  describe "format_compact_bytes/1" do
+    test "formats bytes without space" do
+      assert DalaDev.Utils.format_compact_bytes(0) == "0B"
+      assert DalaDev.Utils.format_compact_bytes(512) == "512B"
+    end
+
+    test "formats kilobytes as K" do
+      assert DalaDev.Utils.format_compact_bytes(1024) == "1.0K"
+      assert DalaDev.Utils.format_compact_bytes(1536) == "1.5K"
+    end
+
+    test "formats megabytes as M" do
+      assert DalaDev.Utils.format_compact_bytes(1024 * 1024) == "1.0M"
+    end
+  end
+
   describe "ensure_dir/1" do
     test "creates directory if not exists" do
       path = Path.join(System.tmp_dir!(), "dala_test_#{:erlang.unique_integer([:positive])}")
@@ -167,6 +183,13 @@ defmodule DalaDev.UtilsTest do
       )
 
       assert_received {:opts, [stderr_to_stdout: false]}
+    end
+
+    test "formats executor crashes as adb crashed errors" do
+      assert {:error, "adb crashed: " <> _} =
+               DalaDev.Utils.run_adb_with_timeout(["x"],
+                 exec: fn _args, _opts -> raise "kaboom" end
+               )
     end
   end
 

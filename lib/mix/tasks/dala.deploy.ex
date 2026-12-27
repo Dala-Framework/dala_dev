@@ -96,10 +96,9 @@ defmodule Mix.Tasks.Dala.Deploy do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    {opts, _, _} = OptionParser.parse(args, switches: @switches)
+    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    DalaDev.Output.configure(quiet: opts[:quiet], json: opts[:json])
+    DalaDev.CLI.configure_output(opts)
 
     restart = Keyword.get(opts, :restart, true)
     native = Keyword.get(opts, :native, false)

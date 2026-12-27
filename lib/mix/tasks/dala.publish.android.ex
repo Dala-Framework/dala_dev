@@ -74,11 +74,9 @@ defmodule Mix.Tasks.Dala.Publish.Android do
 
   @impl Mix.Task
   def run(argv) do
-    argv = DalaDev.Utils.normalize_cli_args(argv || [])
+    DalaDev.CLI.configure_output([])
 
-    DalaDev.Output.configure([])
-
-    {opts, args, _} = OptionParser.parse(argv, switches: @switches)
+    {opts, args, _} = DalaDev.CLI.parse(argv, switches: @switches)
 
     unless File.dir?("android") do
       Mix.raise("No android/ directory found. Run from the root of a dala Android project.")
@@ -266,9 +264,7 @@ defmodule Mix.Tasks.Dala.Publish.Android do
     # The actual implementation depends on gcloud's support for Play Console
     DalaDev.Output.info("")
 
-    DalaDev.Output.warn(
-      "gcloud support for Play Console uploads may require additional setup."
-    )
+    DalaDev.Output.warn("gcloud support for Play Console uploads may require additional setup.")
 
     DalaDev.Output.info("")
     DalaDev.Output.info("Please upload manually via Google Play Console:")
@@ -280,5 +276,4 @@ defmodule Mix.Tasks.Dala.Publish.Android do
     DalaDev.Output.info("")
     DalaDev.Output.hint("Or use the Play Console API client library for Elixir.")
   end
-
 end

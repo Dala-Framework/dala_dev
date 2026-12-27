@@ -142,13 +142,7 @@ defmodule DalaDev.Server.ObserverLive.Load do
   end
 
   defp format_bytes(nil), do: "0 B"
-  defp format_bytes(bytes) when is_integer(bytes) and bytes < 1024, do: "#{bytes} B"
-
-  defp format_bytes(bytes) when is_integer(bytes) and bytes < 1024 * 1024,
-    do: "#{Float.round(bytes / 1024, 1)} KB"
-
-  defp format_bytes(bytes) when is_integer(bytes),
-    do: "#{Float.round(bytes / (1024 * 1024 * 1024), 1)} GB"
+  defp format_bytes(bytes) when is_integer(bytes), do: DalaDev.Utils.format_bytes(bytes)
 
   # :erlang.statistics(:io) returns {{:input, n}, {:output, n}} — the template
   # passes elem(io, 0) which is the tagged tuple, not a byte count.

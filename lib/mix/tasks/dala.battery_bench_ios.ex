@@ -143,9 +143,8 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
-    {opts, _, _} = OptionParser.parse(args, switches: @switches)
+    DalaDev.CLI.configure_output([])
+    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
     unless match?({:unix, :darwin}, :os.type()) do
       Mix.raise("dala.battery_bench_ios requires macOS.")
@@ -268,7 +267,9 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
       hint_wifi_ip(node, opts[:wifi_ip])
 
       if opts[:no_keep_alive] do
-        DalaDev.Output.info("(skipping background keep-alive — iOS will suspend the app when locked)")
+        DalaDev.Output.info(
+          "(skipping background keep-alive — iOS will suspend the app when locked)"
+        )
       else
         DalaDev.Output.step("Starting background keep-alive (silent audio session)...")
         :rpc.call(node, :dala_nif, :background_keep_alive, [], 5000)
@@ -336,7 +337,10 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
 
     screen_locked =
       if node do
-        DalaDev.Output.step("Step 1 of 2 — Unplug the USB cable (if connected), then press Enter.")
+        DalaDev.Output.step(
+          "Step 1 of 2 — Unplug the USB cable (if connected), then press Enter."
+        )
+
         IO.gets("")
         DalaDev.Output.info("")
         DalaDev.Output.step("Step 2 of 2 — Locking the screen now...")
@@ -344,8 +348,14 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
         DalaDev.Output.info("")
         result
       else
-        DalaDev.Output.info(">>> Unplug the USB cable (if connected), keep the screen ON, then press Enter.")
-        DalaDev.Output.warn("(BEAM not connected — battery reads require USB or an active screen.)")
+        DalaDev.Output.info(
+          ">>> Unplug the USB cable (if connected), keep the screen ON, then press Enter."
+        )
+
+        DalaDev.Output.warn(
+          "(BEAM not connected — battery reads require USB or an active screen.)"
+        )
+
         IO.gets("")
         false
       end
@@ -385,7 +395,9 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
     if observer.subscribed? do
       DalaDev.Output.info("Subscribed to Dala.Device.Device events on #{inspect(node)}")
     else
-      DalaDev.Output.warn("(Dala.Device.Device events not available — using expected screen state)")
+      DalaDev.Output.warn(
+        "(Dala.Device.Device events not available — using expected screen state)"
+      )
     end
 
     {final_log, final_reconnector, _final_observer} =
@@ -449,7 +461,10 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
 
     if is_nil(max_mah) do
       DalaDev.Output.info("")
-      DalaDev.Output.info("Note: BatteryMaxCapacity unavailable; showing percentage. 1% ≈ 40–60 mAh.")
+
+      DalaDev.Output.info(
+        "Note: BatteryMaxCapacity unavailable; showing percentage. 1% ≈ 40–60 mAh."
+      )
     end
 
     DalaDev.Output.info("")
@@ -491,74 +506,41 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
   # snapshot, prints a one-line trace, logs it, and runs the reconnector.
   # Returns updated {log, reconnector, observer} for the next tick.
   defp poll_tick(_iter, log, reconnector, observer, opts) do
-    elapsed_sec = System.monotonic_time(:second) - opts[:start_time]
-    elapsed_min = Float.round(elapsed_sec / 60, 1)
-    ts = time_string()
+    DalaDev.Bench.Session.tick(
+      observer,
+      log,
+      reconnector,
+      opts,
+      fn ->
+        Probe.snapshot(
+          node: opts[:node],
+          host: opts[:wifi_ip] || derive_host_from_node(opts[:node]),
+          hw_udid: opts[:hw_udid],
+          device_id: opts[:device_id],
+          app_pid: opts[:app_pid],
+          expected_screen: opts[:expected_screen]
+        )
+      end,
+      fn %{ts: ts, elapsed_min: elapsed_min, elapsed_sec: elapsed_sec, probe: probe, fragment: fragment} ->
+        case probe.battery_pct do
+          nil ->
+            "  [#{ts}] #{elapsed_min}/#{opts[:total_min]} min — #{fragment}"
 
-    # Drain any buffered Dala.Device.Device events first so the probe reflects
-    # ground-truth screen/app state.
-    observer = DeviceObserver.consume_messages(observer)
+          pct ->
+            drain = opts[:start_val] - pct
 
-    probe =
-      Probe.snapshot(
-        node: opts[:node],
-        host: opts[:wifi_ip] || derive_host_from_node(opts[:node]),
-        hw_udid: opts[:hw_udid],
-        device_id: opts[:device_id],
-        app_pid: opts[:app_pid],
-        expected_screen: opts[:expected_screen]
-      )
+            rate_str =
+              if elapsed_sec > 30 do
+                rate = Float.round(drain * 3600 / elapsed_sec, 1)
+                " @ #{rate} #{opts[:unit]}/hr"
+              else
+                ""
+              end
 
-    # Apply observer's authoritative screen/app state on top of the probe.
-    probe = DeviceObserver.apply_to_probe(observer, probe)
-
-    log = if log, do: Logger.append(log, probe), else: log
-
-    # Render the live line.
-    fragment = Probe.format(probe)
-
-    line =
-      case probe.battery_pct do
-        nil ->
-          "  [#{ts}] #{elapsed_min}/#{opts[:total_min]} min — #{fragment}"
-
-        pct ->
-          drain = opts[:start_val] - pct
-
-          rate_str =
-            if elapsed_sec > 30 do
-              rate = Float.round(drain * 3600 / elapsed_sec, 1)
-              " @ #{rate} #{opts[:unit]}/hr"
-            else
-              ""
-            end
-
-          "  [#{ts}] #{elapsed_min}/#{opts[:total_min]} min — #{fragment} (−#{Float.round(drain * 1.0, 1)} #{opts[:unit]}#{rate_str})"
+            "  [#{ts}] #{elapsed_min}/#{opts[:total_min]} min — #{fragment} (−#{Float.round(drain * 1.0, 1)} #{opts[:unit]}#{rate_str})"
+        end
       end
-
-    DalaDev.Output.info(line)
-
-    # Reconnect logic — attempt Node.connect when in a recoverable state.
-    now_ms = System.monotonic_time(:millisecond)
-
-    reconnector =
-      case Reconnector.tick(reconnector, probe, now_ms) do
-        {:no_action, r} ->
-          r
-
-        {:attempt, r} ->
-          if opts[:node] && Node.connect(opts[:node]) do
-            DalaDev.Output.success(
-              "↻ reconnected to #{opts[:node]} (attempt #{r.attempts}, total #{r.total_reconnects + 1})"
-            )
-
-            Reconnector.record_success(r)
-          else
-            r
-          end
-      end
-
-    {log, reconnector, observer}
+    )
   end
 
   # Optional precise final-battery read via ideviceinfo over USB. iOS clamps
@@ -568,7 +550,9 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
   defp precise_final_read(nil), do: :ok
 
   defp precise_final_read(hw_udid) when is_binary(hw_udid) do
-    DalaDev.Output.warn("iOS reports battery in 5% increments. For 1% precision: plug in USB now.")
+    DalaDev.Output.warn(
+      "iOS reports battery in 5% increments. For 1% precision: plug in USB now."
+    )
 
     DalaDev.Output.info("Press Enter to read precise battery, or Ctrl-C to skip...")
 
@@ -670,7 +654,11 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
     DalaDev.Output.info("Scheme:   #{scheme}")
     DalaDev.Output.info("Duration: #{duration}s (#{div(duration, 60)} min)")
     DalaDev.Output.info("Mode:     #{describe_mode(opts)}")
-    DalaDev.Output.info("Flags:    #{if cflags == "", do: "(default Nerves tuning)", else: cflags}")
+
+    DalaDev.Output.info(
+      "Flags:    #{if cflags == "", do: "(default Nerves tuning)", else: cflags}"
+    )
+
     DalaDev.Output.info("Build:    #{if opts[:no_build], do: "skip (--no-build)", else: "yes"}")
     DalaDev.Output.info("")
 
@@ -683,49 +671,14 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
   @doc false
   @spec resolve_build_flags(keyword()) :: {String.t(), String.t() | nil}
   def resolve_build_flags(opts) do
-    cond do
-      opts[:no_beam] ->
-        {"-DNO_BEAM", nil}
-
-      opts[:flags] ->
-        header_dir = Path.join(System.tmp_dir!(), "dala_bench_flags_#{System.os_time(:second)}")
-        File.mkdir_p!(header_dir)
-        flags_list = String.split(opts[:flags], Regex.compile!("\\s+"), trim: true)
-        c_literals = Enum.map_join(flags_list, ", ", &~s("#{&1}"))
-
-        header =
-          "/* generated by mix dala.battery_bench_ios -- do not edit */\n" <>
-            "#define BEAM_EXTRA_FLAGS #{c_literals},\n"
-
-        File.write!(Path.join(header_dir, "dala_beam_flags.h"), header)
-        {"-DBEAM_USE_CUSTOM_FLAGS -I#{header_dir}", header_dir}
-
-      opts[:preset] ->
-        flag =
-          case opts[:preset] do
-            "untuned" -> "-DBEAM_UNTUNED"
-            "sbwt" -> "-DBEAM_SBWT_ONLY"
-            "nerves" -> "-DBEAM_FULL_NERVES"
-            other -> Mix.raise("Unknown preset #{inspect(other)}. Choose: untuned, sbwt, nerves")
-          end
-
-        {flag, nil}
-
-      true ->
-        {"", nil}
-    end
+    DalaDev.Bench.Flags.resolve_build_flags(
+      Keyword.put_new(opts, :header_label, "mix dala.battery_bench_ios")
+    )
   end
 
   @doc false
   @spec describe_mode(keyword()) :: String.t()
-  def describe_mode(opts) do
-    cond do
-      opts[:no_beam] -> "no-beam (baseline)"
-      opts[:flags] -> "custom flags: #{opts[:flags]}"
-      opts[:preset] -> "preset: #{opts[:preset]}"
-      true -> "default (Nerves tuning)"
-    end
-  end
+  def describe_mode(opts), do: DalaDev.Bench.Flags.describe_mode(opts)
 
   # ── Xcode build ──────────────────────────────────────────────────────────────
 
@@ -966,7 +919,9 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
   defp hint_wifi_ip_on_failure(_) do
     DalaDev.Output.hint("tip: if you know the iPhone's WiFi IP, pass `--wifi-ip <ip>` to")
 
-    DalaDev.Output.hint("tip: skip discovery entirely. `mix dala.devices` prints it after a deploy.")
+    DalaDev.Output.hint(
+      "tip: skip discovery entirely. `mix dala.devices` prints it after a deploy."
+    )
   end
 
   defp connect_beam_node(device_id, explicit_wifi_ip) do
@@ -1418,8 +1373,4 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
 
   defp app_name, do: Mix.Project.config()[:app] |> to_string()
 
-  defp time_string do
-    {{_y, _mo, _d}, {h, m, s}} = :calendar.local_time()
-    :io_lib.format("~2..0B:~2..0B:~2..0B", [h, m, s]) |> IO.iodata_to_binary()
-  end
 end

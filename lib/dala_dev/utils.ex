@@ -82,22 +82,31 @@ defmodule DalaDev.Utils do
   @spec run_adb_with_timeout(list(String.t()), keyword()) :: {:ok, String.t()} | {:error, term()}
   def run_adb_with_timeout(args, opts \\ []) do
     timeout = Keyword.get(opts, :timeout, 8000)
-    exec = Keyword.get(opts, :exec, &exec_adb/2)
 
-    task = Task.async(fn -> exec.(args, Keyword.take(opts, [:stderr_to_stdout])) end)
+    cmd_opts = [timeout: timeout]
 
-    case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
-      {:ok, {output, 0}} -> {:ok, String.trim(output)}
-      {:ok, {output, _exit_code}} -> {:error, String.trim(output)}
-      {:exit, reason} -> {:error, "adb crashed: #{inspect(reason)}"}
-      nil -> {:error, :timeout}
+    cmd_opts =
+      case Keyword.fetch(opts, :exec) do
+        {:ok, exec} ->
+          Keyword.put(cmd_opts, :exec, fn _cmd, cmd_args, exec_opts ->
+            exec.(cmd_args, Keyword.take(exec_opts, [:stderr_to_stdout]))
+          end)
+
+        :error ->
+          cmd_opts
+      end
+
+    cmd_opts =
+      case Keyword.fetch(opts, :stderr_to_stdout) do
+        {:ok, value} -> Keyword.put(cmd_opts, :stderr_to_stdout, value)
+        :error -> cmd_opts
+      end
+
+    case DalaDev.Cmd.run("adb", args, cmd_opts) do
+      {:ok, output} -> {:ok, output}
+      {:error, {:crashed, reason}} -> {:error, "adb crashed: #{inspect(reason)}"}
+      {:error, reason} -> {:error, reason}
     end
-  end
-
-  defp exec_adb(args, opts) do
-    System.cmd("adb", args, stderr_to_stdout: Keyword.get(opts, :stderr_to_stdout, true))
-  rescue
-    e -> {Exception.message(e), 127}
   end
 
   @doc """
@@ -168,4 +177,21 @@ defmodule DalaDev.Utils do
     do: "#{Float.round(bytes / (1024 * 1024), 1)} MB"
 
   def format_bytes(bytes), do: "#{Float.round(bytes / (1024 * 1024 * 1024), 1)} GB"
+
+  @doc """
+  Formats a byte size using the compact style ("512B", "1.5K", "2.0M").
+
+  Matches the historical `format_size/1` output of the Android release
+  tasks. Use `format_bytes/1` for the spaced style ("512 B", "1.5 KB").
+  """
+  @spec format_compact_bytes(non_neg_integer()) :: String.t()
+  def format_compact_bytes(bytes) when bytes >= 1024 * 1024 do
+    :io_lib.format("~.1fM", [bytes / (1024 * 1024)]) |> List.flatten() |> to_string()
+  end
+
+  def format_compact_bytes(bytes) when bytes >= 1024 do
+    :io_lib.format("~.1fK", [bytes / 1024]) |> List.flatten() |> to_string()
+  end
+
+  def format_compact_bytes(bytes), do: "#{bytes}B"
 end

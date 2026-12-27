@@ -147,14 +147,7 @@ defmodule DalaDev.Output do
 
   @doc "Formats a byte count as a human-readable string."
   @spec format_bytes(non_neg_integer()) :: String.t()
-  def format_bytes(bytes) when is_integer(bytes) do
-    cond do
-      bytes >= 1_073_741_824 -> "#{Float.round(bytes / 1_073_741_824, 1)} GB"
-      bytes >= 1_048_576 -> "#{Float.round(bytes / 1_048_576, 1)} MB"
-      bytes >= 1_024 -> "#{Float.round(bytes / 1_024, 1)} KB"
-      true -> "#{bytes} B"
-    end
-  end
+  def format_bytes(bytes), do: DalaDev.Utils.format_bytes(bytes)
 
   # ── Internals ────────────────────────────────────────────────────────────────
 

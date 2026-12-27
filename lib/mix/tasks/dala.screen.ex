@@ -53,10 +53,10 @@ defmodule Mix.Tasks.Dala.Screen do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
+
     {opts, _} =
-      OptionParser.parse!(args,
+      DalaDev.CLI.parse!(args,
         strict: [
           capture: :boolean,
           record: :boolean,

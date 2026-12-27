@@ -43,11 +43,10 @@ defmodule Mix.Tasks.Dala.Logs do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
 
     {opts, _} =
-      OptionParser.parse!(args,
+      DalaDev.CLI.parse!(args,
         strict: [
           node: [:string, :keep],
           level: :string,
@@ -154,7 +153,10 @@ defmodule Mix.Tasks.Dala.Logs do
 
     Enum.each(logs, fn entry ->
       meta = inspect(entry.metadata)
-      DalaDev.Output.info("#{entry.ts},#{entry.node},#{entry.level},\"#{entry.message}\",\"#{meta}\"")
+
+      DalaDev.Output.info(
+        "#{entry.ts},#{entry.node},#{entry.level},\"#{entry.message}\",\"#{meta}\""
+      )
     end)
   end
 

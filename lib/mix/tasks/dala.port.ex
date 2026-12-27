@@ -33,10 +33,9 @@ defmodule Mix.Tasks.Dala.Port do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    {opts, _, _} = OptionParser.parse(args, switches: @switches)
+    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    DalaDev.Output.configure(quiet: opts[:quiet], json: opts[:json])
+    DalaDev.CLI.configure_output(opts)
 
     entries =
       Ports.port_map()
@@ -103,7 +102,7 @@ defmodule Mix.Tasks.Dala.Port do
   @spec print_table([map()]) :: :ok | nil
   def print_table(entries) do
     max_device = entries |> Enum.map(&String.length(&1.device)) |> Enum.max()
-    max_kind = entries |> Enum.map(&(String.length(to_string(&1.kind)))) |> Enum.max()
+    max_kind = entries |> Enum.map(&String.length(to_string(&1.kind))) |> Enum.max()
 
     DalaDev.Output.info("")
 
@@ -122,7 +121,8 @@ defmodule Mix.Tasks.Dala.Port do
 
   defp status_label([]), do: "#{IO.ANSI.faint()}free#{IO.ANSI.reset()}"
 
-  defp status_label(pids), do: "#{IO.ANSI.yellow()}listening (pid #{Enum.join(pids, ",")})#{IO.ANSI.reset()}"
+  defp status_label(pids),
+    do: "#{IO.ANSI.yellow()}listening (pid #{Enum.join(pids, ",")})#{IO.ANSI.reset()}"
 
   @doc false
   @spec kill_squatters([map()]) :: :ok | nil

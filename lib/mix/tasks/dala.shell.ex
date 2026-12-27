@@ -34,10 +34,9 @@ defmodule Mix.Tasks.Dala.Shell do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    {opts, _, _} = OptionParser.parse(args, switches: @switches)
+    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    DalaDev.Output.configure(quiet: opts[:quiet], json: opts[:json])
+    DalaDev.CLI.configure_output(opts)
 
     bundle_id = opts[:bundle_id] || DalaDev.Config.bundle_id()
 
@@ -62,9 +61,7 @@ defmodule Mix.Tasks.Dala.Shell do
   @spec handle_plan(DalaDev.DeviceShell.command(), String.t(), String.t(), boolean()) ::
           :ok | nil
   def handle_plan(:unsupported, _label, _bundle, _exec?) do
-    DalaDev.Output.error(
-      "This device has no CLI-accessible app sandbox (physical iOS)."
-    )
+    DalaDev.Output.error("This device has no CLI-accessible app sandbox (physical iOS).")
 
     DalaDev.Output.hint("Use Files-app debugging or pull files with `mix dala.pull_file`.")
   end

@@ -69,7 +69,9 @@ defmodule Mix.Tasks.Dala.Devices do
       DalaDev.Output.info("")
       DalaDev.Output.info("For an iOS battery bench, use --wifi-ip with the device IP:")
 
-      DalaDev.Output.info("  mix dala.battery_bench_ios --no-build --wifi-ip #{physical_ios_with_ip.host_ip}")
+      DalaDev.Output.info(
+        "  mix dala.battery_bench_ios --no-build --wifi-ip #{physical_ios_with_ip.host_ip}"
+      )
     end
 
     if physical_android do

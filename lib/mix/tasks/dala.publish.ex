@@ -39,11 +39,9 @@ defmodule Mix.Tasks.Dala.Publish do
 
   @impl Mix.Task
   def run(argv) do
-    argv = DalaDev.Utils.normalize_cli_args(argv || [])
+    DalaDev.CLI.configure_output([])
 
-    DalaDev.Output.configure([])
-
-    {opts, args, _} = OptionParser.parse(argv, strict: @switches)
+    {opts, args, _} = DalaDev.CLI.parse(argv, strict: @switches)
 
     case :os.type() do
       {:unix, :darwin} ->
@@ -65,7 +63,11 @@ defmodule Mix.Tasks.Dala.Publish do
     DalaDev.Output.info("Issuer ID:  #{asc[:issuer_id]}")
     DalaDev.Output.info("Key path:   #{asc[:key_path]}")
     DalaDev.Output.info("")
-    DalaDev.Output.info("(altool may take a few minutes — IPA is uploaded then validated by Apple.)")
+
+    DalaDev.Output.info(
+      "(altool may take a few minutes — IPA is uploaded then validated by Apple.)"
+    )
+
     DalaDev.Output.info("")
 
     install_p8_for_altool!(asc[:key_path], asc[:key_id])
@@ -200,5 +202,4 @@ defmodule Mix.Tasks.Dala.Publish do
 
     :ok
   end
-
 end

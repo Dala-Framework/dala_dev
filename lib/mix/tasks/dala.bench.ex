@@ -33,11 +33,10 @@ defmodule Mix.Tasks.Dala.Bench do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
 
     {opts, _} =
-      OptionParser.parse!(args,
+      DalaDev.CLI.parse!(args,
         strict: [
           test: :string,
           compare: :string,
@@ -181,7 +180,7 @@ defmodule Mix.Tasks.Dala.Bench do
     #{name}:
       Wall time: #{stats.wall_time} μs
       Reductions: #{stats.reductions}
-      Memory: #{format_bytes(stats.memory)}
+      Memory: #{DalaDev.Utils.format_bytes(stats.memory)}
       Process count: #{stats.process_count}
       Message queue: #{stats.message_queue_len}
     """)
@@ -205,12 +204,4 @@ defmodule Mix.Tasks.Dala.Bench do
         DalaDev.Output.error("Failed to generate report: #{inspect(reason)}")
     end
   end
-
-  defp format_bytes(bytes) when bytes < 1024, do: "#{bytes} B"
-
-  defp format_bytes(bytes) when bytes < 1024 * 1024,
-    do: "#{Float.round(bytes / 1024, 1)} KB"
-
-  defp format_bytes(bytes),
-    do: "#{Float.round(bytes / (1024 * 1024), 1)} MB"
 end

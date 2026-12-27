@@ -20,10 +20,9 @@ defmodule Mix.Tasks.Dala.Location do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    {opts, positional, _} = OptionParser.parse(args, switches: @switches)
+    {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    DalaDev.Output.configure(quiet: opts[:quiet], json: opts[:json])
+    DalaDev.CLI.configure_output(opts)
 
     case positional do
       ["set", coords] ->
@@ -44,6 +43,7 @@ defmodule Mix.Tasks.Dala.Location do
   end
 
   defp handle_result({:ok, msg}), do: DalaDev.Output.success(msg)
+
   defp handle_result({:error, reason}) do
     DalaDev.Output.error(reason)
     DalaDev.Output.hint("Run `mix dala.devices` to check what kind of device is connected")

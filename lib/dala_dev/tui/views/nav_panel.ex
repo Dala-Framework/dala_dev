@@ -69,8 +69,10 @@ defmodule DalaDev.Tui.Views.NavPanel do
   defp format_remote(%Remote{} = remote) do
     status = if remote.error, do: "❌", else: "🟢"
     version = if remote.version, do: " v#{remote.version}", else: ""
+
     latency =
       if remote.latency_ms, do: " (#{remote.latency_ms |> Float.round(0) |> trunc()}ms)", else: ""
+
     "#{status} #{remote.node}#{version}#{latency}"
   end
 

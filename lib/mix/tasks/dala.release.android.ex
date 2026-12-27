@@ -64,9 +64,7 @@ defmodule Mix.Tasks.Dala.Release.Android do
           DalaDev.Output.info("Next steps:")
           DalaDev.Output.info("1. Test locally: mix dala.deploy --android")
 
-          DalaDev.Output.info(
-            "2. Upload to Google Play: mix dala.publish.android"
-          )
+          DalaDev.Output.info("2. Upload to Google Play: mix dala.publish.android")
         else
           Mix.raise("AAB not found at #{aab_path}. Build may have failed.")
         end
@@ -77,14 +75,5 @@ defmodule Mix.Tasks.Dala.Release.Android do
   end
 
   @spec format_size(non_neg_integer()) :: String.t()
-  def format_size(bytes) when bytes >= 1024 * 1024 do
-    :io_lib.format("~.1fM", [bytes / (1024 * 1024)]) |> List.flatten() |> to_string()
-  end
-
-  def format_size(bytes) when bytes >= 1024 do
-    :io_lib.format("~.1fK", [bytes / 1024]) |> List.flatten() |> to_string()
-  end
-
-  def format_size(bytes), do: "#{bytes}B"
-
+  def format_size(bytes), do: DalaDev.Utils.format_compact_bytes(bytes)
 end

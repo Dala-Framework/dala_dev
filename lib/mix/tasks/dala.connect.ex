@@ -108,11 +108,10 @@ defmodule Mix.Tasks.Dala.Connect do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
 
     {opts, _, _} =
-      OptionParser.parse(args,
+      DalaDev.CLI.parse(args,
         switches: [iex: :boolean, cookie: :string, name: :string],
         aliases: [c: :cookie, n: :name]
       )

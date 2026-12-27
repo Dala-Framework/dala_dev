@@ -22,7 +22,14 @@ defmodule DalaDev.ScreenBaseline do
 
   @type compare_result ::
           {:ok, :match}
-          | {:ok, {:changed, %{baseline: String.t(), current: String.t(), size_a: pos_integer(), size_b: pos_integer()}}}
+          | {:ok,
+             {:changed,
+              %{
+                baseline: String.t(),
+                current: String.t(),
+                size_a: pos_integer(),
+                size_b: pos_integer()
+              }}}
           | {:error, term()}
 
   @doc "Directory holding baselines for `device_id`. Public for testing."
@@ -36,7 +43,8 @@ defmodule DalaDev.ScreenBaseline do
 
   @doc "Path where a differing capture gets written for comparison."
   @spec diff_path(String.t(), String.t()) :: String.t()
-  def diff_path(device_id, name), do: Path.join(device_dir(device_id), "#{sanitize(name)}.new.png")
+  def diff_path(device_id, name),
+    do: Path.join(device_dir(device_id), "#{sanitize(name)}.new.png")
 
   @doc """
   Captures `device_ref` and stores it as baseline `name`.

@@ -48,10 +48,9 @@ defmodule Mix.Tasks.Dala.Routes do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
 
-    {opts, _, _} = OptionParser.parse(args, switches: [strict: :boolean])
+    {opts, _, _} = DalaDev.CLI.parse(args, switches: [strict: :boolean])
     strict = Keyword.get(opts, :strict, false)
 
     Mix.Task.run("compile")
@@ -70,16 +69,12 @@ defmodule Mix.Tasks.Dala.Routes do
     end
 
     if bad == [] do
-      DalaDev.Output.success(
-        "#{total} navigation reference(s) valid" <> skipped_note(skipped)
-      )
+      DalaDev.Output.success("#{total} navigation reference(s) valid" <> skipped_note(skipped))
     else
       DalaDev.Output.error("#{length(bad)} unresolvable navigation destination(s):")
 
       Enum.each(bad, fn %{file: file, line: line, fn_name: fn_name, dest: dest} ->
-        DalaDev.Output.warn(
-          "#{file}:#{line}  #{fn_name}(socket, #{inspect(dest)})"
-        )
+        DalaDev.Output.warn("#{file}:#{line}  #{fn_name}(socket, #{inspect(dest)})")
 
         DalaDev.Output.info("    Module #{inspect(dest)} could not be loaded.")
       end)

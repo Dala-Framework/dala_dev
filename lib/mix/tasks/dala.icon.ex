@@ -47,9 +47,8 @@ defmodule Mix.Tasks.Dala.Icon do
 
   @impl Mix.Task
   def run(argv) do
-    argv = DalaDev.Utils.normalize_cli_args(argv || [])
-    DalaDev.Output.configure([])
-    {opts, _args, _} = OptionParser.parse(argv, strict: @switches)
+    DalaDev.CLI.configure_output([])
+    {opts, _args, _} = DalaDev.CLI.parse(argv, strict: @switches)
 
     project_dir = File.cwd!()
 

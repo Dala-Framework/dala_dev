@@ -48,11 +48,10 @@ defmodule Mix.Tasks.Dala.Server do
 
   @impl Mix.Task
   def run(args) do
-    args = DalaDev.Utils.normalize_cli_args(args || [])
-    DalaDev.Output.configure([])
+    DalaDev.CLI.configure_output([])
 
     DalaDev.ServerDeps.ensure_available!()
-    {opts, _, _} = OptionParser.parse(args, switches: [port: :integer])
+    {opts, _, _} = DalaDev.CLI.parse(args, switches: [port: :integer])
     port = opts[:port] || @default_port
     lan_ip = DalaDev.Network.lan_ip()
 
@@ -103,9 +102,7 @@ defmodule Mix.Tasks.Dala.Server do
 
       DalaDev.Output.info("")
     else
-      DalaDev.Output.hint(
-        "Tip: run iex -S mix dala.server for an interactive terminal."
-      )
+      DalaDev.Output.hint("Tip: run iex -S mix dala.server for an interactive terminal.")
 
       DalaDev.Output.info("Press Ctrl+C to stop.")
       DalaDev.Output.info("")

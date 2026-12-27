@@ -359,10 +359,7 @@ defmodule DalaDev.FileTransfer.Platform.Android do
   # ── ADB wrappers ────────────────────────────────────────────────────────────
 
   defp adb(serial, args) do
-    case System.cmd("adb", ["-s", serial | args], stderr_to_stdout: true) do
-      {output, 0} -> {:ok, String.trim(output)}
-      {output, _} -> {:error, String.trim(output)}
-    end
+    DalaDev.Cmd.run("adb", ["-s", serial | args], stderr_to_stdout: true)
   end
 
   defp adb_shell(serial, cmd), do: adb(serial, ["shell", cmd])

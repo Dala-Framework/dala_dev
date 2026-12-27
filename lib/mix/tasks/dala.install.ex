@@ -56,11 +56,9 @@ defmodule Mix.Tasks.Dala.Install do
 
   @impl Mix.Task
   def run(argv) do
-    argv = DalaDev.Utils.normalize_cli_args(argv || [])
+    DalaDev.CLI.configure_output([])
 
-    DalaDev.Output.configure([])
-
-    {opts, _args, _} = OptionParser.parse(argv, strict: @switches)
+    {opts, _args, _} = DalaDev.CLI.parse(argv, strict: @switches)
 
     project_dir = File.cwd!()
 
@@ -373,16 +371,12 @@ defmodule Mix.Tasks.Dala.Install do
       ])
 
     if File.exists?(placeholder) do
-      DalaDev.Output.info(
-        "* icons already present — skipping (run `mix dala.icon` to replace)"
-      )
+      DalaDev.Output.info("* icons already present — skipping (run `mix dala.icon` to replace)")
     else
       DalaDev.Output.step("Writing Dala logo as placeholder icon")
       DalaDev.IconGenerator.use_dala_logo(project_dir)
 
-      DalaDev.Output.success(
-        "placeholder icons written (run `mix dala.icon` to customise)"
-      )
+      DalaDev.Output.success("placeholder icons written (run `mix dala.icon` to customise)")
     end
   end
 
