@@ -51,6 +51,8 @@ defmodule DalaDev.Server.DesignLive do
       |> assign(:active_tab, "components")
       |> assign(:export_format, "dsl")
       |> assign(:generated_code, "")
+      |> assign(:export_status, nil)
+      |> assign(:exported_code, nil)
 
     {:ok, socket}
   end
@@ -164,6 +166,22 @@ defmodule DalaDev.Server.DesignLive do
     socket = assign(socket, :export_format, format)
     socket = assign(socket, :generated_code, generate_code(socket.assigns.design, format))
     {:noreply, socket}
+  end
+
+  def handle_event("export_design", _params, socket) do
+    code = socket.assigns.generated_code
+
+    if is_binary(code) and String.trim(code) != "" do
+      {:noreply,
+       socket
+       |> assign(:export_status, {:ok, "Design exported (#{socket.assigns.export_format})."})
+       |> assign(:exported_code, code)}
+    else
+      {:noreply,
+       socket
+       |> assign(:export_status, {:error, "Nothing to export. Add components to the canvas first."})
+       |> assign(:exported_code, nil)}
+    end
   end
 
   defp generate_id do

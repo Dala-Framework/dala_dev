@@ -50,7 +50,9 @@ defmodule DalaDev.Debugger do
     node = resolve_node(node_ref)
     timeout = Keyword.get(opts, :timeout, 10_000)
 
-    :rpc.call(node, __MODULE__, :inspect_process_local, [process_ref], timeout)
+    node
+    |> rpc_call(__MODULE__, :inspect_process_local, [process_ref], timeout)
+    |> normalize_rpc_result(node)
   end
 
   @doc """
@@ -64,7 +66,9 @@ defmodule DalaDev.Debugger do
     node = resolve_node(node_ref)
     timeout = Keyword.get(opts, :timeout, 15_000)
 
-    :rpc.call(node, __MODULE__, :get_supervision_tree_local, [], timeout)
+    node
+    |> rpc_call(__MODULE__, :get_supervision_tree_local, [], timeout)
+    |> normalize_rpc_result(node)
   end
 
   @spec get_supervision_tree(node_ref()) :: {:ok, map()} | {:error, term()}
@@ -88,7 +92,9 @@ defmodule DalaDev.Debugger do
     timeout = Keyword.get(opts, :timeout, 30_000)
     bindings = Keyword.get(opts, :bindings, [])
 
-    :rpc.call(node, __MODULE__, :eval_remote_local, [code, bindings], timeout)
+    node
+    |> rpc_call(__MODULE__, :eval_remote_local, [code, bindings], timeout)
+    |> normalize_rpc_result(node)
   end
 
   @doc """
@@ -107,7 +113,9 @@ defmodule DalaDev.Debugger do
     node = resolve_node(node_ref)
     timeout = Keyword.get(opts, :timeout, 10_000)
 
-    :rpc.call(node, __MODULE__, :memory_report_local, [], timeout)
+    node
+    |> rpc_call(__MODULE__, :memory_report_local, [], timeout)
+    |> normalize_rpc_result(node)
   end
 
   @doc """
@@ -124,7 +132,9 @@ defmodule DalaDev.Debugger do
     duration = Keyword.get(opts, :duration, 5_000)
     timeout = Keyword.get(opts, :timeout, duration + 1_000)
 
-    :rpc.call(node, __MODULE__, :trace_messages_local, [process_ref, duration], timeout)
+    node
+    |> rpc_call(__MODULE__, :trace_messages_local, [process_ref, duration], timeout)
+    |> normalize_rpc_result(node)
   end
 
   @doc false
@@ -305,6 +315,25 @@ defmodule DalaDev.Debugger do
   end
 
   # ── Private helpers ─────────────────────────────────────────
+
+  defp rpc_call(node, mod, fun, args, timeout), do: :rpc.call(node, mod, fun, args, timeout)
+
+  defp normalize_rpc_result({:badrpc, reason}, node) do
+    {:error, %{target: node, reason: {:badrpc, reason}, message: "RPC failed for #{inspect(node)}: #{inspect(reason)}"}}
+  end
+
+  defp normalize_rpc_result(result, _node), do: result
+
+  @doc """
+  Resolves a debug target to a node atom.
+  """
+  @spec resolve_target(node_ref()) :: {:ok, node()} | {:error, String.t()}
+  def resolve_target(node) when is_atom(node) and not is_nil(node), do: {:ok, node}
+  def resolve_target(%Device{node: node}) when is_atom(node) and not is_nil(node), do: {:ok, node}
+  def resolve_target(%Device{} = device), do: {:error, "Device #{inspect(device.serial || device.name)} has no connected node. Connect the device first."}
+  def resolve_target(str) when is_binary(str) and str != "", do: {:ok, String.to_atom(str)}
+  def resolve_target(nil), do: {:error, "No debug target selected. Pass a node name or connected device."}
+  def resolve_target(other), do: {:error, "Unsupported debug target: #{inspect(other)}"}
 
   defp resolve_node(node) when is_atom(node), do: node
 

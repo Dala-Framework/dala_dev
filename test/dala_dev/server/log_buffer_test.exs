@@ -28,6 +28,15 @@ defmodule DalaDev.Server.LogBufferTest do
     assert [] = DalaDev.Server.LogBuffer.get()
   end
 
+  test "preserves target labels and can filter by serial" do
+    DalaDev.Server.LogBuffer.push(%{serial: "A", message: "from A"})
+    DalaDev.Server.LogBuffer.push(%{serial: "B", message: "from B"})
+    wait_until(fn -> length(DalaDev.Server.LogBuffer.get()) == 2 end)
+
+    assert [%{serial: "B", message: "from B"}] = DalaDev.Server.LogBuffer.get(serial: "B")
+    assert length(DalaDev.Server.LogBuffer.get(serial: "A")) == 1
+  end
+
   defp wait_until(fun, tries \\ 50)
 
   defp wait_until(_fun, 0), do: flunk("condition not met")

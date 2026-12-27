@@ -55,4 +55,32 @@ defmodule DalaDev.DebuggerTest do
              } = report
     end
   end
+
+  describe "resolve_target/1" do
+    test "resolves node atom and string" do
+      assert {:ok, :foo@host} = Debugger.resolve_target(:foo@host)
+      assert {:ok, :bar@host} = Debugger.resolve_target("bar@host")
+    end
+
+    test "returns actionable error for missing target" do
+      assert {:error, msg} = Debugger.resolve_target(nil)
+      assert msg =~ "No debug target selected"
+    end
+
+    test "returns actionable error for device without node" do
+      device = %DalaDev.Device{platform: :android, serial: "ABC", name: "Pixel"}
+      assert {:error, msg} = Debugger.resolve_target(device)
+      assert msg =~ "no connected node"
+    end
+  end
+
+  describe "bounded rpc errors" do
+    test "returns target-labeled error on rpc failure" do
+      assert {:error, %{target: :"missing@127.0.0.1", reason: {:badrpc, _}, message: msg}} =
+               Debugger.memory_report(:"missing@127.0.0.1", timeout: 0)
+
+      assert msg =~ "RPC failed"
+      assert msg =~ "missing@127.0.0.1"
+    end
+  end
 end

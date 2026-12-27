@@ -1068,6 +1068,8 @@ mix dala.push
 mix dala.push --device <id>
 ```
 
+The command prints resolved targets before pushing and reports pushed module names/count per run. On failures it prints actionable recovery hints (reconnect/retry `mix dala.push` or redeploy with `mix dala.deploy`).
+
 ---
 
 ## Quick Reference

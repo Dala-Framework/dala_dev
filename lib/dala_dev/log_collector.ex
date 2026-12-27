@@ -55,6 +55,7 @@ defmodule DalaDev.LogCollector do
       nodes
       |> Enum.map(fn node -> Task.async(fn -> collect_from_node(node, opts) end) end)
       |> Enum.flat_map(fn task -> Task.await(task, 10_000) end)
+      |> filter_logs(opts)
       |> Enum.sort_by(& &1.ts, {:desc, DateTime})
       |> maybe_limit(Keyword.get(opts, :last))
 
@@ -302,6 +303,35 @@ defmodule DalaDev.LogCollector do
   defp maybe_limit(logs, nil), do: logs
   defp maybe_limit(logs, n) when is_integer(n), do: Enum.take(logs, n)
 
+  @doc false
+  @spec filter_logs([log_entry()], keyword()) :: [log_entry()]
+  def filter_logs(logs, opts \\ []) do
+    level = Keyword.get(opts, :level)
+    pattern = Keyword.get(opts, :pattern)
+
+    logs
+    |> Enum.filter(fn entry -> level_match?(entry.level, level) end)
+    |> Enum.filter(fn entry -> pattern_match?(entry, pattern) end)
+  end
+
+  defp level_match?(_level, nil), do: true
+
+  defp level_match?(level, min_level) do
+    Logger.compare_levels(level, min_level) != :lt
+  end
+
+  defp pattern_match?(_entry, nil), do: true
+
+  defp pattern_match?(entry, %Regex{} = re) do
+    Regex.match?(re, entry.message || "")
+  end
+
+  defp pattern_match?(entry, pattern) when is_binary(pattern) do
+    String.contains?(String.downcase(entry.message || ""), String.downcase(pattern))
+  end
+
+  defp pattern_match?(_entry, _), do: true
+
   defp extract_logs_from_config(_config, _level, _since) do
     # Placeholder - in a real implementation, we'd extract from log handler buffers
     []
@@ -315,6 +345,7 @@ defmodule DalaDev.LogCollector do
     logs =
       Enum.flat_map(state.nodes, fn node ->
         collect_from_node(node, opts)
+        |> filter_logs(opts)
         |> Enum.filter(fn entry ->
           is_nil(state.last_ts) or DateTime.compare(entry.ts, state.last_ts) == :gt
         end)
@@ -375,7 +406,10 @@ defmodule DalaDev.LogCollector do
     File.open!(path, [:write, :utf8])
     |> then(fn file ->
       Enum.each(logs, fn entry ->
-        Jason.encode!(entry) |> IO.puts(file)
+        entry
+        |> normalize_export_entry()
+        |> Jason.encode!()
+        |> IO.puts(file)
       end)
 
       File.close(file)
@@ -383,6 +417,19 @@ defmodule DalaDev.LogCollector do
 
     :ok
   end
+
+  defp normalize_export_entry(entry) do
+    %{
+      timestamp: format_ts(Map.get(entry, :ts)),
+      source_target: to_string(Map.get(entry, :node, "")),
+      severity: to_string(Map.get(entry, :level, "")),
+      message: Map.get(entry, :message, "")
+    }
+  end
+
+  defp format_ts(%DateTime{} = ts), do: DateTime.to_iso8601(ts)
+  defp format_ts(ts) when is_binary(ts), do: ts
+  defp format_ts(_), do: nil
 
   defp write_text(logs, path) do
     File.open!(path, [:write, :utf8])

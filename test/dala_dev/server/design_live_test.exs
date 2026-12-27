@@ -326,4 +326,24 @@ defmodule DalaDev.Server.DesignLiveTest do
       refute no_selection_visible?(view)
     end
   end
+
+  describe "export_design" do
+    test "exports generated output for current design" do
+      {:ok, view, _html} = live(build_conn(), "/design")
+      add_node(view, :text)
+      render_click(view, "export_design", %{})
+      assigns = :sys.get_state(view.pid).socket.assigns
+      assert assigns.export_status == {:ok, "Design exported (dsl)."}
+      assert assigns.exported_code =~ "text("
+    end
+
+    test "fails with actionable error when nothing to export and preserves state" do
+      {:ok, view, _html} = live(build_conn(), "/design")
+      render_click(view, "export_design", %{})
+      assigns = :sys.get_state(view.pid).socket.assigns
+      assert {:error, msg} = assigns.export_status
+      assert msg =~ "Nothing to export"
+      assert assigns.design.nodes == []
+    end
+  end
 end

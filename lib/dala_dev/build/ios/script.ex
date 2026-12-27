@@ -313,6 +313,9 @@ defmodule DalaDev.Build.Ios.Script do
     $CC -fobjc-arc -fmodules $IFLAGS \
         -c "$DALA_DIR/ios/DalaNode.m" -o "$BUILD_DIR/DalaNode.o"
 
+    $CC -fobjc-arc -fmodules $IFLAGS \
+        -c "$DALA_DIR/ios/DalaBinaryProtocol.m" -o "$BUILD_DIR/DalaBinaryProtocol.o"
+
     xcrun -sdk iphoneos swiftc \
         -target arm64-apple-ios17.0 \
         -module-name "$APP_NAME" \
@@ -401,6 +404,7 @@ defmodule DalaDev.Build.Ios.Script do
         -target arm64-apple-ios17.0 \
         "$BUILD_DIR/driver_tab_ios.o" \
         "$BUILD_DIR/DalaNode.o" \
+        "$BUILD_DIR/DalaBinaryProtocol.o" \
         "$BUILD_DIR/swift_dala.o" \
         "$BUILD_DIR/dala_nif.o" \
         "$BUILD_DIR/dala_beam.o" \

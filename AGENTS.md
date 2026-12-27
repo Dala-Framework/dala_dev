@@ -11,7 +11,7 @@ You're in **dala_dev**, the build/deploy/devices toolkit for the dala ecosystem.
 
 **Important**: Read the Dala repo's [`AGENTS.md`](/Users/manhvu/ohhi/OSS_Lib/dala/AGENTS.md) first for the system-wide view, the three-repo topology (dala, dala_dev, dala_new), and the cross-cutting pre-empt-failure rules that apply across all repositories. The notes below are dala_dev-specific conventions and gotchas.
 
-**Dala v0.8.0** introduces a plugin architecture where Dala core knows almost nothing — plugins self-describe through schema, commands, and native capabilities. See the `Dala.Plugin` section below. New in this version: GPU render surface with compute shaders, media runtime (video, scene graph, GPU filters, GPU processor), ML stack (Nx, EMLX, CoreML, ONNX, Burn with serving/training, GPU inference), expanded platform APIs (Clipboard, Share, Location, Notify, Diag, PubSub, Registry, Permissions, LiveView), NFC, screen manager, adaptive theming, a comprehensive two-layer testing model (render tree + native UI), Spark DSL with transformers and compile-time verification (`Dala.Spark.DslVerifier`, `Dala.Spark.DslCompileHook`), a `Dala.Designer` dev tool (renamed from `Dala.Preview`), new Mix tasks (`mix dala.verify`, `mix dala.plugin.new`, `mix dala.setup_bluetooth_wifi`), platform-specific setup modules (`Dala.Setup.Android`, `Dala.Setup.Ios`), and new facade modules (Dala.Component, Dala.ComponentServer, Dala.ComponentRegistry, Dala.Diff, Dala.List, Dala.Event, Dala.PubSub, Dala.Native NIF fallbacks).
+**Current local Dala framework: v0.12.0** (checked from `/Volumes/Manh500G1/Dala/dala` `mix.exs`/`CHANGELOG.md`, 2026-12-27). Dala 0.8 introduced the plugin architecture (plugins self-describe through schema, commands, and native capabilities), GPU render surface/compute, media runtime, the ML stack (Nx/EMLX/CoreML/ONNX/Burn), expanded platform APIs, NFC, screen manager, adaptive theming, the two-layer testing model (render tree + native UI), Spark DSL verification/transformers, `Dala.Designer` (renamed from `Dala.Preview`), and new Mix tasks/facades. Relevant changes since then for dala_dev: **0.9.0** added Spark DSL `for`/`defui`, stricter compile-time verification/handler diagnostics, and made ML/GPU deps optional/runtime-guarded; **0.10.x** added UI component catalog/native parity work; **0.11.0** bumped ML/GPU deps and added GPU compute runtime selection (`runtime_info/1`, `select_runtime/1`); **0.12.0** is a breaking UI binary protocol v4 change (native rebuild required — rebuild runtime/native bridges together with `mix dala.deploy --native`; v3 payloads rejected) with full-tree-first render dispatch/fallback and NIF bridge parity. `dala_dev` already exposes `mix dala.deploy --native`; no dala_dev code change was required for this version alignment.
 
 ## What this repo is
 
@@ -426,7 +426,7 @@ adb forward tcp:9100 tcp:9100   # dist:  Mac → device
 - `Dala.Video` → `Dala.Media.Video`
 - `Dala.Setup` → `Dala.Setup` (BT/WiFi setup helper, unchanged; `Dala.Setup.Android` and `Dala.Setup.Ios` are new platform-specific sub-modules)
 
-**New in v0.8.0**:
+**Added in 0.8 (historical; see top of file for v0.12.0 summary)**:
 - `Dala.Spark.DslVerifier` — Compile-time DSL verification (`lib/dala/spark/dsl_verifier.ex`)
 - `Dala.Spark.DslCompileHook` — `@before_compile` hook for DSL verification (`lib/dala/spark/dsl_compile_hook.ex`)
 - `Dala.Setup.Android` — Android BT/WiFi setup automation (`lib/dala/setup/android.ex`)
@@ -809,8 +809,8 @@ Many of these functions contain parsing logic or platform-specific narrowing log
 
 **Path resolution**:
 - `DalaDev.Paths.default_runtime_dir/0` — Default OTP runtime directory
-- `DalaDev.Paths.ios_sim_runtime_dir/1` — iOS simulator runtime directory
-- `DalaDev.Paths.project_uses_env_var_runtime?/1` — Checks if project uses env-var runtime path
+- `DalaDev.Paths.sim_runtime_dir/1` — iOS simulator runtime directory
+- `DalaDev.Paths.build_sh_aware?/1` — Checks if project uses env-var runtime path
 
 ### Utilities
 

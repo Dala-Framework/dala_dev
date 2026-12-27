@@ -72,4 +72,60 @@ defmodule DalaDev.HotPushTest do
       assert pushed < total_beams
     end
   end
+
+  # ── push_changed_detailed/2 ─────────────────────────────────────────────────
+
+  describe "push_changed_detailed/2" do
+    test "returns {0, [], []} when nothing changed since snapshot" do
+      snapshot = HotPush.snapshot_beams()
+      assert {0, [], []} = HotPush.push_changed_detailed([], snapshot)
+    end
+
+    test "push_report/2 returns structured target and module outcome" do
+      snapshot = HotPush.snapshot_beams()
+      report = HotPush.push_report([], snapshot)
+
+      assert report.targets == []
+      assert report.pushed_count == 0
+      assert report.modules == []
+      assert report.failed == []
+      assert report.ok? == true
+      assert report.recovery == []
+    end
+
+    test "recovery_guidance/1 returns actionable retry guidance" do
+      failed = [{MyApp.Foo, [{:"dala@127.0.0.1", "nodedown"}]}]
+      [msg] = HotPush.recovery_guidance(failed)
+      assert msg =~ "Reconnect"
+      assert msg =~ "mix dala.push"
+      assert msg =~ "mix dala.deploy"
+    end
+
+    test "reports changed module names when snapshot is empty" do
+      {pushed, failed, modules} = HotPush.push_changed_detailed([], %{})
+
+      assert failed == []
+      assert pushed > 0
+      assert pushed == length(modules)
+      assert Enum.all?(modules, &is_atom/1)
+      assert Enum.uniq(modules) == modules
+    end
+
+    test "module names correspond to runtime beam basenames" do
+      {_pushed, _failed, modules} = HotPush.push_changed_detailed([], %{})
+
+      # Should include known runtime modules from this project.
+      assert DalaDev.HotPush in modules
+      assert Enum.all?(modules, fn mod -> mod |> Atom.to_string() |> String.length() > 0 end)
+    end
+
+    test "unchanged snapshot produces no pushed modules" do
+      snapshot = HotPush.snapshot_beams()
+      {pushed, failed, modules} = HotPush.push_changed_detailed([], snapshot)
+
+      assert pushed == 0
+      assert failed == []
+      assert modules == []
+    end
+  end
 end

@@ -143,6 +143,44 @@ defmodule DalaDev.HotPush do
     push_beams_detailed(nodes, beams)
   end
 
+  @doc """
+  Returns a structured report for a hot update attempt.
+  """
+  @spec push_report([node()], %{String.t() => non_neg_integer()}) :: map()
+  def push_report(nodes, snapshot) do
+    {pushed, failed, modules} = push_changed_detailed(nodes, snapshot)
+
+    %{
+      targets: nodes,
+      pushed_count: pushed,
+      modules: modules,
+      failed: failed,
+      ok?: failed == [],
+      recovery: recovery_guidance(failed)
+    }
+  end
+
+  @doc false
+  @spec recovery_guidance(list()) :: [String.t()]
+  def recovery_guidance([]), do: []
+
+  def recovery_guidance(failed) do
+    failed
+    |> Enum.flat_map(fn
+      {_mod, errors} when is_list(errors) ->
+        Enum.map(errors, fn
+          {node, _reason} ->
+            "Target #{inspect(node)} failed. Reconnect the node/device, then retry `mix dala.push` or redeploy with `mix dala.deploy`."
+          other ->
+            "Hot update failure: #{inspect(other)}. Retry `mix dala.push` or redeploy with `mix dala.deploy`."
+        end)
+
+      other ->
+        ["Hot update failure: #{inspect(other)}. Retry `mix dala.push` or redeploy with `mix dala.deploy`."]
+    end)
+    |> Enum.uniq()
+  end
+
   # ── Runtime dep filtering ────────────────────────────────────────────────────
 
   # Build path for the current Mix environment. Never hardcode `_build/dev` —

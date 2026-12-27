@@ -23,7 +23,7 @@ Navigate devices, run Mix tasks, trigger deployments, inspect logs, and debug re
 ╰──────────────────────────────────────────────────────╯
 ╭─ Debug 1/1 connected ╮ ╭─ demo@localhost ──────────────═
 │ 🟢 demo@localhost    │ │ Node:    demo@localhost        │
-│   v0.8.0 (2.5ms)     │ │ Dala:    0.8.0                │
+│   v0.12.0 (2.5ms)    │ │ Dala:    0.12.0               │
 ╰──────────────────────╯ │ OTP:     27                    │
                           │ ERTS:    15.0                  │
                           │ App:     0.1.0                 │
@@ -39,7 +39,7 @@ Navigate devices, run Mix tasks, trigger deployments, inspect logs, and debug re
                           │ Processes: 150                 │
                           ╰───────────────────────────────╯
 ╭──────────────────────────────────────────────────────═
-│ 🟢 Ready │ dala: 0.8.0 │ OTP: 27 │ devices: 2 │ nodes: 1│
+│ 🟢 Ready │ dala: 0.12.0 │ OTP: 27 │ devices: 2 │ nodes: 1│
 ╰──────────────────────────────────────────────────────╯
 ╭──────────────────────────────────────────────────────═
 │ j/k navigate ⏎ select i inspect Tab tabs ? help q quit │

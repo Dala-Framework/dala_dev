@@ -57,6 +57,29 @@ defmodule DalaDev.Tui.DevicesTest do
     end
   end
 
+  describe "display_name/1" do
+    test "formats name with type suffix" do
+      device = %DalaDev.Tui.Devices{
+        id: "abc",
+        platform: :ios,
+        type: :simulator,
+        name: "iPhone 17 Pro",
+        status: :discovered,
+        serial: "abc"
+      }
+
+      assert DalaDev.Tui.Devices.display_name(device) == "iPhone 17 Pro (simulator)"
+    end
+
+    test "handles physical and emulator types" do
+      physical = %DalaDev.Tui.Devices{id: "1", platform: :android, type: :physical, name: "Pixel 8", status: :connected, serial: "1"}
+      emulator = %DalaDev.Tui.Devices{id: "2", platform: :android, type: :emulator, name: "Pixel_6_API_34", status: :discovered, serial: "2"}
+
+      assert DalaDev.Tui.Devices.display_name(physical) == "Pixel 8 (physical)"
+      assert DalaDev.Tui.Devices.display_name(emulator) == "Pixel_6_API_34 (emulator)"
+    end
+  end
+
   describe "summary/1" do
     test "includes platform icon, display name, and status" do
       device = %DalaDev.Tui.Devices{

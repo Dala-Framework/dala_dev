@@ -5,8 +5,9 @@ defmodule DalaDev.Discovery.IOS.Control do
   def launch_app(udid, bundle_id, opts \\ []) do
     dist_port = Keyword.get(opts, :dist_port, 9100)
     runtime_dir = DalaDev.Paths.sim_runtime_dir()
+    exec = Keyword.get(opts, :exec, &System.cmd/3)
 
-    System.cmd("xcrun", ["simctl", "launch", udid, bundle_id],
+    exec.("xcrun", ["simctl", "launch", udid, bundle_id],
       stderr_to_stdout: true,
       env: [
         {"SIMCTL_CHILD_DALA_DIST_PORT", to_string(dist_port)},
@@ -15,16 +16,18 @@ defmodule DalaDev.Discovery.IOS.Control do
     )
   end
 
-  @spec terminate_app(String.t(), String.t()) :: {String.t(), non_neg_integer()}
-  def terminate_app(udid, bundle_id) do
-    System.cmd("xcrun", ["simctl", "terminate", udid, bundle_id], stderr_to_stdout: true)
+  @spec terminate_app(String.t(), String.t(), keyword()) :: {String.t(), non_neg_integer()}
+  def terminate_app(udid, bundle_id, opts \\ []) do
+    exec = Keyword.get(opts, :exec, &System.cmd/3)
+    exec.("xcrun", ["simctl", "terminate", udid, bundle_id], stderr_to_stdout: true)
   end
 
-  @spec restart_app_physical(String.t(), String.t()) :: {String.t(), non_neg_integer()}
-  def restart_app_physical(udid, bundle_id) do
-    kill_other_user_apps_physical(udid, bundle_id)
+  @spec restart_app_physical(String.t(), String.t(), keyword()) :: {String.t(), non_neg_integer()}
+  def restart_app_physical(udid, bundle_id, opts \\ []) do
+    exec = Keyword.get(opts, :exec, &System.cmd/3)
+    kill_other_user_apps_physical(udid, bundle_id, exec)
 
-    System.cmd(
+    exec.(
       "xcrun",
       [
         "devicectl",
@@ -40,9 +43,11 @@ defmodule DalaDev.Discovery.IOS.Control do
     )
   end
 
-  @spec enable_accessibility(String.t()) :: :ok
-  def enable_accessibility(udid) do
-    System.cmd(
+  @spec enable_accessibility(String.t(), keyword()) :: :ok
+  def enable_accessibility(udid, opts \\ []) do
+    exec = Keyword.get(opts, :exec, &System.cmd/3)
+
+    exec.(
       "xcrun",
       [
         "simctl",
@@ -58,7 +63,7 @@ defmodule DalaDev.Discovery.IOS.Control do
       stderr_to_stdout: true
     )
 
-    System.cmd(
+    exec.(
       "xcrun",
       [
         "simctl",
@@ -74,9 +79,9 @@ defmodule DalaDev.Discovery.IOS.Control do
     :ok
   end
 
-  defp kill_other_user_apps_physical(udid, except_bundle) do
+  defp kill_other_user_apps_physical(udid, except_bundle, exec) do
     {out, 0} =
-      System.cmd("xcrun", ["devicectl", "device", "info", "processes", "--device", udid],
+      exec.("xcrun", ["devicectl", "device", "info", "processes", "--device", udid],
         stderr_to_stdout: true
       )
 
@@ -92,7 +97,7 @@ defmodule DalaDev.Discovery.IOS.Control do
       end
     end)
     |> Enum.each(fn pid ->
-      System.cmd(
+      exec.(
         "xcrun",
         [
           "devicectl",

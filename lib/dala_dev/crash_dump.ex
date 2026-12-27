@@ -85,17 +85,36 @@ defmodule DalaDev.CrashDump do
 
   Options:
   - `:timeout` - RPC timeout in ms (default: 30_000)
+  - `:rpc` - injectable RPC function (test seam)
   """
   @spec fetch_from_device(node(), String.t(), keyword()) :: {:ok, crash_info()} | {:error, term()}
   def fetch_from_device(node, remote_path, opts \\ []) do
     timeout = Keyword.get(opts, :timeout, 30_000)
+    rpc = Keyword.get(opts, :rpc, &:rpc.call/5)
 
-    case :rpc.call(node, File, :read, [remote_path], timeout) do
+    case rpc.(node, File, :read, [remote_path], timeout) do
       {:badrpc, reason} -> {:error, {:rpc_error, reason}}
       {:ok, content} -> parse(content)
-      {:error, _} = error -> error
+      {:error, reason} -> {:error, {:remote_read_failed, reason}}
       content when is_binary(content) -> parse(content)
     end
+  end
+
+  @doc """
+  Export a parsed crash dump report to disk.
+  """
+  @spec export_report(crash_info(), String.t(), keyword()) :: :ok | {:error, term()}
+  def export_report(info, path, opts \\ []) do
+    format = Keyword.get(opts, :format, :html)
+
+    content =
+      case format do
+        :html -> html_report(info)
+        _ -> summary(info)
+      end
+
+    File.mkdir_p!(Path.dirname(path))
+    File.write(path, content)
   end
 
   @doc """

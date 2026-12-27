@@ -99,4 +99,41 @@ defmodule DalaDev.CrashDumpTest do
       assert html =~ "No error information"
     end
   end
+
+  describe "fetch_from_device/3" do
+    test "returns actionable error when rpc fails" do
+      assert {:error, {:rpc_error, :noconnection}} =
+               CrashDump.fetch_from_device(:"nope@127.0.0.1", "/tmp/crash.dump", rpc: fn _, _, _, _, _ -> {:badrpc, :noconnection} end)
+    end
+
+    test "returns actionable error when file is missing on target" do
+      assert {:error, {:remote_read_failed, :enoent}} =
+               CrashDump.fetch_from_device(:node@host, "/tmp/missing.dump", rpc: fn _, _, _, _, _ -> {:error, :enoent} end)
+    end
+  end
+
+  describe "export_report/3" do
+    test "writes a human-readable report" do
+      {:ok, info} = CrashDump.parse(@sample_dump)
+      path = Path.join(System.tmp_dir!(), "crash_report_#{System.unique_integer([:positive])}.html")
+      on_exit(fn -> File.rm(path) end)
+
+      assert :ok = CrashDump.export_report(info, path, format: :html)
+      content = File.read!(path)
+      assert content =~ "BEAM Crash Dump Report"
+      assert content =~ "badarg"
+    end
+
+    test "writes text summary report with available sections" do
+      {:ok, info} = CrashDump.parse(@sample_dump)
+      path = Path.join(System.tmp_dir!(), "crash_report_#{System.unique_integer([:positive])}.txt")
+      on_exit(fn -> File.rm(path) end)
+
+      assert :ok = CrashDump.export_report(info, path, format: :text)
+      content = File.read!(path)
+      assert content =~ "BEAM Crash Dump Summary"
+      assert content =~ "Memory"
+      assert content =~ "Error:"
+    end
+  end
 end

@@ -15,6 +15,11 @@ defmodule DalaDev.Server.LogBuffer do
   @spec get() :: [map()]
   def get, do: GenServer.call(__MODULE__, :get)
 
+  @spec get(keyword()) :: [map()]
+  def get(opts) when is_list(opts) do
+    GenServer.call(__MODULE__, {:get, opts})
+  end
+
   @spec push(map()) :: :ok
   def push(line), do: GenServer.cast(__MODULE__, {:push, line})
 
@@ -26,8 +31,14 @@ defmodule DalaDev.Server.LogBuffer do
   def init(_), do: {:ok, []}
 
   @impl GenServer
-  @spec handle_call(:get, GenServer.from(), [map()]) :: {:reply, [map()], [map()]}
+  @spec handle_call(:get | {:get, keyword()}, GenServer.from(), [map()]) :: {:reply, [map()], [map()]}
   def handle_call(:get, _from, lines), do: {:reply, lines, lines}
+
+  def handle_call({:get, opts}, _from, lines) do
+    serial = Keyword.get(opts, :serial)
+    filtered = if serial, do: Enum.filter(lines, &(&1[:serial] == serial or &1["serial"] == serial)), else: lines
+    {:reply, filtered, lines}
+  end
 
   @impl GenServer
   @spec handle_cast({:push, map()} | :clear, [map()]) :: {:noreply, [map()]}

@@ -17,6 +17,38 @@ defmodule DalaDev.ConfigTest do
     end
   end
 
+  describe "load_dala_config_from/1" do
+    test "reads dala_dev section from an explicit project dir" do
+      in_tmp(fn dir ->
+        File.write!(Path.join(dir, "dala.exs"), """
+        import Config
+        config :dala_dev, bundle_id: "com.acme.from", foo: :bar
+        """)
+
+        config = Config.load_dala_config_from(dir)
+        assert config[:bundle_id] == "com.acme.from"
+        assert config[:foo] == :bar
+      end)
+    end
+
+    test "returns [] when dala.exs is missing in the given dir" do
+      in_tmp(fn dir ->
+        assert Config.load_dala_config_from(dir) == []
+      end)
+    end
+
+    test "returns [] when dala.exs has no dala_dev section" do
+      in_tmp(fn dir ->
+        File.write!(Path.join(dir, "dala.exs"), """
+        import Config
+        config :other_app, key: 1
+        """)
+
+        assert Config.load_dala_config_from(dir) == []
+      end)
+    end
+  end
+
   describe "load_dala_config/0" do
     test "returns [] when no dala.exs" do
       in_tmp(fn _ ->
