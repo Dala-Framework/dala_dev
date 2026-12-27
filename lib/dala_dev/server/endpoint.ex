@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.Endpoint do
   use Phoenix.Endpoint, otp_app: :dala_dev
 
@@ -38,4 +39,6 @@ defmodule DalaDev.Server.Endpoint do
   )
 
   plug(DalaDev.Server.Router)
+end
+
 end

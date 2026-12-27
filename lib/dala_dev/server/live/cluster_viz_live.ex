@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.ClusterVizLive do
   @moduledoc """
   LiveView for cluster visualization with D3.js.
@@ -296,4 +297,6 @@ defmodule DalaDev.Server.ClusterVizLive do
 
   defp format_bytes(nil), do: "N/A"
   defp format_bytes(bytes), do: DalaDev.Utils.format_bytes(bytes)
+end
+
 end

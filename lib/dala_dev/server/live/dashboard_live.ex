@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.DashboardLive do
   use Phoenix.LiveView, layout: {DalaDev.Server.Layouts, :app}
 
@@ -570,4 +571,6 @@ defmodule DalaDev.Server.DashboardLive do
     </section>
     """
   end
+end
+
 end

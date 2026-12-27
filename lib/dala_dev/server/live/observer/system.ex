@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.ObserverLive.System do
   @moduledoc "LiveView for system information display."
   use Phoenix.LiveView, layout: {DalaDev.Server.Layouts, :app}
@@ -174,4 +175,6 @@ defmodule DalaDev.Server.ObserverLive.System do
       true -> "#{seconds}s"
     end
   end
+end
+
 end

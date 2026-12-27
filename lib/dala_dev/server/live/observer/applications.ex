@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.ObserverLive.Applications do
   @moduledoc "LiveView for applications list display."
 
@@ -115,4 +116,6 @@ defmodule DalaDev.Server.ObserverLive.Applications do
         assign(socket, :error, "Failed: #{reason}") |> assign(:loading, false)
     end
   end
+end
+
 end

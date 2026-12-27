@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.ObserverLive.Modules do
   @moduledoc "LiveView for loaded modules display."
 
@@ -141,4 +142,6 @@ defmodule DalaDev.Server.ObserverLive.Modules do
 
   defp format_bytes(nil), do: "0 B"
   defp format_bytes(bytes), do: DalaDev.Utils.format_bytes(bytes)
+end
+
 end

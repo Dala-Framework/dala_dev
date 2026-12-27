@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.DesignLive do
   use Phoenix.LiveView
 
@@ -504,4 +505,6 @@ defmodule DalaDev.Server.DesignLive do
     </div>
     """
   end
+end
+
 end

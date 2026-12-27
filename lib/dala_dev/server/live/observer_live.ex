@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.ObserverLive do
   @moduledoc """
   Main Observer dashboard with navigation to specialized views.
@@ -235,4 +236,6 @@ defmodule DalaDev.Server.ObserverLive do
       true -> "#{seconds}s"
     end
   end
+end
+
 end

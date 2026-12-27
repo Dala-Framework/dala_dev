@@ -4,7 +4,7 @@ defmodule DalaDev.MixProject do
   def project do
     [
       app: :dala_dev,
-      version: "0.5.0",
+      version: "0.5.1",
       elixir: "~> 1.18",
       description: "Development tooling for the Dala framework",
       source_url: "https://github.com/ohhi-vn/dala_dev",
@@ -21,16 +21,16 @@ defmodule DalaDev.MixProject do
 
   defp deps do
     [
-      {:eqrcode, "~> 0.2"},
-      {:ex_ratatui, "~> 0.11"},
+      {:eqrcode, "~> 0.3"},
+      {:ex_ratatui, "~> 0.21"},
       {:avatarz, "~> 0.2", optional: true},
       {:image, "~> 0.54", optional: true},
       # Dev server — optional so CLI-only users don't pull the Phoenix stack.
       # `mix dala.server` / `mix dala.web` check availability and print a hint
       # when these are missing.
-      {:phoenix_live_view, "~> 1.1", optional: true},
-      {:bandit, "~> 1.11", optional: true},
-      {:phoenix_pubsub, "~> 2.0", optional: true},
+      {:phoenix_live_view, "~> 1.2", optional: true},
+      {:bandit, "~> 1.16", optional: true},
+      {:phoenix_pubsub, "~> 2.3", optional: true},
       {:plug_crypto, "~> 2.0", optional: true},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},

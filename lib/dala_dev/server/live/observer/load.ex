@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.ObserverLive.Load do
   @moduledoc "LiveView for system load display (scheduler usage, I/O stats)."
 
@@ -149,4 +150,6 @@ defmodule DalaDev.Server.ObserverLive.Load do
   defp format_bytes({:input, n}), do: format_bytes(n)
   defp format_bytes({:output, n}), do: format_bytes(n)
   defp format_bytes(_), do: "N/A"
+end
+
 end

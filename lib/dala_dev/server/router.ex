@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.Router do
   use Phoenix.Router, helpers: false
   import Phoenix.LiveView.Router
@@ -41,4 +42,6 @@ defmodule DalaDev.Server.Router do
     live("/logs", DalaDev.Server.WebLive)
     live("/settings", DalaDev.Server.WebLive)
   end
+end
+
 end

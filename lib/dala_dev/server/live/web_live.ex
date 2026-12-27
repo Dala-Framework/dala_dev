@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.WebLive do
   @moduledoc """
   Main web UI layout for dala.web - provides navigation and integration
@@ -315,4 +316,6 @@ defmodule DalaDev.Server.WebLive do
     </div>
     """
   end
+end
+
 end

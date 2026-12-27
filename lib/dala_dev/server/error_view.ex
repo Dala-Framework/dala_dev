@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.ErrorView do
   use Phoenix.Component
 
@@ -29,4 +30,6 @@ defmodule DalaDev.ErrorView do
   def render(template, _assigns) do
     Phoenix.Controller.status_message_from_template(template)
   end
+end
+
 end

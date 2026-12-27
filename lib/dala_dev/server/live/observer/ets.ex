@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.ObserverLive.ETS do
   @moduledoc "LiveView for ETS tables browser."
   use Phoenix.LiveView, layout: {DalaDev.Server.Layouts, :app}
@@ -228,4 +229,6 @@ defmodule DalaDev.Server.ObserverLive.ETS do
   defp format_number(n) when n < 1000, do: "#{n}"
   defp format_number(n) when n < 1_000_000, do: "#{Float.round(n / 1000, 1)}K"
   defp format_number(n), do: "#{Float.round(n / 1_000_000, 1)}M"
+end
+
 end

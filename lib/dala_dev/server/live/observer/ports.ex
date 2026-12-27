@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.ObserverLive.Ports do
   @moduledoc "LiveView for ports information display."
 
@@ -135,4 +136,6 @@ defmodule DalaDev.Server.ObserverLive.Ports do
 
   defp format_bytes(nil), do: "0 B"
   defp format_bytes(bytes), do: DalaDev.Utils.format_bytes(bytes)
+end
+
 end

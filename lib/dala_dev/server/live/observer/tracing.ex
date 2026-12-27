@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.ObserverLive.Tracing do
   @moduledoc """
   LiveView for process tracing and message flow analysis.
@@ -129,4 +130,6 @@ defmodule DalaDev.Server.ObserverLive.Tracing do
     traces = []
     assign(socket, :traces, traces) |> assign(:error, nil) |> assign(:loading, false)
   end
+end
+
 end

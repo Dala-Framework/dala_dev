@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.ObserverLive.Processes do
   @moduledoc """
   LiveView for process list display with sorting and filtering.
@@ -321,4 +322,6 @@ defmodule DalaDev.Server.ObserverLive.Processes do
 
   defp sort_indicator(:asc), do: " ↑"
   defp sort_indicator(:desc), do: " ↓"
+end
+
 end

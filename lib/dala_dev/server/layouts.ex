@@ -1,3 +1,4 @@
+if Code.ensure_loaded?(Phoenix.LiveView) do
 defmodule DalaDev.Server.Layouts do
   use Phoenix.Component
 
@@ -100,4 +101,6 @@ defmodule DalaDev.Server.Layouts do
     {@inner_content}
     """
   end
+end
+
 end
