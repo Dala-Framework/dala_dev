@@ -49,15 +49,19 @@ defmodule Mix.Tasks.Dala.Server do
   @impl Mix.Task
   def run(args) do
     DalaDev.CLI.configure_output([])
+    hooks = Application.get_env(:dala_dev, :server_task_hooks, %{})
 
-    DalaDev.ServerDeps.ensure_available!()
+    ensure_deps = Map.get(hooks, :ensure_deps, &DalaDev.ServerDeps.ensure_available!/0)
+    ensure_deps.()
+
     {opts, _, _} = DalaDev.CLI.parse(args, switches: [port: :integer])
     port = opts[:port] || @default_port
-    lan_ip = DalaDev.Network.lan_ip()
+    lan_ip = (Map.get(hooks, :lan_ip, &DalaDev.Network.lan_ip/0)).()
 
     configure_endpoint(port, lan_ip)
-    {:ok, _} = Application.ensure_all_started(:bandit)
-    {:ok, _} = Application.ensure_all_started(:phoenix_live_view)
+    ensure_started = Map.get(hooks, :ensure_started, &Application.ensure_all_started/1)
+    {:ok, _} = ensure_started.(:bandit)
+    {:ok, _} = ensure_started.(:phoenix_live_view)
 
     children = [
       {Phoenix.PubSub, name: DalaDev.PubSub},
@@ -70,11 +74,17 @@ defmodule Mix.Tasks.Dala.Server do
       {Task.Supervisor, name: DalaDev.Server.TaskSupervisor}
     ]
 
+    start_supervisor =
+      Map.get(hooks, :start_supervisor, fn children, opts ->
+        Supervisor.start_link(children, opts)
+      end)
+
     {:ok, sup} =
-      Supervisor.start_link(children, strategy: :one_for_one, name: DalaDev.Server.Supervisor)
+      start_supervisor.(children, strategy: :one_for_one, name: DalaDev.Server.Supervisor)
 
     # Attach the Elixir logger handler now that PubSub and the buffer are up
-    DalaDev.Server.ElixirLogger.attach()
+    attach_logger = Map.get(hooks, :attach_logger, &DalaDev.Server.ElixirLogger.attach/0)
+    attach_logger.()
 
     local_url = "http://localhost:#{port}"
     DalaDev.Output.info("")
@@ -89,9 +99,12 @@ defmodule Mix.Tasks.Dala.Server do
     end
 
     DalaDev.Output.info("")
-    open_browser(local_url)
+    browser = Map.get(hooks, :open_browser, &open_browser/1)
+    browser.(local_url)
 
-    if IEx.started?() do
+    started? = Map.get(hooks, :iex_started?, &IEx.started?/0)
+
+    if started?.() do
       # Unlink the supervisor from this task process so it survives after run/1 returns.
       # Without this the supervisor exits when the Mix task process exits.
       Process.unlink(sup)
@@ -106,7 +119,8 @@ defmodule Mix.Tasks.Dala.Server do
 
       DalaDev.Output.info("Press Ctrl+C to stop.")
       DalaDev.Output.info("")
-      Process.sleep(:infinity)
+      sleep = Map.get(hooks, :sleep, fn -> Process.sleep(:infinity) end)
+      sleep.()
     end
   end
 

@@ -73,19 +73,23 @@ defmodule Mix.Tasks.Dala.Logs do
     node_ref = if nodes == [], do: :all_nodes, else: nodes
 
     collect_opts = [level: level, last: last]
+    hooks = Application.get_env(:dala_dev, :logs_task_hooks, %{})
 
     if follow do
-      stream_logs(node_ref, level, save_path, format)
+      stream_logs(node_ref, level, save_path, format, hooks)
     else
-      collect_and_display(node_ref, collect_opts, save_path, format)
+      collect_and_display(node_ref, collect_opts, save_path, format, hooks)
     end
   end
 
-  defp collect_and_display(node_ref, opts, save_path, format) do
-    case LogCollector.collect_logs(node_ref, opts) do
+  defp collect_and_display(node_ref, opts, save_path, format, hooks) do
+    collect = Map.get(hooks, :collect, &LogCollector.collect_logs/2)
+    export = Map.get(hooks, :export, fn path, o -> LogCollector.export_logs(path, o) end)
+
+    case collect.(node_ref, opts) do
       {:ok, logs} ->
         if save_path do
-          case LogCollector.export_logs(save_path, nodes: node_ref, format: format) do
+          case export.(save_path, nodes: node_ref, format: format) do
             :ok ->
               DalaDev.Output.success("Logs saved to #{save_path}")
 
@@ -101,11 +105,12 @@ defmodule Mix.Tasks.Dala.Logs do
     end
   end
 
-  defp stream_logs(node_ref, level, save_path, format) do
+  defp stream_logs(node_ref, level, save_path, format, hooks) do
     DalaDev.Output.step("Streaming logs (Ctrl+C to stop)")
     DalaDev.Output.info(String.duplicate("-", 80))
 
-    stream = LogCollector.stream_logs(node_ref, level: level)
+    stream_logs_fn = Map.get(hooks, :stream, fn ref, opts -> LogCollector.stream_logs(ref, opts) end)
+    stream = stream_logs_fn.(node_ref, level: level)
 
     if save_path do
       File.mkdir_p!(Path.dirname(save_path))

@@ -85,10 +85,6 @@ for SELinux `execve` permission on Android).
 - `logger/ebin/`
 - `eex/ebin/`
 
-**Bundled exqlite BEAMs:**
-- `exqlite-<vsn>/ebin/` — platform-independent bytecode
-- Note: The native `.so` NIF is in the APK, symlinked at runtime by `dala_beam.c`
-
 ### Android arm32 (`otp-android-arm32-<hash>.tar.gz`)
 
 Built from a full cross-compiled OTP release for `arm-unknown-linux-androideabi`
@@ -179,7 +175,6 @@ Built from a cross-compiled OTP for `aarch64-apple-iossimulator`. Needs:
 - **Android NDK** installed and path known (e.g., `~/Library/Android/sdk/ndk/27.2.12479018/`)
 - **Xcode** with iPhoneOS SDK installed (`xcrun --sdk iphoneos --show-sdk-path`)
 - **gh CLI** authenticated to the `manhvu` GitHub account
-- **Elixir project with exqlite** (for bundling BEAMs): Run `mix deps.get && mix compile` in any app using `ecto_sqlite3`
 
 ---
 
@@ -200,18 +195,15 @@ The Android OTP release lives at the cross-compiled install dir (typically
 `/tmp/otp-android` for arm64, `/tmp/otp-android-arm32` for arm32 — check
 where the previous build left it).
 
-**Before tarballing**, make sure you have a project with exqlite compiled
-(`_build/dev/lib/exqlite/ebin/` must exist — run `mix deps.get && mix compile`
-from any app that uses ecto_sqlite3). The exqlite BEAMs are platform-independent
-bytecode and can be bundled directly; the native `.so` is already in the APK and
-is symlinked at runtime by `dala_beam.c`.
+**Before tarballing**, make sure the Android OTP install dir exists and you
+know its version path. Default app persistence uses CubDB (pure Elixir), so no
+native data-layer NIF needs to be bundled into the runtime tarball.
 
 ### arm64
 
 ```bash
 OTP_SRC=~/code/otp
 OTP_RELEASE=/tmp/otp-android   # adjust if different
-EXQLITE_BUILD=~/code/dala_test_liveview/_build/dev/lib/exqlite  # any project with exqlite
 HASH=<hash>
 STAGE=$(mktemp -d)
 
@@ -243,28 +235,19 @@ for app in elixir logger eex; do
 done
 echo "Bundled Elixir $(elixir --version | grep Elixir | awk '{print $2}')"
 
-# Add exqlite BEAMs. The .so NIF is in the APK (symlinked at runtime by dala_beam.c);
-# only the ebin/ bytecode goes in the tarball.
-EXQLITE_VSN=$(grep '"exqlite"' "$EXQLITE_BUILD/../../../mix.lock" | grep -o '"[0-9][^"]*"' | head -1 | tr -d '"')
-EXQLITE_LIB="$STAGE/lib/exqlite-$EXQLITE_VSN"
-mkdir -p "$EXQLITE_LIB/ebin" "$EXQLITE_LIB/priv"
-cp "$EXQLITE_BUILD/ebin/"* "$EXQLITE_LIB/ebin/"
-echo "Bundled exqlite $EXQLITE_VSN"
-
 BASE=$(basename $STAGE)
 tar czf "/tmp/otp-android-$HASH.tar.gz" -C "$(dirname $STAGE)" "$BASE"
 
 # Verify
 tar tzf "/tmp/otp-android-$HASH.tar.gz" | grep "\.a$\|\.h$"
 tar tzf "/tmp/otp-android-$HASH.tar.gz" | grep "lib/elixir/ebin/elixir.app"
-tar tzf "/tmp/otp-android-$HASH.tar.gz" | grep "lib/exqlite"
 ```
 
 ### arm32
 
 Repeat the same steps with the arm32 OTP release and the arm32 asn1rt_nif.a (see
-prerequisites above for how to build it). The Elixir and exqlite BEAMs are the same
-— bytecode is architecture-independent.
+prerequisites above for how to build it). The Elixir BEAMs are the same —
+bytecode is architecture-independent.
 
 ```bash
 OTP_RELEASE_ARM32=/tmp/otp-android-arm32   # adjust if different
@@ -286,18 +269,15 @@ cp "$OTP_SRC/erts/emulator/beam/erl_drv_nif.h"                                  
 cp "$OTP_SRC/erts/include/arm-unknown-linux-androideabi/erl_int_sizes_config.h"     "$ERTS_INC32/"
 cp "$OTP_SRC/erts/include/erl_fixed_size_int_types.h"                               "$ERTS_INC32/"
 
-# Same Elixir and exqlite BEAMs (bytecode is arch-independent)
+# Same Elixir BEAMs (bytecode is arch-independent)
 for app in elixir logger eex; do
     mkdir -p "$STAGE32/lib/$app/ebin"
     cp "$ELIXIR_LIB/$app/ebin/"* "$STAGE32/lib/$app/ebin/"
 done
-mkdir -p "$STAGE32/lib/exqlite-$EXQLITE_VSN/ebin" "$STAGE32/lib/exqlite-$EXQLITE_VSN/priv"
-cp "$EXQLITE_BUILD/ebin/"* "$STAGE32/lib/exqlite-$EXQLITE_VSN/ebin/"
 
 BASE32=$(basename $STAGE32)
 tar czf "/tmp/otp-android-arm32-$HASH.tar.gz" -C "$(dirname $STAGE32)" "$BASE32"
 tar tzf "/tmp/otp-android-arm32-$HASH.tar.gz" | grep "lib/elixir/ebin/elixir.app"
-tar tzf "/tmp/otp-android-arm32-$HASH.tar.gz" | grep "lib/exqlite"
 ```
 
 ---

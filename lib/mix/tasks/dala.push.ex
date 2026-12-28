@@ -39,12 +39,16 @@ defmodule Mix.Tasks.Dala.Push do
     device_id = Keyword.get(opts, :device, nil)
 
     DalaDev.Output.info("")
+    hooks = Application.get_env(:dala_dev, :push_task_hooks, %{})
+    snapshot_beams = Map.get(hooks, :snapshot_beams, &DalaDev.HotPush.snapshot_beams/0)
+    compile = Map.get(hooks, :compile, fn -> Mix.Task.run("compile") end)
+    connect = Map.get(hooks, :connect, &DalaDev.HotPush.connect/1)
 
-    snapshot = DalaDev.HotPush.snapshot_beams()
-    Mix.Task.run("compile")
+    snapshot = snapshot_beams.()
+    compile.()
 
     DalaDev.Output.step("Connecting to devices")
-    nodes = DalaDev.HotPush.connect(cookie: cookie, device: device_id)
+    nodes = connect.(cookie: cookie, device: device_id)
 
     if nodes == [] do
       DalaDev.Output.warn("No running nodes found.")
@@ -55,10 +59,12 @@ defmodule Mix.Tasks.Dala.Push do
 
       {pushed, failed, modules} =
         if push_all do
-          {pushed, failed} = DalaDev.HotPush.push_all(nodes)
+          push_all_fn = Map.get(hooks, :push_all, &DalaDev.HotPush.push_all/1)
+          {pushed, failed} = push_all_fn.(nodes)
           {pushed, failed, []}
         else
-          DalaDev.HotPush.push_changed_detailed(nodes, snapshot)
+          push_changed = Map.get(hooks, :push_changed_detailed, &DalaDev.HotPush.push_changed_detailed/2)
+          push_changed.(nodes, snapshot)
         end
 
       if pushed == 0 and failed == [] do
@@ -73,7 +79,8 @@ defmodule Mix.Tasks.Dala.Push do
           DalaDev.Output.error("#{mod}: #{inspect(reason)}")
         end)
 
-        Enum.each(DalaDev.HotPush.recovery_guidance(failed), &DalaDev.Output.hint/1)
+        recovery = Map.get(hooks, :recovery_guidance, &DalaDev.HotPush.recovery_guidance/1)
+        Enum.each(recovery.(failed), &DalaDev.Output.hint/1)
       end
     end
   end

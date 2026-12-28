@@ -73,7 +73,8 @@ defmodule Mix.Tasks.Dala.Watch do
 
     # Initial compile + push everything so device is in sync.
     recompile()
-    {pushed, _} = DalaDev.HotPush.push_all(nodes)
+    push_all = Map.get(hooks(), :push_all, &DalaDev.HotPush.push_all/1)
+    {pushed, _} = push_all.(nodes)
 
     if pushed > 0 do
       DalaDev.Output.success("initial push: #{pushed} module(s)")
@@ -89,13 +90,14 @@ defmodule Mix.Tasks.Dala.Watch do
   # ── Loop ────────────────────────────────────────────────────────────────────
 
   defp watch_loop(sources, nodes, cookie, debounce, interval) do
-    :timer.sleep(interval)
+    sleep = Map.get(hooks(), :sleep, fn ms -> :timer.sleep(ms) end)
+    sleep.(interval)
 
     current = snapshot_sources()
     changed_files = changed_sources(sources, current)
 
     if changed_files == [] do
-      watch_loop(current, nodes, cookie, debounce, interval)
+      if Map.get(hooks(), :once, false), do: :ok, else: watch_loop(current, nodes, cookie, debounce, interval)
     else
       DalaDev.Output.info("◉ #{length(changed_files)} file(s) changed")
 
@@ -104,15 +106,17 @@ defmodule Mix.Tasks.Dala.Watch do
       end)
 
       # Debounce — wait in case more saves are incoming (e.g. format-on-save).
-      :timer.sleep(debounce)
+      sleep = Map.get(hooks(), :sleep, fn ms -> :timer.sleep(ms) end)
+      sleep.(debounce)
       current2 = snapshot_sources()
 
       # Re-connect if any nodes dropped (device rebooted, app restarted, etc.)
       live_nodes = reconnect_if_needed(nodes, cookie)
 
-      snapshot = DalaDev.HotPush.snapshot_beams()
+      snapshot = (Map.get(hooks(), :snapshot_beams, &DalaDev.HotPush.snapshot_beams/0)).()
       recompile()
-      {pushed, failed, modules} = DalaDev.HotPush.push_changed_detailed(live_nodes, snapshot)
+      push_changed = Map.get(hooks(), :push_changed_detailed, &DalaDev.HotPush.push_changed_detailed/2)
+      {pushed, failed, modules} = push_changed.(live_nodes, snapshot)
 
       cond do
         pushed > 0 ->
@@ -132,15 +136,18 @@ defmodule Mix.Tasks.Dala.Watch do
       end
 
       DalaDev.Output.info("")
-      watch_loop(current2, live_nodes, cookie, debounce, interval)
+      if Map.get(hooks(), :once, false), do: :ok, else: watch_loop(current2, live_nodes, cookie, debounce, interval)
     end
   end
 
   # ── Helpers ─────────────────────────────────────────────────────────────────
 
+  defp hooks, do: Application.get_env(:dala_dev, :watch_task_hooks, %{})
+
   defp connect_with_retry(cookie) do
     DalaDev.Output.step("Connecting to devices...")
-    nodes = DalaDev.HotPush.connect(cookie: cookie)
+    connect = Map.get(hooks(), :connect, &DalaDev.HotPush.connect/1)
+    nodes = connect.(cookie: cookie)
 
     if nodes == [] do
       DalaDev.Output.warn("none found")
@@ -156,8 +163,10 @@ defmodule Mix.Tasks.Dala.Watch do
   end
 
   defp reconnect_if_needed(nodes, cookie) do
-    alive = Enum.filter(nodes, &(Node.connect(&1) == true))
-    new_nodes = DalaDev.HotPush.connect(cookie: cookie)
+    node_connect = Map.get(hooks(), :node_connect, &Node.connect/1)
+    alive = Enum.filter(nodes, &(node_connect.(&1) == true))
+    connect = Map.get(hooks(), :connect, &DalaDev.HotPush.connect/1)
+    new_nodes = connect.(cookie: cookie)
     # Union: keep existing alive nodes + any newly discovered ones
     Enum.uniq(alive ++ new_nodes)
   end
@@ -170,28 +179,36 @@ defmodule Mix.Tasks.Dala.Watch do
   ]
 
   defp recompile do
-    # Run in a subprocess — Mix task caches are process-local and can't be
-    # fully cleared with reenable/1 when inside another running mix task.
-    mix = System.find_executable("mix") || "mix"
-    {output, _} = System.cmd(mix, ["compile"], cd: File.cwd!(), stderr_to_stdout: true)
+    case Map.get(hooks(), :recompile) do
+      fun when is_function(fun, 0) -> fun.()
+      _ ->
+        # Run in a subprocess — Mix task caches are process-local and can't be
+        # fully cleared with reenable/1 when inside another running mix task.
+        mix = System.find_executable("mix") || "mix"
+        {output, _} = System.cmd(mix, ["compile"], cd: File.cwd!(), stderr_to_stdout: true)
 
-    output
-    |> String.split("\n", trim: true)
-    |> Enum.reject(fn line -> Enum.any?(@noise_prefixes, &String.starts_with?(line, &1)) end)
-    |> Enum.each(&DalaDev.Output.info/1)
+        output
+        |> String.split("\n", trim: true)
+        |> Enum.reject(fn line -> Enum.any?(@noise_prefixes, &String.starts_with?(line, &1)) end)
+        |> Enum.each(&DalaDev.Output.info/1)
+    end
   end
 
   defp snapshot_sources do
-    Path.wildcard("lib/**/*.ex")
-    |> Map.new(fn path ->
-      mtime =
-        case File.stat(path, time: :posix) do
-          {:ok, %{mtime: t}} -> t
-          _ -> 0
-        end
+    case Map.get(hooks(), :snapshot_sources) do
+      fun when is_function(fun, 0) -> fun.()
+      _ ->
+        Path.wildcard("lib/**/*.ex")
+        |> Map.new(fn path ->
+          mtime =
+            case File.stat(path, time: :posix) do
+              {:ok, %{mtime: t}} -> t
+              _ -> 0
+            end
 
-      {path, mtime}
-    end)
+          {path, mtime}
+        end)
+    end
   end
 
   defp changed_sources(old, current) do

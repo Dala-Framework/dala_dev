@@ -22,17 +22,20 @@ defmodule DalaDev.Deploy.Dist do
   @spec ensure_local_dist() :: :ok | {:ok, pid()}
   def ensure_local_dist do
     unless Node.alive?() do
-      Node.start(:"dala_dev@127.0.0.1", :longnames)
+      starter = Application.get_env(:dala_dev, :dist_node_starter, fn -> Node.start(:"dala_dev@127.0.0.1", :longnames) end)
+      starter.()
       Node.set_cookie(@cookie)
     end
   end
 
   @spec push_via_dist(atom(), DalaDev.Device.t()) :: {:ok, DalaDev.Device.t()} | {:error, String.t()}
   def push_via_dist(node, device) do
-    {_pushed, failed} = HotPush.push_all([node])
+    push_all = Application.get_env(:dala_dev, :dist_push_all, &HotPush.push_all/1)
+    {_pushed, failed} = push_all.([node])
 
     if failed == [] do
-      :rpc.call(node, :erlang, :send, [:dala_screen, :__dala_hot_reload__])
+      rpc = Application.get_env(:dala_dev, :dist_rpc, fn n, m, f, a -> :rpc.call(n, m, f, a) end)
+      rpc.(node, :erlang, :send, [:dala_screen, :__dala_hot_reload__])
       {:ok, device}
     else
       mods = Enum.map_join(failed, ", ", fn {mod, _} -> inspect(mod) end)

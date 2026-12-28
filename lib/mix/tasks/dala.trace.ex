@@ -41,7 +41,7 @@ defmodule Mix.Tasks.Dala.Trace do
 
     Mix.Task.run("app.config")
 
-    {parsed_opts, _} =
+    {parsed_opts, _, _} =
       DalaDev.CLI.parse(args,
         strict: [
           node: :keep,
@@ -73,20 +73,26 @@ defmodule Mix.Tasks.Dala.Trace do
 
     DalaDev.Output.info("Starting trace on nodes: #{inspect(nodes)}")
     DalaDev.Output.info("Duration: #{duration} seconds")
+    hooks = Application.get_env(:dala_dev, :trace_task_hooks, %{})
+    start_trace = Map.get(hooks, :start_trace, &Tracing.start_trace/2)
+    sleep = Map.get(hooks, :sleep, &Process.sleep/1)
+    get_events = Map.get(hooks, :get_events, &Tracing.get_events/1)
+    export = Map.get(hooks, :export, &Tracing.export_chrome_trace/2)
+    stop_trace = Map.get(hooks, :stop_trace, &Tracing.stop_trace/1)
 
-    case Tracing.start_trace(nodes, trace_opts) do
+    case start_trace.(nodes, trace_opts) do
       {:ok, trace_id} ->
         DalaDev.Output.success("Trace started with ID: #{inspect(trace_id)}")
 
-        Process.sleep(duration * 1000)
+        sleep.(duration * 1000)
 
         DalaDev.Output.step("Collecting traces")
 
-        traces = Tracing.get_events(trace_id)
+        traces = get_events.(trace_id)
         DalaDev.Output.info("Collected #{length(traces)} trace events")
 
         if export_path do
-          case Tracing.export_chrome_trace(trace_id, export_path) do
+          case export.(trace_id, export_path) do
             :ok ->
               DalaDev.Output.success("Exported to: #{export_path}")
 
@@ -97,7 +103,7 @@ defmodule Mix.Tasks.Dala.Trace do
           print_traces(traces)
         end
 
-        Tracing.stop_trace(trace_id)
+        stop_trace.(trace_id)
 
       {:error, reason} ->
         DalaDev.Output.error("Failed to start trace: #{inspect(reason)}")

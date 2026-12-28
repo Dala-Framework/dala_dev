@@ -24,18 +24,22 @@ defmodule Mix.Tasks.Dala.Location do
 
     DalaDev.CLI.configure_output(opts)
 
+    hooks = Application.get_env(:dala_dev, :location_task_hooks, %{})
+    set_fn = Map.get(hooks, :set, &DalaDev.LocationSpoof.set/3)
+    clear = Map.get(hooks, :clear, &DalaDev.LocationSpoof.clear/1)
+
     case positional do
       ["set", coords] ->
         case DalaDev.LocationSpoof.parse_coords(coords) do
           {:ok, lat, lng} ->
-            handle_result(DalaDev.LocationSpoof.set(lat, lng, opts[:device]))
+            handle_result(set_fn.(lat, lng, opts[:device]))
 
           {:error, reason} ->
             DalaDev.Output.error(reason)
         end
 
       ["reset"] ->
-        handle_result(DalaDev.LocationSpoof.clear(opts[:device]))
+        handle_result(clear.(opts[:device]))
 
       _ ->
         Mix.raise("Usage: mix dala.location <set <lat>,<lng> | reset> [--device <id>]")

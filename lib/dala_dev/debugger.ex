@@ -316,7 +316,10 @@ defmodule DalaDev.Debugger do
 
   # ── Private helpers ─────────────────────────────────────────
 
-  defp rpc_call(node, mod, fun, args, timeout), do: :rpc.call(node, mod, fun, args, timeout)
+  defp rpc_call(node, mod, fun, args, timeout) do
+    runner = Process.get(:dala_debugger_rpc, &:rpc.call/5)
+    runner.(node, mod, fun, args, timeout)
+  end
 
   defp normalize_rpc_result({:badrpc, reason}, node) do
     {:error, %{target: node, reason: {:badrpc, reason}, message: "RPC failed for #{inspect(node)}: #{inspect(reason)}"}}

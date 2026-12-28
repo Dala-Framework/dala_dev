@@ -57,9 +57,11 @@ defmodule Mix.Tasks.Dala.Sync do
         dry_run? = Keyword.get(opts, :dry_run, false)
         progress? = Keyword.get(opts, :progress, false)
         DalaDev.Output.info("")
+        hooks = Application.get_env(:dala_dev, :sync_task_hooks, %{})
+        sync = Map.get(hooks, :sync, &DalaDev.FileTransfer.sync/3)
 
         results =
-          DalaDev.FileTransfer.sync(local_path, remote_path,
+          sync.(local_path, remote_path,
             device: device_id,
             delete: delete?,
             dry_run: dry_run?,

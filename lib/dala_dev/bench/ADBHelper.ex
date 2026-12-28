@@ -34,8 +34,10 @@ defmodule DalaDev.Bench.ADBHelper do
     end
   end
 
+  defp cmd, do: Application.get_env(:dala_dev, :adb_cmd, &System.cmd/3)
+
   defp check_any_device do
-    case System.cmd("adb", ["devices"], stderr_to_stdout: true) do
+    case cmd().("adb", ["devices"], stderr_to_stdout: true) do
       {out, 0} ->
         devices =
           out
@@ -60,7 +62,7 @@ defmodule DalaDev.Bench.ADBHelper do
   end
 
   defp check_specific_device(serial) do
-    case System.cmd("adb", ["-s", serial, "get-state"], stderr_to_stdout: true) do
+    case cmd().("adb", ["-s", serial, "get-state"], stderr_to_stdout: true) do
       {out, 0} ->
         state = String.trim(out)
 
@@ -78,7 +80,7 @@ defmodule DalaDev.Bench.ADBHelper do
   """
   @spec check_app_installed(String.t(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
   def check_app_installed(serial, bundle) do
-    case System.cmd("adb", ["-s", serial, "shell", "pm", "list", "packages", bundle],
+    case cmd().("adb", ["-s", serial, "shell", "pm", "list", "packages", bundle],
            stderr_to_stdout: true
          ) do
       {out, 0} ->
@@ -125,7 +127,7 @@ defmodule DalaDev.Bench.ADBHelper do
   """
   @spec battery_level(String.t()) :: {:ok, non_neg_integer()} | {:error, String.t()}
   def battery_level(serial) do
-    case System.cmd("adb", ["-s", serial, "shell", "dumpsys", "battery"], stderr_to_stdout: true) do
+    case cmd().("adb", ["-s", serial, "shell", "dumpsys", "battery"], stderr_to_stdout: true) do
       {out, 0} ->
         case Regex.run(@battery_level_pattern, out) do
           [_, n_str] ->
@@ -155,7 +157,7 @@ defmodule DalaDev.Bench.ADBHelper do
         :app_unknown
 
       _ ->
-        case System.cmd("adb", ["-s", serial, "shell", "pidof", bundle], stderr_to_stdout: true) do
+        case cmd().("adb", ["-s", serial, "shell", "pidof", bundle], stderr_to_stdout: true) do
           {out, 0} ->
             case String.trim(out) do
               "" ->
@@ -183,7 +185,7 @@ defmodule DalaDev.Bench.ADBHelper do
   def device_ok?(%DalaDev.Device{serial: serial}), do: device_ok?(serial)
 
   def device_ok?(serial) when is_binary(serial) do
-    case System.cmd("adb", ["-s", serial, "shell", "echo", "ok"], stderr_to_stdout: true) do
+    case cmd().("adb", ["-s", serial, "shell", "echo", "ok"], stderr_to_stdout: true) do
       {_, 0} -> true
       _ -> false
     end
@@ -194,7 +196,7 @@ defmodule DalaDev.Bench.ADBHelper do
   """
   @spec enable_wifi_adb(String.t()) :: :ok | {:error, String.t()}
   def enable_wifi_adb(serial) do
-    case System.cmd("adb", ["-s", serial, "tcpip", "5555"], stderr_to_stdout: true) do
+    case cmd().("adb", ["-s", serial, "tcpip", "5555"], stderr_to_stdout: true) do
       {_, 0} -> :ok
       {out, _} -> {:error, String.trim(out)}
     end
@@ -205,7 +207,7 @@ defmodule DalaDev.Bench.ADBHelper do
   """
   @spec wifi_ip(String.t()) :: {:ok, String.t()} | {:error, String.t()}
   def wifi_ip(serial) do
-    case System.cmd("adb", ["-s", serial, "shell", "ip", "route", "get", "1.1.1.1"],
+    case cmd().("adb", ["-s", serial, "shell", "ip", "route", "get", "1.1.1.1"],
            stderr_to_stdout: true
          ) do
       {out, 0} ->

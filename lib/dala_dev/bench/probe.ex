@@ -130,6 +130,21 @@ defmodule DalaDev.Bench.Probe do
     }
   end
 
+  defp sys_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_bench_probe_sys_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
+  end
+
+  defp find_exe(name) do
+    finder = Process.get(:dala_bench_probe_find_exe, &System.find_executable/1)
+    finder.(name)
+  end
+
+  defp rpc_call(node, mod, fun, args, timeout) do
+    runner = Process.get(:dala_bench_probe_rpc, &:rpc.call/5)
+    runner.(node, mod, fun, args, timeout)
+  end
+
   # ── Reachability pipeline ────────────────────────────────────────────────
 
   @doc false
@@ -182,7 +197,7 @@ defmodule DalaDev.Bench.Probe do
   @doc false
   @spec rpc_responsive?(node(), timeout()) :: boolean()
   def rpc_responsive?(node, timeout_ms) when is_atom(node) do
-    case :rpc.call(node, :erlang, :node, [], timeout_ms) do
+    case rpc_call(node, :erlang, :node, [], timeout_ms) do
       n when is_atom(n) and n != :nonode@nohost -> true
       _ -> false
     end
@@ -191,7 +206,7 @@ defmodule DalaDev.Bench.Probe do
   # ── Battery via RPC ──────────────────────────────────────────────────────
 
   defp probe_rpc_battery(:alive_rpc, node, timeout_ms) do
-    case :rpc.call(node, :dala_nif, :battery_level, [], timeout_ms) do
+    case rpc_call(node, :dala_nif, :battery_level, [], timeout_ms) do
       n when is_integer(n) and n >= 0 and n <= 100 ->
         {n, nil}
 
@@ -217,7 +232,7 @@ defmodule DalaDev.Bench.Probe do
   defp probe_usb_ios(nil), do: {:no_usb, nil, nil}
 
   defp probe_usb_ios(hw_udid) when is_binary(hw_udid) do
-    case System.find_executable("ideviceinfo") do
+    case find_exe("ideviceinfo") do
       nil ->
         {:no_usb, nil, nil}
 
@@ -227,7 +242,7 @@ defmodule DalaDev.Bench.Probe do
   end
 
   defp run_ideviceinfo(hw_udid) do
-    case System.cmd(
+    case sys_cmd(
            "ideviceinfo",
            ["-u", hw_udid, "-q", "com.apple.mobile.battery", "-k", "BatteryCurrentCapacity"],
            stderr_to_stdout: true
@@ -251,7 +266,7 @@ defmodule DalaDev.Bench.Probe do
   defp probe_usb_android(nil), do: {:no_usb, nil, nil}
 
   defp probe_usb_android(serial) when is_binary(serial) do
-    case System.find_executable("adb") do
+    case find_exe("adb") do
       nil ->
         {:no_usb, nil, nil}
 
@@ -261,7 +276,7 @@ defmodule DalaDev.Bench.Probe do
   end
 
   defp run_adb_battery(serial) do
-    case System.cmd("adb", ["-s", serial, "shell", "dumpsys", "battery"], stderr_to_stdout: true) do
+    case sys_cmd("adb", ["-s", serial, "shell", "dumpsys", "battery"], stderr_to_stdout: true) do
       {out, 0} ->
         case Regex.run(Regex.compile!("^\\s*level:\\s*(\\d+)", "m"), out) do
           [_, n_str] ->
@@ -303,12 +318,12 @@ defmodule DalaDev.Bench.Probe do
   defp probe_app_process_ios(_device_id, nil), do: :app_unknown
 
   defp probe_app_process_ios(device_id, pid) when is_integer(pid) do
-    case System.find_executable("xcrun") do
+    case find_exe("xcrun") do
       nil ->
         :app_unknown
 
       _ ->
-        case System.cmd(
+        case sys_cmd(
                "xcrun",
                [
                  "devicectl",
@@ -340,12 +355,12 @@ defmodule DalaDev.Bench.Probe do
   defp probe_app_process_android(_serial, nil), do: :app_unknown
 
   defp probe_app_process_android(serial, bundle) when is_binary(serial) and is_binary(bundle) do
-    case System.find_executable("adb") do
+    case find_exe("adb") do
       nil ->
         :app_unknown
 
       _ ->
-        case System.cmd("adb", ["-s", serial, "shell", "pidof", bundle], stderr_to_stdout: true) do
+        case sys_cmd("adb", ["-s", serial, "shell", "pidof", bundle], stderr_to_stdout: true) do
           {out, 0} ->
             case String.trim(out) do
               "" ->

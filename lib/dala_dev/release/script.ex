@@ -59,33 +59,6 @@ defmodule DalaDev.Release.Script do
         cp "$lib_dir"/* "$BEAMS_DIR/" 2>/dev/null || true
     done
 
-    SQLITE_STATIC_LIB=""
-    if [ -d "_build/dev/lib/exqlite" ]; then
-        EXQLITE_VSN=$(grep '"exqlite"' mix.lock \
-            | grep -o '"[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*"' | head -1 | tr -d '"')
-        [ -z "$EXQLITE_VSN" ] && EXQLITE_VSN=$(grep -o '{vsn,"[^"]*"}' \
-            _build/dev/lib/exqlite/ebin/exqlite.app | grep -o '"[^"]*"' | tr -d '"')
-        EXQLITE_LIB_DIR="$OTP_ROOT/lib/exqlite-${EXQLITE_VSN}"
-        rm -rf "$OTP_ROOT/lib/exqlite-"*
-        mkdir -p "$EXQLITE_LIB_DIR/ebin" "$EXQLITE_LIB_DIR/priv"
-        cp _build/dev/lib/exqlite/ebin/*.beam "$EXQLITE_LIB_DIR/ebin/"
-        cp _build/dev/lib/exqlite/ebin/exqlite.app "$EXQLITE_LIB_DIR/ebin/"
-
-        EXQLITE_SRC="deps/exqlite/c_src"
-        BUILD_DIR_TMP=$(mktemp -d)
-        $CC -I "$EXQLITE_SRC" -I "$OTP_ROOT/$ERTS_VSN/include" \
-            -I "$OTP_ROOT/$ERTS_VSN/include/internal" \
-            -DSQLITE_THREADSAFE=1 -DSTATIC_ERLANG_NIF_LIBNAME=sqlite3_nif \
-            -Wno-\#warnings \
-            -c "$EXQLITE_SRC/sqlite3_nif.c" -o "$BUILD_DIR_TMP/sqlite3_nif.o"
-        $CC -I "$EXQLITE_SRC" -DSQLITE_THREADSAFE=1 -Wno-\#warnings \
-            -c "$EXQLITE_SRC/sqlite3.c" -o "$BUILD_DIR_TMP/sqlite3.o"
-        $(xcrun -find ar) rcs "$EXQLITE_LIB_DIR/priv/sqlite3_nif.a" \
-            "$BUILD_DIR_TMP/sqlite3_nif.o" "$BUILD_DIR_TMP/sqlite3.o"
-        SQLITE_STATIC_LIB="$EXQLITE_LIB_DIR/priv/sqlite3_nif.a"
-        rm -rf "$BUILD_DIR_TMP"
-    fi
-
     # Crypto + SSL shims (same as build_device.sh — see build_device.sh comments)
     CRYPTO_TMP=$(mktemp -d)
     cat > "$CRYPTO_TMP/crypto.erl" << 'ERLEOF'
@@ -244,9 +217,7 @@ defmodule DalaDev.Release.Script do
         -DOTP_RELEASE=\"$OTP_RELEASE\" \
         -c "$DALA_DIR/ios/dala_beam.m" -o "$BUILD_DIR/dala_beam.o"
 
-    SQLITE_FLAG=""
-    [ -n "$SQLITE_STATIC_LIB" ] && SQLITE_FLAG="-DDALA_STATIC_SQLITE_NIF"
-    $CC $IFLAGS $SQLITE_FLAG \
+    $CC $IFLAGS \
         -c "$DALA_DIR/ios/driver_tab_ios.c" -o "$BUILD_DIR/driver_tab_ios.o"
 
     $CC -fobjc-arc -fmodules $IFLAGS \
@@ -268,7 +239,6 @@ defmodule DalaDev.Release.Script do
         "$BUILD_DIR/AppDelegate.o" \
         "$BUILD_DIR/beam_main.o" \
         $LIBS \
-        "$SQLITE_STATIC_LIB" \
         -lz -lc++ -lpthread \
         -Xlinker -framework -Xlinker UIKit \
         -Xlinker -framework -Xlinker Foundation \

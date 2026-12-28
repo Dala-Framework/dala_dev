@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # scripts/release/tarball_android_arm64.sh
-# Stage and tar the Android arm64 OTP runtime + exqlite BEAMs. Mirrors
+# Stage and tar the Android arm64 OTP runtime. Mirrors
 # Step 2 (arm64) of build_release.md.
 #
 # Inputs (env or default):
 #   OTP_SRC        — OTP source checkout (default: ~/code/otp)
 #   OTP_RELEASE    — Android arm64 install dir (default: /tmp/otp-android)
-#   EXQLITE_BUILD  — path to a project's _build/dev/lib/exqlite (must exist)
 #   HASH, OUT_DIR — see _lib.sh
 #
 # Output:
@@ -18,15 +17,8 @@ cd "$(dirname "$0")"
 source ./_lib.sh
 
 : "${OTP_RELEASE:=/tmp/otp-android}"
-: "${EXQLITE_BUILD:=}"
 
 [ -d "$OTP_RELEASE" ] || fail "missing $OTP_RELEASE — cross-compile Android arm64 first"
-
-if [ -z "$EXQLITE_BUILD" ]; then
-    fail "EXQLITE_BUILD not set — point at any project's _build/dev/lib/exqlite (run mix deps.get && mix compile in a project that uses ecto_sqlite3)"
-fi
-
-[ -d "$EXQLITE_BUILD/ebin" ] || fail "EXQLITE_BUILD ($EXQLITE_BUILD) has no ebin/ — did you run mix compile?"
 
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
@@ -53,15 +45,6 @@ cp "$OTP_SRC/erts/include/erl_fixed_size_int_types.h"                           
 
 bundle_elixir_stdlib "$STAGE"
 
-# exqlite BEAMs (.so NIF lives in the APK; only ebin/ goes here).
-EXQLITE_VSN=$(grep '"exqlite"' "$EXQLITE_BUILD/../../../mix.lock" \
-    | grep -o '"[0-9][^"]*"' | head -1 | tr -d '"')
-[ -n "$EXQLITE_VSN" ] || fail "could not detect exqlite version from $EXQLITE_BUILD/../../../mix.lock"
-EXQLITE_LIB="$STAGE/lib/exqlite-$EXQLITE_VSN"
-mkdir -p "$EXQLITE_LIB/ebin" "$EXQLITE_LIB/priv"
-cp "$EXQLITE_BUILD/ebin/"* "$EXQLITE_LIB/ebin/"
-log "bundled exqlite $EXQLITE_VSN"
-
 TARBALL="$OUT_DIR/otp-android-$HASH.tar.gz"
 BASE=$(basename "$STAGE")
 log "creating $TARBALL..."
@@ -73,6 +56,5 @@ verify_present() {
 }
 verify_present "erts-$ERTS_VSN"
 verify_present "lib/elixir/ebin/elixir.app"
-verify_present "lib/exqlite-$EXQLITE_VSN"
 
 log "done: $TARBALL ($(du -h "$TARBALL" | cut -f1))"

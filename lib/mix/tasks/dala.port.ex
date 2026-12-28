@@ -37,11 +37,15 @@ defmodule Mix.Tasks.Dala.Port do
 
     DalaDev.CLI.configure_output(opts)
 
+    hooks = Application.get_env(:dala_dev, :port_task_hooks, %{})
+    port_map = Map.get(hooks, :port_map, &Ports.port_map/0)
+    listeners_on = Map.get(hooks, :listeners_on, &Ports.listeners_on/1)
+
     entries =
-      Ports.port_map()
+      port_map.()
       |> filter_by_device(opts[:device])
       |> Enum.map(fn entry ->
-        Map.put(entry, :pids, Ports.listeners_on(entry.port))
+        Map.put(entry, :pids, listeners_on.(entry.port))
       end)
 
     report(entries, opts)

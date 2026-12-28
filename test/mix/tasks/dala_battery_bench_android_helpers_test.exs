@@ -70,4 +70,40 @@ defmodule Mix.Tasks.Dala.BatteryBenchAndroidHelpersTest do
       assert Mix.Tasks.Dala.BatteryBenchAndroid.describe_mode([]) == "default (Nerves tuning)"
     end
   end
+
+
+  describe "run/1 --dry-run" do
+    import ExUnit.CaptureIO
+
+    test "prints dry-run summary and exits normal" do
+      output =
+        capture_io(fn ->
+          assert catch_exit(
+                   Mix.Tasks.Dala.BatteryBenchAndroid.run(["--dry-run", "--duration", "60"])
+                 ) == :normal
+        end)
+
+      assert output =~ "Dry Run"
+      assert output =~ "60s"
+      assert output =~ "Dry run complete"
+    end
+
+    test "accepts preset and no-build flags" do
+      output =
+        capture_io(fn ->
+          assert catch_exit(
+                   Mix.Tasks.Dala.BatteryBenchAndroid.run(["--dry-run", "--preset", "sbwt", "--no-build"])
+                 ) == :normal
+        end)
+
+      assert output =~ "preset: sbwt"
+      assert output =~ "skip (--no-build)"
+    end
+
+    test "bad preset raises during dry-run" do
+      assert_raise Mix.Error, fn ->
+        capture_io(fn -> Mix.Tasks.Dala.BatteryBenchAndroid.run(["--dry-run", "--preset", "bogus"]) end)
+      end
+    end
+  end
 end

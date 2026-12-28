@@ -95,11 +95,16 @@ defmodule DalaDev.Tunnel do
   # Kill any stale iproxy process on a given port. Called from teardown to clean
   # up any lingering iproxy from previous sessions (before the direct USB approach).
   defp kill_iproxy(port) do
-    System.cmd("sh", ["-c", "lsof -ti tcp:#{port} | xargs kill -9 2>/dev/null; true"],
+    sys_cmd("sh", ["-c", "lsof -ti tcp:#{port} | xargs kill -9 2>/dev/null; true"],
       stderr_to_stdout: true
     )
 
     :ok
+  end
+
+  defp sys_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_tunnel_sys_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
   end
 
   # Find the physical iOS device's own USB link-local (169.254.x.x) IP.
@@ -132,7 +137,7 @@ defmodule DalaDev.Tunnel do
   end
 
   defp read_resolved_usb_ip do
-    case System.cmd("arp", ["-a"], stderr_to_stdout: true) do
+    case sys_cmd("arp", ["-a"], stderr_to_stdout: true) do
       {out, 0} ->
         ip =
           out
@@ -159,7 +164,7 @@ defmodule DalaDev.Tunnel do
   end
 
   defp ping_incomplete_usb_ips do
-    case System.cmd("arp", ["-a"], stderr_to_stdout: true) do
+    case sys_cmd("arp", ["-a"], stderr_to_stdout: true) do
       {out, 0} ->
         out
         |> String.split("\n")
@@ -169,7 +174,7 @@ defmodule DalaDev.Tunnel do
                  line
                ) do
             [_, ip] ->
-              System.cmd("ping", ["-c", "1", "-t", "2", ip], stderr_to_stdout: true)
+              sys_cmd("ping", ["-c", "1", "-t", "2", ip], stderr_to_stdout: true)
 
             _ ->
               :ok
@@ -200,6 +205,7 @@ defmodule DalaDev.Tunnel do
   end
 
   defp run_adb(args) do
-    DalaDev.Utils.run_adb_with_timeout(args, stderr_to_stdout: true)
+    runner = Process.get(:dala_tunnel_adb, &DalaDev.Utils.run_adb_with_timeout/2)
+    runner.(args, stderr_to_stdout: true)
   end
 end

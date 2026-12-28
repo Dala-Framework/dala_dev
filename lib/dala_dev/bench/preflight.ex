@@ -102,6 +102,31 @@ defmodule DalaDev.Bench.Preflight do
 
   # ── Individual checks ────────────────────────────────────────────────────
 
+  defp sys_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_bench_preflight_sys_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
+  end
+
+  defp find_exe(name) do
+    finder = Process.get(:dala_bench_preflight_find_exe, &System.find_executable/1)
+    finder.(name)
+  end
+
+  defp rpc_call(node, mod, fun, args, timeout) do
+    runner = Process.get(:dala_bench_preflight_rpc, &:rpc.call/5)
+    runner.(node, mod, fun, args, timeout)
+  end
+
+  defp set_cookie(node, cookie) do
+    runner = Process.get(:dala_bench_preflight_set_cookie, &Node.set_cookie/2)
+    runner.(node, cookie)
+  end
+
+  defp node_connect(node) do
+    runner = Process.get(:dala_bench_preflight_node_connect, &Node.connect/1)
+    runner.(node)
+  end
+
   # ── Hardware check (platform-dispatched) ──────────────────────────────
 
   @doc false
@@ -124,8 +149,8 @@ defmodule DalaDev.Bench.Preflight do
       is_binary(opts[:hw_udid]) ->
         {:ok, "hardware UDID provided: #{opts[:hw_udid]}"}
 
-      System.find_executable("idevice_id") ->
-        case System.cmd("idevice_id", ["-l"], stderr_to_stdout: true) do
+      find_exe("idevice_id") ->
+        case sys_cmd("idevice_id", ["-l"], stderr_to_stdout: true) do
           {out, 0} ->
             udids =
               out
@@ -154,12 +179,12 @@ defmodule DalaDev.Bench.Preflight do
     serial = opts[:adb_serial]
 
     cond do
-      is_nil(System.find_executable("adb")) ->
+      is_nil(find_exe("adb")) ->
         {:error, "adb not found (install Android platform-tools)"}
 
       not is_binary(serial) ->
         # Try `adb devices` to see if any device is reachable.
-        case System.cmd("adb", ["devices"], stderr_to_stdout: true) do
+        case sys_cmd("adb", ["devices"], stderr_to_stdout: true) do
           {out, 0} ->
             devices =
               out
@@ -183,7 +208,7 @@ defmodule DalaDev.Bench.Preflight do
         end
 
       true ->
-        case System.cmd("adb", ["-s", serial, "get-state"], stderr_to_stdout: true) do
+        case sys_cmd("adb", ["-s", serial, "get-state"], stderr_to_stdout: true) do
           {out, 0} ->
             state = String.trim(out)
 
@@ -226,7 +251,7 @@ defmodule DalaDev.Bench.Preflight do
         # Without a device id, we can't query devicectl. Treat as informational.
         {:ok, "skipped (no device_id provided to verify)"}
 
-      is_nil(System.find_executable("xcrun")) ->
+      is_nil(find_exe("xcrun")) ->
         {:ok, "skipped (xcrun unavailable)"}
 
       true ->
@@ -235,7 +260,7 @@ defmodule DalaDev.Bench.Preflight do
         # succeeded. Don't trust the exit code — search the combined
         # output for the bundle id and treat that as authoritative.
         {out, _exit} =
-          System.cmd(
+          sys_cmd(
             "xcrun",
             [
               "devicectl",
@@ -315,9 +340,9 @@ defmodule DalaDev.Bench.Preflight do
         {:error, "no node provided"}
 
       true ->
-        if is_atom(cookie), do: Node.set_cookie(node, cookie)
+        if is_atom(cookie), do: set_cookie(node, cookie)
 
-        case Node.connect(node) do
+        case node_connect(node) do
           true ->
             if Probe.rpc_responsive?(node, 2_000) do
               {:ok, "RPC ping returned in <2 s"}
@@ -349,7 +374,7 @@ defmodule DalaDev.Bench.Preflight do
   defp check_nif_export(opts, fun_name, label) do
     node = opts[:node]
 
-    case :rpc.call(node, :dala_nif, :module_info, [:exports], 2_000) do
+    case rpc_call(node, :dala_nif, :module_info, [:exports], 2_000) do
       list when is_list(list) ->
         if Enum.any?(list, fn {f, _arity} -> f == fun_name end) do
           {:ok, "#{label} exported"}

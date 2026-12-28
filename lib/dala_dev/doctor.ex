@@ -58,6 +58,16 @@ defmodule DalaDev.Doctor do
     end)
   end
 
+  defp sys_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_doctor_sys_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
+  end
+
+  defp find_exe(name) do
+    finder = Process.get(:dala_doctor_find_exe, &System.find_executable/1)
+    finder.(name)
+  end
+
   # ── Tool checks ──────────────────────────────────────────────────────────────
 
   defp check_tools do
@@ -80,10 +90,10 @@ defmodule DalaDev.Doctor do
 
   defp check_version_manager do
     cond do
-      path = System.find_executable("mise") ->
+      path = find_exe("mise") ->
         {:ok, "version manager", "mise (#{path})", nil}
 
-      path = System.find_executable("asdf") ->
+      path = find_exe("asdf") ->
         {:ok, "version manager", "asdf (#{path})", nil}
 
       true ->
@@ -103,14 +113,14 @@ defmodule DalaDev.Doctor do
   end
 
   defp check_epmd do
-    case System.find_executable("epmd") do
+    case find_exe("epmd") do
       nil ->
         {:fail, "epmd", "not found in PATH — required for Erlang distribution (mix dala.connect)",
          "Ensure OTP's bin directory is in PATH. On Nix: add epmd to your shell environment."}
 
       path ->
         # Check if it's reachable by attempting a names query
-        case System.cmd("epmd", ["-names"], stderr_to_stdout: true) do
+        case sys_cmd("epmd", ["-names"], stderr_to_stdout: true) do
           {_, 0} ->
             {:ok, "epmd", path, nil}
 
@@ -190,7 +200,7 @@ defmodule DalaDev.Doctor do
   end
 
   defp check_adb do
-    case System.find_executable("adb") do
+    case find_exe("adb") do
       nil ->
         {:fail, "adb", "required to deploy to Android devices and emulators",
          "Install Android SDK Platform Tools:\n" <>
@@ -207,13 +217,13 @@ defmodule DalaDev.Doctor do
 
   defp check_xcrun do
     if macos?() do
-      case System.find_executable("xcrun") do
+      case find_exe("xcrun") do
         nil ->
           {:fail, "xcrun", "required to build and run iOS simulator apps",
            "Install Xcode command-line tools:\n      xcode-select --install"}
 
         _ ->
-          case System.cmd("xcodebuild", ["-version"], stderr_to_stdout: true) do
+          case sys_cmd("xcodebuild", ["-version"], stderr_to_stdout: true) do
             {out, 0} ->
               version_line = out |> String.split("\n") |> List.first() |> String.trim()
 
@@ -244,13 +254,13 @@ defmodule DalaDev.Doctor do
 
   defp check_android_build_tools do
     [
-      case System.find_executable("java") do
+      case find_exe("java") do
         nil ->
           {:fail, "java", "required by Gradle to build the Android APK",
            "Install a JDK:\n      macOS:          brew install --cask temurin\n      Ubuntu/Debian:  sudo apt install openjdk-21-jdk\n      Arch:           sudo pacman -S jdk21-openjdk\n      Fedora:         sudo dnf install java-21-openjdk\n      or install Android Studio which bundles a JDK"}
 
         path ->
-          case System.cmd(path, ["-version"], stderr_to_stdout: true) do
+          case sys_cmd(path, ["-version"], stderr_to_stdout: true) do
             {out, _} ->
               version_line = out |> String.split("\n") |> List.first() |> String.trim()
 
@@ -355,7 +365,7 @@ defmodule DalaDev.Doctor do
   end
 
   defp check_required(cmd, level_if_missing, detail, fix) do
-    case System.find_executable(cmd) do
+    case find_exe(cmd) do
       nil -> {level_if_missing, cmd, detail, fix}
       path -> {:ok, cmd, path, nil}
     end
@@ -571,7 +581,7 @@ defmodule DalaDev.Doctor do
   end
 
   defp check_port_4200 do
-    case System.cmd("lsof", ["-i", ":4200", "-sTCP:LISTEN"], stderr_to_stdout: true) do
+    case sys_cmd("lsof", ["-i", ":4200", "-sTCP:LISTEN"], stderr_to_stdout: true) do
       {output, 0} ->
         pids =
           output
@@ -645,13 +655,13 @@ defmodule DalaDev.Doctor do
   end
 
   defp check_android_devices do
-    case System.find_executable("adb") do
+    case find_exe("adb") do
       nil ->
         # adb missing — already reported in Tools, skip here
         []
 
       _ ->
-        case System.cmd("adb", ["devices", "-l"], stderr_to_stdout: true) do
+        case sys_cmd("adb", ["devices", "-l"], stderr_to_stdout: true) do
           {out, 0} ->
             lines = out |> String.split("\n") |> Enum.drop(1) |> Enum.reject(&(&1 == ""))
 
@@ -719,13 +729,13 @@ defmodule DalaDev.Doctor do
   end
 
   defp check_ios_simulators do
-    case System.find_executable("xcrun") do
+    case find_exe("xcrun") do
       nil ->
         # xcrun missing — already reported in Tools
         []
 
       _ ->
-        case System.cmd("xcrun", ["simctl", "list", "devices", "booted", "--json"],
+        case sys_cmd("xcrun", ["simctl", "list", "devices", "booted", "--json"],
                stderr_to_stdout: true
              ) do
           {out, 0} ->

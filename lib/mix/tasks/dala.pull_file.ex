@@ -39,9 +39,11 @@ defmodule Mix.Tasks.Dala.PullFile do
         device_id = opts[:device]
         progress? = Keyword.get(opts, :progress, false)
         DalaDev.Output.info("")
+        hooks = Application.get_env(:dala_dev, :pull_file_task_hooks, %{})
+        pull = Map.get(hooks, :pull, &DalaDev.FileTransfer.pull/3)
 
         results =
-          DalaDev.FileTransfer.pull(remote_path, local_path,
+          pull.(remote_path, local_path,
             device: device_id,
             on_conflict: on_conflict,
             progress: progress?

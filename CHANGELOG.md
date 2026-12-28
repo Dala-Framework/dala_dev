@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0]
+
+### Changed
+
+- Condensed and standardized the six guides in `guides/`, with small related updates to `README.md`, `build_release.md`, and `scripts/release/README.md` for consistency.
+- Added small internal testability seams (injectable command/RPC runners and option hooks) across connector, deploy, discovery, file transfer, logging, screen capture, tunnel, and bench modules to support deterministic unit tests.
+
+### Added
+
+- Expanded unit test coverage for core modules and Mix tasks, including new seam-focused tests for app/deploy flows, device discovery/control, file transfer, server components, and CLI task paths.
+
 ## [0.5.2] - 2026-12-28
 
 ### Fixed
@@ -13,11 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ArgumentError: invalid option :timeout` by running `curl` through
   `DalaDev.Cmd` timeout handling. Download errors now return
   `{:error, reason}` cleanly and remove partial cache directories.
-
-## [0.3.3] - 2026-06-09
-
-### Fixed
-- Phoenix doesn't load when run tool.
 
 ## [0.5.0]
 

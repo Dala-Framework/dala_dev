@@ -174,7 +174,7 @@ defmodule DalaDev.LogCollector do
     lines = Keyword.get(opts, :lines, 100)
 
     # First check if device exists
-    case Utils.run_adb_with_timeout(["devices"], stderr_to_stdout: true, timeout: 5_000) do
+    case adb_run(["devices"], stderr_to_stdout: true, timeout: 5_000) do
       {:ok, output} ->
         if device_exists?(output, serial) do
           args = ["-s", serial, "logcat", "-d", "-t", to_string(lines)]
@@ -186,7 +186,7 @@ defmodule DalaDev.LogCollector do
               args
             end
 
-          case Utils.run_adb_with_timeout(args, stderr_to_stdout: true, timeout: 10_000) do
+          case adb_run(args, stderr_to_stdout: true, timeout: 10_000) do
             {:ok, output} -> {:ok, output}
             {:error, reason} -> {:error, reason}
           end
@@ -239,7 +239,7 @@ defmodule DalaDev.LogCollector do
     bundle_id = Keyword.get(opts, :bundle_id, DalaDev.Config.bundle_id())
     predicate = "process == \"#{bundle_id}\""
 
-    case System.cmd(
+    case sys_cmd(
            "xcrun",
            [
              "simctl",
@@ -266,8 +266,8 @@ defmodule DalaDev.LogCollector do
   """
   @spec collect_ios_device_logs(String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
   def collect_ios_device_logs(udid, _opts \\ []) do
-    if System.find_executable("idevicesyslog") do
-      case System.cmd("idevicesyslog", ["-u", udid, "-n", "100"], stderr_to_stdout: true) do
+    if find_exe("idevicesyslog") do
+      case sys_cmd("idevicesyslog", ["-u", udid, "-n", "100"], stderr_to_stdout: true) do
         {output, 0} -> {:ok, output}
         {output, _} -> {:error, output}
       end
@@ -277,6 +277,21 @@ defmodule DalaDev.LogCollector do
   end
 
   # ── Private helpers ─────────────────────────────────────────────────────
+
+  defp sys_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_log_collector_sys_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
+  end
+
+  defp find_exe(name) do
+    finder = Process.get(:dala_log_collector_find_exe, &System.find_executable/1)
+    finder.(name)
+  end
+
+  defp adb_run(args, opts) do
+    runner = Process.get(:dala_log_collector_adb, &Utils.run_adb_with_timeout/2)
+    runner.(args, opts)
+  end
 
   defp resolve_nodes(:all_nodes) do
     Node.list() ++ [Node.self()]

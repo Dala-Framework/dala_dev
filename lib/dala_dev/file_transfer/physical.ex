@@ -15,7 +15,7 @@ defmodule DalaDev.FileTransfer.Platform.Physical do
     if File.exists?(local) do
       staging = Path.join(System.tmp_dir!(), "dala_ios_#{unique()}")
       staging_dir = Path.join(staging, Path.basename(remote))
-      File.mkdir_p!(staging_dir)
+      File.mkdir_p!(staging)
 
       try do
         cp_r(local, staging_dir)
@@ -120,6 +120,11 @@ defmodule DalaDev.FileTransfer.Platform.Physical do
 
   defp unique, do: :erlang.unique_integer([:positive])
 
+  defp exec_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_physical_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
+  end
+
   defp run_devicectl(udid, bundle, subcmd, action, path) do
     args = [
       "devicectl",
@@ -136,7 +141,7 @@ defmodule DalaDev.FileTransfer.Platform.Physical do
       path
     ]
 
-    case System.cmd("xcrun", args, stderr_to_stdout: true) do
+    case exec_cmd("xcrun", args, stderr_to_stdout: true) do
       {out, 0} -> {:ok, out}
       {out, _} -> {:error, out}
     end
@@ -160,7 +165,7 @@ defmodule DalaDev.FileTransfer.Platform.Physical do
       "Documents/#{remote_path}"
     ]
 
-    case System.cmd("xcrun", args, stderr_to_stdout: true) do
+    case exec_cmd("xcrun", args, stderr_to_stdout: true) do
       {_, 0} -> :ok
       {out, _} -> throw({:error, "devicectl copy failed: #{out}"})
     end
@@ -188,7 +193,7 @@ defmodule DalaDev.FileTransfer.Platform.Physical do
         staging
       ]
 
-      case System.cmd("xcrun", args, stderr_to_stdout: true) do
+      case exec_cmd("xcrun", args, stderr_to_stdout: true) do
         {_, 0} ->
           pulled = Path.join(staging, Path.basename(remote))
 

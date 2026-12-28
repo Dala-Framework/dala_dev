@@ -131,7 +131,7 @@ defmodule DalaDev.Server.DashboardLive do
           {:noreply, Phoenix.LiveView.Socket.t()}
   def handle_event("deploy", %{"serial" => serial, "mode" => mode}, socket) do
     deploying = Map.put(socket.assigns.deploying, serial, String.to_atom(mode))
-    device = Enum.find(socket.assigns.devices, &(&1.serial == serial))
+    device = Enum.find(socket.assigns.devices, &(Map.get(&1, :serial) == serial))
 
     socket =
       assign(socket,
@@ -139,7 +139,7 @@ defmodule DalaDev.Server.DashboardLive do
         deploy_output: Map.put(socket.assigns.deploy_output, serial, [])
       )
 
-    spawn_deploy(serial, String.to_atom(mode), device.platform, self())
+    spawn_deploy(serial, String.to_atom(mode), Map.get(device, :platform), self())
     {:noreply, socket}
   end
 
@@ -311,6 +311,8 @@ defmodule DalaDev.Server.DashboardLive do
   defp level_class("I"), do: "log-I"
   defp level_class(_), do: "log-D"
 
+  defp d(device, key, default \\ nil), do: Map.get(device, key, default)
+
   defp platform_badge(:android), do: {"Android", "bg-green-900 text-green-300"}
   defp platform_badge(:ios), do: {"iOS", "bg-blue-900 text-blue-300"}
   defp platform_badge(_), do: {"?", "bg-zinc-700 text-zinc-300"}
@@ -383,15 +385,15 @@ defmodule DalaDev.Server.DashboardLive do
       <div class="flex flex-wrap gap-4">
         <div :for={device <- @devices}
              class="rounded-lg border border-zinc-700 bg-zinc-800 p-4 min-w-56 flex flex-col gap-3">
-          <% {badge_label, badge_class} = platform_badge(device.platform) %>
-          <% deploying_mode = @deploying[device.serial] %>
+          <% {badge_label, badge_class} = platform_badge(Map.get(device, :platform, :unknown)) %>
+          <% deploying_mode = @deploying[d(device, :serial)] %>
           <% is_deploying = deploying_mode != nil %>
-          <% deploy_out = Map.get(@deploy_output, device.serial, []) %>
+          <% deploy_out = Map.get(@deploy_output, d(device, :serial), []) %>
 
           <%!-- Name + platform badge --%>
           <div class="flex items-center justify-between gap-2">
             <span class="font-mono text-sm text-zinc-200 truncate">
-              <%= device.name || short_serial(device.serial) %>
+              <%= d(device,:name) || short_serial(d(device,:serial)) %>
             </span>
             <span class={"text-xs px-2 py-0.5 rounded-full font-medium " <> badge_class}>
               <%= badge_label %>
@@ -400,23 +402,23 @@ defmodule DalaDev.Server.DashboardLive do
 
           <%!-- Status row --%>
           <div class="flex items-center gap-3 text-xs text-zinc-400">
-            <span :if={device.beam_running == true} class="flex items-center gap-1 text-green-400">
+            <span :if={d(device,:beam_running) == true} class="flex items-center gap-1 text-green-400">
               <span class="w-1.5 h-1.5 rounded-full bg-green-400 inline-block"></span> BEAM running
             </span>
-            <span :if={device.beam_running == false} class="flex items-center gap-1 text-zinc-500">
+            <span :if={d(device,:beam_running) == false} class="flex items-center gap-1 text-zinc-500">
               <span class="w-1.5 h-1.5 rounded-full bg-zinc-500 inline-block"></span> BEAM stopped
             </span>
-            <span :if={device.battery != nil} class="text-zinc-400">
-              🔋 <%= device.battery %>%
+            <span :if={d(device,:battery) != nil} class="text-zinc-400">
+              🔋 <%= d(device,:battery) %>%
             </span>
           </div>
 
           <%!-- Deploy buttons --%>
-          <% platform_flag = if device.platform == :ios, do: "--ios", else: "--android" %>
+          <% platform_flag = if Map.get(device, :platform) == :ios, do: "--ios", else: "--android" %>
           <div class="flex gap-2">
             <button
               phx-click="deploy"
-              phx-value-serial={device.serial}
+              phx-value-serial={d(device,:serial)}
               phx-value-mode="update"
               disabled={is_deploying}
               class="flex-1 text-xs px-3 py-1.5 rounded bg-violet-700 hover:bg-violet-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium transition-colors">
@@ -424,7 +426,7 @@ defmodule DalaDev.Server.DashboardLive do
             </button>
             <button
               phx-click="deploy"
-              phx-value-serial={device.serial}
+              phx-value-serial={d(device,:serial)}
               phx-value-mode="first_deploy"
               disabled={is_deploying}
               class="flex-1 text-xs px-3 py-1.5 rounded bg-zinc-600 hover:bg-zinc-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium transition-colors">
@@ -465,9 +467,9 @@ defmodule DalaDev.Server.DashboardLive do
               All
             </button>
             <button :for={device <- @devices}
-              phx-click="set_log_filter" phx-value-filter={device.serial}
-              class={"text-xs px-2 py-0.5 rounded " <> if(@log_filter == device.serial, do: "bg-violet-700 text-white", else: "text-zinc-400 hover:text-zinc-200")}>
-              <%= device.name || short_serial(device.serial) %>
+              phx-click="set_log_filter" phx-value-filter={d(device,:serial)}
+              class={"text-xs px-2 py-0.5 rounded " <> if(@log_filter == d(device,:serial), do: "bg-violet-700 text-white", else: "text-zinc-400 hover:text-zinc-200")}>
+              <%= d(device,:name) || short_serial(d(device,:serial)) %>
             </button>
           </div>
           <form id="text-filter-form" phx-change="set_text_filter" class="flex items-center gap-1">

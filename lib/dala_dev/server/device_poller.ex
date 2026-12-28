@@ -53,9 +53,13 @@ defmodule DalaDev.Server.DevicePoller do
   defp schedule_poll, do: Process.send_after(self(), :poll, @poll_ms)
 
   defp poll_devices do
+    android_lister = Application.get_env(:dala_dev, :device_poller_android_lister, &Android.list_devices/0)
+    ios_lister = Application.get_env(:dala_dev, :device_poller_ios_lister, &IOS.list_simulators/0)
+    macos = Application.get_env(:dala_dev, :device_poller_macos?, &macos?/0)
+
     android =
       try do
-        Android.list_devices()
+        android_lister.()
         |> Enum.reject(&(&1.status == :unauthorized))
         |> Enum.map(&enrich_android/1)
       rescue
@@ -63,9 +67,9 @@ defmodule DalaDev.Server.DevicePoller do
       end
 
     ios =
-      if macos?() do
+      if macos.() do
         try do
-          IOS.list_simulators()
+          ios_lister.()
           |> Enum.filter(&(&1.status == :booted))
           |> Enum.map(&enrich_ios/1)
         rescue
@@ -88,8 +92,10 @@ defmodule DalaDev.Server.DevicePoller do
     Map.merge(device, %{battery: nil, beam_running: nil})
   end
 
+  defp cmd, do: Application.get_env(:dala_dev, :device_poller_cmd, &System.cmd/3)
+
   defp read_android_battery(serial) do
-    case System.cmd("adb", ["-s", serial, "shell", "dumpsys battery"], stderr_to_stdout: true) do
+    case cmd().("adb", ["-s", serial, "shell", "dumpsys battery"], stderr_to_stdout: true) do
       {out, 0} ->
         case Regex.run(Regex.compile!("level:\\s*(\\d+)"), out) do
           [_, pct] -> String.to_integer(pct)
@@ -104,7 +110,7 @@ defmodule DalaDev.Server.DevicePoller do
   defp beam_running_android?(serial) do
     # Use pm list packages to find the installed third-party app rather than
     # hardcoding a bundle ID — works for any app name.
-    case System.cmd(
+    case cmd().(
            "adb",
            ["-s", serial, "shell", "pidof $(pm list packages -3 | head -1 | cut -d: -f2)"],
            stderr_to_stdout: true

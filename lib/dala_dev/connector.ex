@@ -8,6 +8,11 @@ defmodule DalaDev.Connector do
 
   @android_activity ".MainActivity"
 
+  defp sys_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_connector_sys_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
+  end
+
   defp bundle_id, do: DalaDev.Config.bundle_id()
   defp android_package, do: bundle_id()
   defp ios_bundle_id, do: bundle_id()
@@ -29,7 +34,8 @@ defmodule DalaDev.Connector do
     DalaDev.Output.step("Scanning for devices")
     DalaDev.Output.info("")
 
-    devices = discover_all()
+    discover = Keyword.get(opts, :discover, &discover_all/0)
+    devices = discover.()
 
     if devices == [] do
       DalaDev.Output.warn("No devices found.")
@@ -40,28 +46,34 @@ defmodule DalaDev.Connector do
       print_discovered(devices)
 
       # Set up tunnels (assigns dist_port per device)
-      {tunneled, failed_tunnel} = setup_tunnels(devices)
+      setup_tunnels_fn = Keyword.get(opts, :setup_tunnels, &setup_tunnels/1)
+      {tunneled, failed_tunnel} = setup_tunnels_fn.(devices)
 
       # Kill any stale simulator processes from previous sessions. A lingering
       # BEAM holds its EPMD slot, blocking new instances from registering.
-      kill_stale_simulator_apps(tunneled)
+      kill_stale = Keyword.get(opts, :kill_stale_fn, &kill_stale_simulator_apps/1)
+      kill_stale.(tunneled)
 
       # Restart apps so they pick up tunnels and use correct node names
-      Enum.each(tunneled, &restart_app/1)
+      restart = Keyword.get(opts, :restart_app, &restart_app/1)
+      Enum.each(tunneled, restart)
 
       # Start distribution on the Mac side
-      ensure_local_dist(cookie)
+      ensure_dist = Keyword.get(opts, :ensure_dist, &ensure_local_dist/1)
+      ensure_dist.(cookie)
 
       # Activate accessibility on iOS simulators so ui_tree() returns elements.
       # SwiftUI lazily populates its a11y tree; this one-time activation persists
       # for the simulator session (survives app restarts).
+      enable_ax = Keyword.get(opts, :enable_accessibility, fn d -> IOS.enable_accessibility(d.serial) end)
       tunneled
       |> Enum.filter(&(&1.platform == :ios))
-      |> Enum.each(fn d -> IOS.enable_accessibility(d.serial) end)
+      |> Enum.each(enable_ax)
 
       # Wait for nodes to come online
       DalaDev.Output.info("\n  Waiting for nodes...")
-      {connected, failed_wait} = wait_for_nodes(tunneled, cookie)
+      wait_for_nodes_fn = Keyword.get(opts, :wait_for_nodes, fn t, c -> wait_for_nodes(t, c) end)
+      {connected, failed_wait} = wait_for_nodes_fn.(tunneled, cookie)
 
       # Report failures
       all_failed = failed_tunnel ++ failed_wait
@@ -118,7 +130,7 @@ defmodule DalaDev.Connector do
       |> Enum.map(& &1.serial)
       |> MapSet.new()
 
-    case System.cmd("pgrep", ["-fl", bundle_id()], stderr_to_stdout: true) do
+    case sys_cmd("pgrep", ["-fl", bundle_id()], stderr_to_stdout: true) do
       {output, 0} ->
         output
         |> String.split("\n", trim: true)
@@ -127,7 +139,7 @@ defmodule DalaDev.Connector do
                {pid, ""} <- Integer.parse(pid_str),
                [_, udid] <- Regex.run(~r|/Devices/([0-9A-F-]{36})/|i, line),
                false <- MapSet.member?(active, udid) do
-            System.cmd("kill", ["-9", to_string(pid)], stderr_to_stdout: true)
+            sys_cmd("kill", ["-9", to_string(pid)], stderr_to_stdout: true)
           end
         end)
 
@@ -174,7 +186,7 @@ defmodule DalaDev.Connector do
   @doc false
   @spec start_epmd() :: {String.t(), non_neg_integer()} | :ok
   def start_epmd do
-    System.cmd("epmd", ["-daemon"], stderr_to_stdout: true)
+    sys_cmd("epmd", ["-daemon"], stderr_to_stdout: true)
   rescue
     # epmd not in PATH — Node.start will surface a clear error
     _ -> :ok

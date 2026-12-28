@@ -6,7 +6,9 @@ defmodule DalaDev.Discovery.Android do
   @doc "Returns a list of %Device{} for all adb-visible Android devices."
   @spec list_devices() :: [Device.t()]
   def list_devices do
-    case System.find_executable("adb") do
+    finder = Process.get(:dala_android_discovery_find_exe, &System.find_executable/1)
+
+    case finder.("adb") do
       nil -> []
       _ -> do_list()
     end
@@ -255,7 +257,9 @@ defmodule DalaDev.Discovery.Android do
   """
   @spec device_node_suffix(String.t()) :: String.t()
   def device_node_suffix(adb_id) when is_binary(adb_id) do
-    case System.cmd("adb", ["-s", adb_id, "shell", "getprop", "ro.serialno"],
+    runner = Process.get(:dala_android_discovery_sys_cmd, &System.cmd/3)
+
+    case runner.("adb", ["-s", adb_id, "shell", "getprop", "ro.serialno"],
            stderr_to_stdout: true
          ) do
       {output, 0} ->
@@ -271,6 +275,7 @@ defmodule DalaDev.Discovery.Android do
   end
 
   defp run_adb(args) do
-    DalaDev.Utils.run_adb_with_timeout(args, stderr_to_stdout: true)
+    runner = Process.get(:dala_android_discovery_adb, &DalaDev.Utils.run_adb_with_timeout/2)
+    runner.(args, stderr_to_stdout: true)
   end
 end

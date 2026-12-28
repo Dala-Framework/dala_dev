@@ -346,6 +346,10 @@ The fix is a single linker flag at build time:
 
 **Each library has a different owner:**
 
+> Historical note: the `libsqlite3_nif.so` / exqlite entry is superseded —
+> Dala's default app persistence now uses CubDB (pure Elixir), so generated
+> apps no longer build or bundle the SQLite NIF.
+
 | Library | Source | Fix |
 |---|---|---|
 | `liberl_child_setup.so` | OTP runtime | rebuild OTP tarball with the flag |

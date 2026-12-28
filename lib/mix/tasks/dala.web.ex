@@ -49,6 +49,7 @@ defmodule Mix.Tasks.Dala.Web do
   @impl Mix.Task
   def run(args) do
     DalaDev.CLI.configure_output([])
+    hooks = Application.get_env(:dala_dev, :web_task_hooks, %{})
 
     {opts, _, _} =
       DalaDev.CLI.parse(args,
@@ -70,17 +71,20 @@ defmodule Mix.Tasks.Dala.Web do
 
     # Setup distributed node if requested
     if node_name do
-      {:ok, _} = Node.start(:"#{node_name}", :shortnames)
+      node_start = Map.get(hooks, :node_start, &Node.start/2)
+      {:ok, _} = node_start.(:"#{node_name}", :shortnames)
     end
 
-    if cookie do
-      Node.set_cookie(cookie |> to_string() |> String.to_atom())
+    if cookie && Node.alive?() do
+      set_cookie = Map.get(hooks, :set_cookie, &Node.set_cookie/1)
+      set_cookie.(cookie |> to_string() |> String.to_atom())
     end
 
     if target_node do
       target = target_node |> to_string() |> String.to_atom()
+      node_connect = Map.get(hooks, :node_connect, &Node.connect/1)
 
-      case Node.connect(target) do
+      case node_connect.(target) do
         true -> DalaDev.Output.success("Connected to #{target}")
         false -> DalaDev.Output.error("Failed to connect to #{target}")
       end
@@ -88,13 +92,15 @@ defmodule Mix.Tasks.Dala.Web do
 
     # Configure the endpoint
     configure_endpoint(port)
-    lan_ip = DalaDev.Network.lan_ip()
+    lan_ip = (Map.get(hooks, :lan_ip, &DalaDev.Network.lan_ip/0)).()
 
     # Start required applications
-    DalaDev.ServerDeps.ensure_available!()
-    {:ok, _} = Application.ensure_all_started(:bandit)
-    {:ok, _} = Application.ensure_all_started(:phoenix_live_view)
-    {:ok, _} = Application.ensure_all_started(:phoenix_pubsub)
+    ensure_deps = Map.get(hooks, :ensure_deps, &DalaDev.ServerDeps.ensure_available!/0)
+    ensure_deps.()
+    ensure_started = Map.get(hooks, :ensure_started, &Application.ensure_all_started/1)
+    {:ok, _} = ensure_started.(:bandit)
+    {:ok, _} = ensure_started.(:phoenix_live_view)
+    {:ok, _} = ensure_started.(:phoenix_pubsub)
 
     # Start supervisor with all components
     children = [
@@ -108,11 +114,13 @@ defmodule Mix.Tasks.Dala.Web do
       {Task.Supervisor, name: DalaDev.Server.TaskSupervisor}
     ]
 
+    start_supervisor = Map.get(hooks, :start_supervisor, fn children, opts -> Supervisor.start_link(children, opts) end)
     {:ok, sup} =
-      Supervisor.start_link(children, strategy: :one_for_one, name: DalaDev.Server.Supervisor)
+      start_supervisor.(children, strategy: :one_for_one, name: DalaDev.Server.Supervisor)
 
     # Attach the Elixir logger handler
-    DalaDev.Server.ElixirLogger.attach()
+    attach_logger = Map.get(hooks, :attach_logger, &DalaDev.Server.ElixirLogger.attach/0)
+    attach_logger.()
 
     # Print startup information
     local_url = "http://localhost:#{port}"
@@ -136,24 +144,28 @@ defmodule Mix.Tasks.Dala.Web do
       DalaDev.Output.info("")
       DalaDev.Output.success("LAN: #{lan_url}  ← open on phone")
       DalaDev.Output.info("")
-      DalaDev.Output.info(DalaDev.QR.render(lan_url))
+      render_qr = Map.get(hooks, :render_qr, &DalaDev.QR.render/1)
+      DalaDev.Output.info(render_qr.(lan_url))
     end
 
     DalaDev.Output.info("")
 
     # Open browser if requested
+    browser = Map.get(hooks, :open_browser, &open_browser/1)
     if open_browser? do
-      open_browser(local_url)
+      browser.(local_url)
     end
 
-    if IEx.started?() do
+    started? = Map.get(hooks, :iex_started?, &IEx.started?/0)
+    if started?.() do
       Process.unlink(sup)
       DalaDev.Output.success("IEx ready.")
       DalaDev.Output.info("")
     else
       DalaDev.Output.info("Press Ctrl+C to stop.")
       DalaDev.Output.info("")
-      Process.sleep(:infinity)
+      sleep = Map.get(hooks, :sleep, fn -> Process.sleep(:infinity) end)
+      sleep.()
     end
   end
 

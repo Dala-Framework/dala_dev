@@ -120,9 +120,12 @@ defmodule Mix.Tasks.Dala.Connect do
     cookie = opts |> Keyword.get(:cookie, "dala_secret") |> String.to_atom()
     local_name = opts |> Keyword.get(:name, "dala_dev@127.0.0.1") |> String.to_atom()
 
-    Mix.Task.run("app.config")
+    hooks = Application.get_env(:dala_dev, :connect_task_hooks, %{})
+    app_config = Map.get(hooks, :app_config, fn -> Mix.Task.run("app.config") end)
+    app_config.()
 
-    {connected, _failed} = DalaDev.Connector.connect_all(cookie: cookie)
+    connect_all = Map.get(hooks, :connect_all, &DalaDev.Connector.connect_all/1)
+    {connected, _failed} = connect_all.(cookie: cookie)
 
     if connected == [] do
       DalaDev.Output.warn("No nodes connected. Nothing to do.")
@@ -133,12 +136,12 @@ defmodule Mix.Tasks.Dala.Connect do
 
         Enum.each(connected, fn d -> DalaDev.Output.info("  #{d.node}") end)
       else
-        start_iex(connected, cookie, local_name)
+        start_iex(connected, cookie, local_name, hooks)
       end
     end
   end
 
-  defp start_iex(connected, cookie, local_name) do
+  defp start_iex(connected, cookie, local_name, hooks) do
     DalaDev.Output.step("Starting IEx (connected to #{length(connected)} device(s))")
 
     DalaDev.Output.info("Node.list()       — see connected nodes")
@@ -147,16 +150,18 @@ defmodule Mix.Tasks.Dala.Connect do
 
     # Start distribution on the local node and connect to all devices.
     unless Node.alive?() do
-      Node.start(local_name, :longnames)
-      Node.set_cookie(cookie)
+      node_start = Map.get(hooks, :node_start, &Node.start/2)
+      node_start.(local_name, :longnames)
+      if Node.alive?(), do: Node.set_cookie(cookie)
     end
 
     Enum.each(connected, fn d ->
-      Node.set_cookie(d.node, cookie)
+      if Node.alive?(), do: Node.set_cookie(d.node, cookie)
       Node.connect(d.node)
     end)
 
     # Hand off to IEx in this process — tunnels stay alive via adb daemon.
-    IEx.start()
+    iex_start = Map.get(hooks, :iex_start, &IEx.start/0)
+    iex_start.()
   end
 end

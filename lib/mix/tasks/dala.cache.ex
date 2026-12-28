@@ -12,7 +12,7 @@ defmodule Mix.Tasks.Dala.Cache do
   By default the command is read-only — it prints a summary of what's on
   disk and exits. Pass `--clear` to wipe Dala's own cache, and add
   `--include-transitive` to also wipe caches owned by transitive deps
-  (currently `elixir_make`, used by `exqlite` for its prebuilt NIF tarball).
+  (currently `elixir_make`, used for prebuilt NIF tarballs).
 
   Caches we *do not* touch — even with `--include-transitive` — because
   they're shared with the rest of your Elixir/Android/iOS work:
@@ -46,9 +46,9 @@ defmodule Mix.Tasks.Dala.Cache do
   somewhere project-local or sandbox-friendly (Nix users: this is the
   switch you want).
 
-  **`elixir_make` cache** — pre-built NIF tarballs that `exqlite` and other
-  NIF-using deps download instead of recompiling from source. The same
-  tarball is reused across every Elixir project on this machine.
+  **`elixir_make` cache** — pre-built NIF tarballs that NIF-using deps
+  download instead of recompiling from source. The same tarball is reused
+  across every Elixir project on this machine.
 
       ~/Library/Caches/elixir_make/    (macOS)
       ~/.cache/elixir_make/            (Linux)
@@ -173,7 +173,7 @@ defmodule Mix.Tasks.Dala.Cache do
       name: "elixir_make precompiled-NIF cache",
       path: elixir_make_cache_path(),
       kind: :transitive,
-      hint: "owned by elixir_make (used by exqlite); reused across all Elixir projects"
+      hint: "owned by elixir_make; reused across all Elixir projects"
     }
   end
 

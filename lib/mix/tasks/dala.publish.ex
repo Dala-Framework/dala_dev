@@ -43,13 +43,14 @@ defmodule Mix.Tasks.Dala.Publish do
 
     {opts, args, _} = DalaDev.CLI.parse(argv, strict: @switches)
 
-    case :os.type() do
-      {:unix, :darwin} ->
-        :ok
-        Mix.raise("mix dala.publish is only supported on macOS (xcrun altool is required).")
+    hooks = Application.get_env(:dala_dev, :publish_task_hooks, %{})
+    case (Map.get(hooks, :os_type, &:os.type/0)).() do
+      {:unix, :darwin} -> :ok
+      _ -> Mix.raise("mix dala.publish is only supported on macOS (xcrun altool is required).")
     end
 
-    unless System.find_executable("xcrun") do
+    find_executable = Map.get(hooks, :find_executable, &System.find_executable/1)
+    unless find_executable.("xcrun") do
       Mix.raise("xcrun not found — install Xcode and run `xcode-select --install`.")
     end
 
@@ -70,7 +71,8 @@ defmodule Mix.Tasks.Dala.Publish do
 
     DalaDev.Output.info("")
 
-    install_p8_for_altool!(asc[:key_path], asc[:key_id])
+    install_p8 = Map.get(hooks, :install_p8, &install_p8_for_altool!/2)
+    install_p8.(asc[:key_path], asc[:key_id])
 
     altool_args = [
       "altool",
@@ -87,7 +89,8 @@ defmodule Mix.Tasks.Dala.Publish do
 
     altool_args = if opts[:verbose], do: altool_args ++ ["--verbose"], else: altool_args
 
-    case System.cmd("xcrun", altool_args, stderr_to_stdout: true, into: IO.stream()) do
+    cmd = Map.get(hooks, :cmd, &System.cmd/3)
+    case cmd.("xcrun", altool_args, stderr_to_stdout: true, into: IO.stream()) do
       {_, 0} ->
         DalaDev.Output.info("")
         DalaDev.Output.success("Upload accepted by App Store Connect")

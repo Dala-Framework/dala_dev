@@ -78,12 +78,13 @@ defmodule Mix.Tasks.Dala.Publish.Android do
 
     {opts, args, _} = DalaDev.CLI.parse(argv, switches: @switches)
 
+    hooks = Application.get_env(:dala_dev, :publish_android_task_hooks, %{})
     unless File.dir?("android") do
       Mix.raise("No android/ directory found. Run from the root of a dala Android project.")
     end
 
     aab_path = resolve_aab_path(args)
-    gp_config = load_google_play_config!()
+    gp_config = Map.get(hooks, :load_config, fn -> load_google_play_config!() end).()
     track = opts[:track] || gp_config[:track] || "internal"
 
     DalaDev.Output.info("")
@@ -95,10 +96,12 @@ defmodule Mix.Tasks.Dala.Publish.Android do
     DalaDev.Output.info("")
 
     # Validate service account JSON
-    service_account = validate_service_account!(gp_config[:service_account_json])
+    validate = Map.get(hooks, :validate_service_account, &validate_service_account!/1)
+    service_account = validate.(gp_config[:service_account_json])
 
     # Upload to Google Play
-    upload_to_google_play(aab_path, gp_config, track, service_account, opts[:verbose])
+    upload = Map.get(hooks, :upload, &upload_to_google_play/5)
+    upload.(aab_path, gp_config, track, service_account, opts[:verbose])
   end
 
   defp resolve_aab_path([path]) when is_binary(path) do

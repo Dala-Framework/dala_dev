@@ -8,6 +8,11 @@ defmodule DalaDev.Deploy.Ios do
   defp bundle_id, do: DalaDev.Config.bundle_id()
   defp ios_bundle_id, do: bundle_id()
 
+  defp sys_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_ios_deploy_sys_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
+  end
+
   defp ios_beams_dir do
     Path.join([
       System.get_env("DALA_SIM_RUNTIME_DIR") || DalaDev.Paths.sim_runtime_dir(),
@@ -17,6 +22,8 @@ defmodule DalaDev.Deploy.Ios do
 
   # ── iOS ─────────────────────────────────────────────────────────────────────
 
+  @spec deploy(Device.t(), [String.t()], keyword()) ::
+          {:ok, Device.t()} | {:error, term()}
   def deploy(%Device{type: :physical} = device, beam_dirs, opts) do
     deploy_ios_physical(device, beam_dirs, opts)
   end
@@ -25,6 +32,8 @@ defmodule DalaDev.Deploy.Ios do
     deploy_ios_simulator(device, beam_dirs, opts)
   end
 
+  @spec deploy_ios_simulator(Device.t(), [String.t()], keyword()) ::
+          {:ok, Device.t()} | {:error, term()}
   def deploy_ios_simulator(%Device{serial: udid} = device, beam_dirs, opts) do
     restart = Keyword.get(opts, :restart, true)
     dist_port = Keyword.get(opts, :dist_port, 9100)
@@ -52,7 +61,7 @@ defmodule DalaDev.Deploy.Ios do
       Enum.each(beam_dirs, fn dir ->
         abs_dir = Path.expand(dir)
 
-        case System.cmd(
+        case sys_cmd(
                "rsync",
                ["-a", "--no-perms", "#{abs_dir}/", "#{ios_beams_dir()}/"],
                stderr_to_stdout: true
@@ -73,7 +82,7 @@ defmodule DalaDev.Deploy.Ios do
         priv_dest = Path.join(ios_beams_dir(), "priv")
         File.mkdir_p!(priv_dest)
 
-        case System.cmd(
+        case sys_cmd(
                "rsync",
                ["-a", "--no-perms", "#{Path.expand(local_priv)}/", "#{priv_dest}/"],
                stderr_to_stdout: true
@@ -106,6 +115,8 @@ defmodule DalaDev.Deploy.Ios do
   #
   # The merged staging dir is named <app> so that devicectl's directory-copy
   # semantics land the files at Documents/otp/<app>/ on device.
+  @spec deploy_ios_physical(Device.t(), [String.t()], keyword()) ::
+          {:ok, Device.t()} | {:error, term()}
   def deploy_ios_physical(%Device{serial: udid} = device, beam_dirs, opts) do
     restart = Keyword.get(opts, :restart, true)
     beam_flags = Keyword.get(opts, :beam_flags, nil)
@@ -133,7 +144,7 @@ defmodule DalaDev.Deploy.Ios do
 
     try do
       Enum.each(beam_dirs, fn dir ->
-        case System.cmd("cp", ["-r", "#{Path.expand(dir)}/.", staging_dir],
+        case sys_cmd("cp", ["-r", "#{Path.expand(dir)}/.", staging_dir],
                stderr_to_stdout: true
              ) do
           {_, 0} -> :ok
@@ -147,7 +158,7 @@ defmodule DalaDev.Deploy.Ios do
         priv_dest = Path.join(staging_dir, "priv")
         File.mkdir_p!(priv_dest)
 
-        case System.cmd("cp", ["-r", "#{Path.expand(local_priv)}/.", priv_dest],
+        case sys_cmd("cp", ["-r", "#{Path.expand(local_priv)}/.", priv_dest],
                stderr_to_stdout: true
              ) do
           {_, 0} -> :ok
@@ -162,7 +173,7 @@ defmodule DalaDev.Deploy.Ios do
       # devicectl copies the contents of --source into --destination.
       # To land BEAMs at Documents/otp/<app>/, the destination must include
       # the app subdirectory explicitly (staging_dir naming alone is not enough).
-      case System.cmd(
+      case sys_cmd(
              "xcrun",
              [
                "devicectl",
@@ -243,7 +254,7 @@ defmodule DalaDev.Deploy.Ios do
 
   defp from_idevice_id_network(ip) do
     with true <- not is_nil(System.find_executable("idevice_id")),
-         {out, 0} <- System.cmd("idevice_id", ["-n"], stderr_to_stdout: true),
+         {out, 0} <- sys_cmd("idevice_id", ["-n"], stderr_to_stdout: true),
          udids <-
            out |> String.split("\n") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == "")),
          true <- udids != [] do
@@ -255,7 +266,7 @@ defmodule DalaDev.Deploy.Ios do
 
         many ->
           Enum.find_value(many, fn udid ->
-            case System.cmd("ideviceinfo", ["--network", "-u", udid, "-k", "IPAddress"],
+            case sys_cmd("ideviceinfo", ["--network", "-u", udid, "-k", "IPAddress"],
                    stderr_to_stdout: true
                  ) do
               {ip_out, 0} ->
@@ -274,7 +285,7 @@ defmodule DalaDev.Deploy.Ios do
   defp from_devicectl_list(_ip) do
     usb_udids =
       if System.find_executable("idevice_id") do
-        case System.cmd("idevice_id", ["-l"], stderr_to_stdout: true) do
+        case sys_cmd("idevice_id", ["-l"], stderr_to_stdout: true) do
           {out, 0} ->
             out
             |> String.split("\n")
@@ -290,7 +301,7 @@ defmodule DalaDev.Deploy.Ios do
       end
 
     with {json, 0} <-
-           System.cmd("xcrun", ["devicectl", "list", "devices", "--json-output", "-"],
+           sys_cmd("xcrun", ["devicectl", "list", "devices", "--json-output", "-"],
              stderr_to_stdout: true
            ),
          {:ok, data} <- JSON.decode(json),
@@ -307,5 +318,4 @@ defmodule DalaDev.Deploy.Ios do
       _ -> nil
     end
   end
-
 end

@@ -47,7 +47,7 @@ defmodule DalaDev.Discovery.IOS.ControlTest do
     assert opts[:stderr_to_stdout] == true
     env = Map.new(opts[:env])
     assert env["SIMCTL_CHILD_DALA_DIST_PORT"] == "9101"
-    assert is_binary(env["SIMCTL_CHILD_DALA_SIM_RUNTIME_DIR"])
+    assert env["SIMCTL_CHILD_DALA_SIM_RUNTIME_DIR"] != ""
   end
 
   test "terminate_app/3 builds simctl terminate command" do

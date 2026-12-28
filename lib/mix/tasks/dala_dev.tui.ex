@@ -25,10 +25,11 @@ defmodule Mix.Tasks.DalaDev.Tui do
 
   @impl Mix.Task
   def run(_args) do
-    # Ensure the application is started
-    {:ok, _apps} = Application.ensure_all_started(:dala_dev)
+    hooks = Application.get_env(:dala_dev, :tui_task_hooks, %{})
+    ensure_started = Map.get(hooks, :ensure_started, &Application.ensure_all_started/1)
+    explore = Map.get(hooks, :explore, &DalaDev.Tui.explore/0)
 
-    # Start the TUI (blocks until user quits)
-    DalaDev.Tui.explore()
+    {:ok, _apps} = ensure_started.(:dala_dev)
+    explore.()
   end
 end

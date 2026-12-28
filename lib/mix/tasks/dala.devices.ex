@@ -31,12 +31,18 @@ defmodule Mix.Tasks.Dala.Devices do
   alias DalaDev.Device
 
   @impl Mix.Task
-  def run(_args) do
-    DalaDev.Output.configure([])
+  def run(args) do
+    {opts, _, _} =
+      DalaDev.CLI.parse(args,
+        switches: [quiet: :boolean, json: :boolean],
+        aliases: [q: :quiet]
+      )
+
+    DalaDev.Output.configure(quiet: opts[:quiet], json: opts[:json])
     Mix.Task.run("app.config")
 
-    android = list_android()
-    ios = list_ios()
+    android = list_android(opts)
+    ios = list_ios(opts)
 
     DalaDev.Output.info("")
     print_section("Android", android)
@@ -86,15 +92,24 @@ defmodule Mix.Tasks.Dala.Devices do
 
   # ── Device discovery (returns tagged list or a reason atom) ──────────────────
 
-  defp list_android do
-    case System.find_executable("adb") do
-      nil -> {:unavailable, "adb not found — install Android platform-tools"}
-      _ -> {:ok, Android.list_devices()}
+  defp list_android(_opts) do
+    cond do
+      is_function(lister = Process.get(:dala_devices_android_lister), 0) ->
+        {:ok, lister.()}
+
+      System.find_executable("adb") == nil ->
+        {:unavailable, "adb not found — install Android platform-tools"}
+
+      true ->
+        {:ok, Android.list_devices()}
     end
   end
 
-  defp list_ios do
+  defp list_ios(_opts) do
     cond do
+      is_function(lister = Process.get(:dala_devices_ios_lister), 0) ->
+        {:ok, lister.()}
+
       not macos?() ->
         {:unavailable, "iOS deployment requires macOS"}
 

@@ -31,7 +31,7 @@ defmodule DalaDev.Release.Signing do
   defp resolve_dist_identity(identity) when is_binary(identity), do: {:ok, identity}
 
   defp resolve_dist_identity(_) do
-    case System.cmd("security", ["find-identity", "-v", "-p", "codesigning"],
+    case sys_cmd("security", ["find-identity", "-v", "-p", "codesigning"],
            stderr_to_stdout: true
          ) do
       {output, 0} ->
@@ -88,14 +88,25 @@ defmodule DalaDev.Release.Signing do
        when is_binary(uuid) and is_binary(team_id),
        do: {:ok, {uuid, team_id}}
 
+  defp sys_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_signing_sys_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
+  end
+
+  defp profile_dirs do
+    Process.get(:dala_signing_profile_dirs, fn ->
+      [
+        Path.expand("~/Library/Developer/Xcode/UserData/Provisioning Profiles"),
+        Path.expand("~/Library/MobileDevice/Provisioning Profiles")
+      ]
+    end).()
+  end
+
   defp resolve_dist_profile(uuid, bundle_id, _team_id) do
-    profile_dirs = [
-      Path.expand("~/Library/Developer/Xcode/UserData/Provisioning Profiles"),
-      Path.expand("~/Library/MobileDevice/Provisioning Profiles")
-    ]
+    dirs = profile_dirs()
 
     all_profiles =
-      Enum.flat_map(profile_dirs, &Path.wildcard(Path.join(&1, "*.mobileprovision")))
+      Enum.flat_map(dirs, &Path.wildcard(Path.join(&1, "*.mobileprovision")))
       |> Enum.flat_map(&parse_mobileprovision/1)
 
     app_store_profiles =

@@ -44,10 +44,13 @@ defmodule Mix.Tasks.Dala.Release do
   @impl Mix.Task
   def run(_args) do
     DalaDev.Output.configure([])
+    hooks = Application.get_env(:dala_dev, :release_task_hooks, %{})
 
-    case :os.type() do
+    case (Map.get(hooks, :os_type, &:os.type/0)).() do
       {:unix, :darwin} ->
         :ok
+
+      _ ->
         Mix.raise("mix dala.release is only supported on macOS.")
     end
 
@@ -55,9 +58,12 @@ defmodule Mix.Tasks.Dala.Release do
       Mix.raise("No ios/ directory found. Run from the root of a dala iOS project.")
     end
 
-    Mix.Task.run("compile")
+    compile = Map.get(hooks, :compile, fn -> Mix.Task.run("compile") end)
+    compile.()
 
-    case DalaDev.Release.build_ipa() do
+    build_ipa = Map.get(hooks, :build_ipa, &DalaDev.Release.build_ipa/0)
+
+    case build_ipa.() do
       {:ok, path} ->
         DalaDev.Output.info("")
         DalaDev.Output.success("Release build complete")

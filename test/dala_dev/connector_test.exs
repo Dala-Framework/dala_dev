@@ -1,5 +1,6 @@
 defmodule DalaDev.ConnectorTest do
   use ExUnit.Case, async: true
+  import ExUnit.CaptureIO
 
   alias DalaDev.Connector
 
@@ -89,5 +90,141 @@ defmodule DalaDev.ConnectorTest do
           :ok
       end
     end
+  end
+
+
+  describe "connect_all/1" do
+    test "returns empty when no devices discovered" do
+      assert {[], []} = Connector.connect_all(discover: fn -> [] end)
+    end
+
+    test "connects discovered devices with injected hooks" do
+      device = %DalaDev.Device{serial: "S1", name: "Phone", platform: :android, type: :device, status: :connected}
+      tunneled = %{device | dist_port: 9100, node: :"app@127.0.0.1"}
+
+      {connected, failed} = Connector.connect_all(
+        discover: fn -> [device] end,
+        setup_tunnels: fn [_] -> {[tunneled], []} end,
+        kill_stale_fn: fn _ -> :ok end,
+        restart_app: fn _ -> :ok end,
+        ensure_dist: fn _cookie -> :ok end,
+        enable_accessibility: fn _ -> :ok end,
+        wait_for_nodes: fn [_], _cookie -> {[tunneled], []} end
+      )
+
+      assert [^tunneled] = connected
+      assert failed == []
+    end
+
+    test "reports failed tunnels and nodes" do
+      device = %DalaDev.Device{serial: "S2", name: "Bad", platform: :ios, type: :simulator, status: :connected}
+      failed_t = %{device | status: :error, error: "nope"}
+
+      {connected, failed} = Connector.connect_all(
+        discover: fn -> [device] end,
+        setup_tunnels: fn [_] -> {[], [failed_t]} end,
+        kill_stale_fn: fn _ -> :ok end,
+        restart_app: fn _ -> :ok end,
+        ensure_dist: fn _cookie -> :ok end,
+        enable_accessibility: fn _ -> :ok end,
+        wait_for_nodes: fn [], _cookie -> {[], []} end
+      )
+
+      assert connected == []
+      assert [%{serial: "S2"}] = failed
+    end
+  end
+
+  describe "connect_all/1 default internal hooks" do
+    setup do
+      on_exit(fn ->
+        Process.delete(:dala_connector_sys_cmd)
+        Process.delete(:dala_tunnel_adb)
+        Process.delete(:dala_android_discovery_adb)
+      end)
+
+      :ok
+    end
+
+    test "uses default setup_tunnels/restart/kill_stale for android device" do
+      device = %DalaDev.Device{
+        platform: :android,
+        type: :device,
+        serial: "S1",
+        name: "Pixel",
+        status: :discovered
+      }
+
+      Application.put_env(:dala_dev, :watch_task_hooks, %{})
+
+      Process.put(:dala_tunnel_adb, fn _args, _opts -> {:ok, ""} end)
+      Process.put(:dala_android_discovery_adb, fn _args, _opts -> {:ok, ""} end)
+      Process.put(:dala_connector_sys_cmd, fn
+        "pgrep", _args, _opts -> {"", 1}
+      end)
+
+      tunneled = %{device | dist_port: 9100, status: :tunneled, node: :"app_android_x@127.0.0.1"}
+
+      {connected, failed} = Connector.connect_all(
+        discover: fn -> [device] end,
+        ensure_dist: fn _cookie -> :ok end,
+        wait_for_nodes: fn [_], _cookie -> {[tunneled], []} end
+      )
+
+      assert [%{serial: "S1", dist_port: 9100}] = connected
+      assert failed == []
+    end
+  end
+
+  test "connect_all kills stale simulator apps and prints failure hints" do
+    parent = self()
+
+    android_unauth = %DalaDev.Device{
+      platform: :android,
+      type: :device,
+      serial: "BAD1",
+      name: nil,
+      status: :unauthorized,
+      error: "USB debugging not authorized"
+    }
+
+    sim = %DalaDev.Device{
+      platform: :ios,
+      type: :simulator,
+      serial: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB",
+      name: "iPhone Sim",
+      status: :discovered
+    }
+
+    tunneled = %{sim | dist_port: 9101, status: :tunneled, node: :"app_ios_sim@127.0.0.1"}
+
+    Process.put(:dala_connector_sys_cmd, fn
+      "pgrep", _args, _opts ->
+        {"123 /Library/Devices/AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA/data/App\n456 /Library/Devices/BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB/data/App\n", 0}
+
+      "kill", args, _opts ->
+        send(parent, {:killed, args})
+        {"", 0}
+    end)
+
+    capture_io(fn ->
+      {connected, failed} = Connector.connect_all(
+        discover: fn -> [android_unauth, sim] end,
+        setup_tunnels: fn [_android, _sim] -> {[tunneled], [android_unauth]} end,
+        restart_app: fn _ -> :ok end,
+        ensure_dist: fn _ -> :ok end,
+        enable_accessibility: fn _ -> :ok end,
+        wait_for_nodes: fn [_], _ ->
+          {[], [%{tunneled | status: :error, error: "timed out waiting"}]}
+        end
+      )
+
+      send(parent, {:result, connected, failed})
+    end)
+
+    assert_received {:killed, ["-9", "123"]}
+    refute_received {:killed, ["-9", "456"]}
+    assert_received {:result, [], failed}
+    assert Enum.any?(failed, &(&1.serial == "BAD1"))
   end
 end

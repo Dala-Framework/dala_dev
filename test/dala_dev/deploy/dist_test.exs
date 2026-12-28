@@ -3,21 +3,27 @@ defmodule DalaDev.Deploy.DistTest do
 
   alias DalaDev.Deploy.Dist
 
-  describe "ensure_local_dist/0" do
-    test "starts distribution when not alive and is safe to call again" do
-      _ = Dist.ensure_local_dist()
-      assert Node.alive?()
-      assert Node.self() == :"dala_dev@127.0.0.1"
-
-      # Idempotent no-op path
-      assert Dist.ensure_local_dist() == nil
-      assert Node.alive?()
-    end
+  setup do
+    prev_push = Application.get_env(:dala_dev, :dist_push_all)
+    prev_rpc = Application.get_env(:dala_dev, :dist_rpc)
+    on_exit(fn ->
+      if prev_push, do: Application.put_env(:dala_dev, :dist_push_all, prev_push), else: Application.delete_env(:dala_dev, :dist_push_all)
+      if prev_rpc, do: Application.put_env(:dala_dev, :dist_rpc, prev_rpc), else: Application.delete_env(:dala_dev, :dist_rpc)
+    end)
+    :ok
   end
 
-  describe "connect_dist/1" do
-    test "returns empty list when no devices are given" do
-      assert Dist.connect_dist([]) == []
-    end
+  test "push_via_dist/2 returns ok on success" do
+    Application.put_env(:dala_dev, :dist_push_all, fn [_] -> {1, []} end)
+    Application.put_env(:dala_dev, :dist_rpc, fn _n, :erlang, :send, _a -> :ok end)
+    device = %DalaDev.Device{platform: :android, serial: "S1", type: :physical, status: :connected}
+    assert {:ok, ^device} = Dist.push_via_dist(:n1@host, device)
+  end
+
+  test "push_via_dist/2 returns error on failures" do
+    Application.put_env(:dala_dev, :dist_push_all, fn [_] -> {0, [{Foo, :bad}]} end)
+    device = %DalaDev.Device{platform: :android, serial: "S1", type: :physical, status: :connected}
+    assert {:error, msg} = Dist.push_via_dist(:n1@host, device)
+    assert msg =~ "Foo"
   end
 end

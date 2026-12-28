@@ -10,8 +10,8 @@ defmodule DalaDev.FileTransfer.Platform.Simulator do
   def push(%Device{serial: udid}, local, remote, opts) do
     on_conflict = Keyword.get(opts, :on_conflict, :overwrite)
     progress? = Keyword.get(opts, :progress, false)
-    bundle = DalaDev.Config.bundle_id()
-    docs_dir = sim_docs_dir(udid, bundle)
+    bundle = Keyword.get(opts, :bundle, DalaDev.Config.bundle_id())
+    docs_dir = Keyword.get(opts, :docs_dir) || sim_docs_dir(udid, bundle)
 
     if is_nil(docs_dir) do
       {:error,
@@ -70,8 +70,8 @@ defmodule DalaDev.FileTransfer.Platform.Simulator do
   def pull(%Device{serial: udid}, remote, local, opts) do
     on_conflict = Keyword.get(opts, :on_conflict, :overwrite)
     progress? = Keyword.get(opts, :progress, false)
-    bundle = DalaDev.Config.bundle_id()
-    docs_dir = sim_docs_dir(udid, bundle)
+    bundle = Keyword.get(opts, :bundle, DalaDev.Config.bundle_id())
+    docs_dir = Keyword.get(opts, :docs_dir) || sim_docs_dir(udid, bundle)
 
     if is_nil(docs_dir) do
       {:error, "Could not locate app Documents directory for simulator #{udid}."}
@@ -115,9 +115,13 @@ defmodule DalaDev.FileTransfer.Platform.Simulator do
   # ── Ls ──────────────────────────────────────────────────────────────────────
 
   @spec ls(Device.t(), String.t()) :: {:ok, [String.t()]} | {:error, String.t()}
-  def ls(%Device{serial: udid}, remote_path) do
-    bundle = DalaDev.Config.bundle_id()
-    docs_dir = sim_docs_dir(udid, bundle)
+  def ls(%Device{} = device, remote_path) do
+    ls(device, remote_path, [])
+  end
+
+  def ls(%Device{serial: udid}, remote_path, opts) when is_list(opts) do
+    bundle = Keyword.get(opts, :bundle, DalaDev.Config.bundle_id())
+    docs_dir = Keyword.get(opts, :docs_dir) || sim_docs_dir(udid, bundle)
 
     if is_nil(docs_dir) do
       {:error, "Could not locate app Documents directory for simulator #{udid}."}
@@ -140,8 +144,8 @@ defmodule DalaDev.FileTransfer.Platform.Simulator do
     delete? = Keyword.get(opts, :delete, false)
     dry_run? = Keyword.get(opts, :dry_run, false)
     progress? = Keyword.get(opts, :progress, false)
-    bundle = DalaDev.Config.bundle_id()
-    docs_dir = sim_docs_dir(udid, bundle)
+    bundle = Keyword.get(opts, :bundle, DalaDev.Config.bundle_id())
+    docs_dir = Keyword.get(opts, :docs_dir) || sim_docs_dir(udid, bundle)
 
     if is_nil(docs_dir) do
       {:error, "Could not locate app Documents directory for simulator #{udid}."}
@@ -149,8 +153,14 @@ defmodule DalaDev.FileTransfer.Platform.Simulator do
       remote_abs = Path.join(docs_dir, remote)
       local_files = list_files(local)
       remote_files = list_files(remote_abs)
-      local_map = Map.new(local_files, fn {rel, abs} -> {rel, File.stat!(abs)} end)
-      remote_map = Map.new(remote_files, fn {rel, abs} -> {rel, File.stat!(abs)} end)
+      local_map = Map.new(local_files, fn {rel, abs} -> {rel, File.stat!(abs, time: :posix)} end)
+
+      remote_map =
+        Map.new(remote_files, fn {rel, abs} ->
+          stat = File.stat!(abs, time: :posix)
+          {rel, {stat.size, stat.mtime}}
+        end)
+
       actions = compute_sync_actions(local_map, remote_map, delete?)
       if progress? or dry_run?, do: print_actions(actions)
       if dry_run?, do: {:ok, actions}, else: execute_sync(local, remote_abs, actions)

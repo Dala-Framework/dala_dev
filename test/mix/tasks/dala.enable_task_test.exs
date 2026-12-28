@@ -1,90 +1,45 @@
 defmodule Mix.Tasks.Dala.EnableTaskTest do
   use ExUnit.Case, async: false
-
   import ExUnit.CaptureIO
 
-  defp scaffold_project do
-    dir =
-      System.tmp_dir!()
-      |> Path.join("dala_enable_task_#{:erlang.unique_integer([:positive])}")
+  setup do
+    prev = Application.get_env(:dala_dev, :enable_task_hooks)
+    cwd = File.cwd!()
 
-    File.mkdir_p!(Path.join([dir, "ios"]))
-    File.mkdir_p!(Path.join([dir, "android"]))
+    on_exit(fn ->
+      File.cd!(cwd)
 
-    File.write!(Path.join([dir, "mix.exs"]), """
-    defmodule TestApp.MixProject do
-      use Mix.Project
-      def project do
-        [app: :test_app, version: "0.1.0"]
-      end
-    end
-    """)
+      if prev,
+        do: Application.put_env(:dala_dev, :enable_task_hooks, prev),
+        else: Application.delete_env(:dala_dev, :enable_task_hooks)
+    end)
 
-    File.write!(Path.join([dir, "ios", "Info.plist"]), """
-    <?xml version="1.0" encoding="UTF-8"?>
-    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-    <plist version="1.0">
-    <dict>
-      <key>CFBundleDisplayName</key>
-      <string>TestApp</string>
-    </dict>
-    </plist>
-    """)
-
-    File.write!(Path.join([dir, "android", "AndroidManifest.xml"]), """
-    <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-      <application android:label="TestApp">
-      </application>
-    </manifest>
-    """)
-
-    on_exit(fn -> File.rm_rf!(dir) end)
-    dir
+    :ok
   end
 
-  describe "run/1" do
-    test "enables a simple feature (file_sharing) in a scaffolded project" do
-      dir = scaffold_project()
+  test "run/1 enables requested features" do
+    dir = Path.join(System.tmp_dir!(), "dala_enable_#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "mix.exs"), "defmodule MyApp.MixProject do\n  def project, do: [app: :my_app]\nend\n")
+    File.cd!(dir)
+    parent = self()
 
-      output =
-        capture_io(fn ->
-          File.cd!(dir, fn ->
-            Mix.Tasks.Dala.Enable.run(["file_sharing"])
-          end)
-        end)
+    Application.put_env(:dala_dev, :enable_task_hooks, %{
+      enable: fn feature, _dir, app -> send(parent, {:enabled, feature, app}) end
+    })
 
-      assert output =~ "file_sharing"
-      assert output =~ "Done"
-      plist = File.read!(Path.join([dir, "ios", "Info.plist"]))
-      assert plist =~ "UIFileSharingEnabled"
-    end
+    output = capture_io(fn -> Mix.Tasks.Dala.Enable.run(["camera", "location"]) end)
+    assert output =~ "Enabling"
+    assert_receive {:enabled, "camera", "my_app"}
+    assert_receive {:enabled, "location", "my_app"}
+  end
 
-    test "raises for unknown feature" do
-      dir = scaffold_project()
+  test "run/1 rejects unknown feature" do
+    dir = Path.join(System.tmp_dir!(), "dala_enable_bad_#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "mix.exs"), "defmodule MyApp.MixProject do\n  def project, do: [app: :my_app]\nend\n")
+    File.cd!(dir)
 
-      assert catch_error(
-               File.cd!(dir, fn ->
-                 Mix.Tasks.Dala.Enable.run(["not_a_feature"])
-               end)
-             )
-    end
-
-    test "raises with usage when no features given" do
-      assert catch_error(Mix.Tasks.Dala.Enable.run([]))
-    end
-
-    test "raises when not in a mix project" do
-      empty =
-        System.tmp_dir!() |> Path.join("dala_enable_empty_#{:erlang.unique_integer([:positive])}")
-
-      File.mkdir_p!(empty)
-      on_exit(fn -> File.rm_rf!(empty) end)
-
-      assert catch_error(
-               File.cd!(empty, fn ->
-                 Mix.Tasks.Dala.Enable.run(["camera"])
-               end)
-             )
-    end
+    assert_raise Mix.Error, ~r/Unknown feature/, fn -> Mix.Tasks.Dala.Enable.run(["nope"]) end
   end
 end

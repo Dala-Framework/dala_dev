@@ -43,7 +43,7 @@ defmodule DalaDev.Server.LogStreamer do
     ports =
       Enum.reduce(removed, state.ports, fn serial, acc ->
         if port = acc[serial] do
-          Port.close(port)
+          close_port(port)
         end
 
         Map.delete(acc, serial)
@@ -156,13 +156,29 @@ defmodule DalaDev.Server.LogStreamer do
 
   defp open_port_for(_, ports), do: ports
 
-  defp open_port(cmd, args) do
-    executable = System.find_executable(cmd) || cmd
+  defp close_port(port) do
+    closer = Process.get(:dala_log_streamer_close_port)
 
-    Port.open(
-      {:spawn_executable, executable},
-      [:binary, :exit_status, {:args, args}, {:line, 4096}]
-    )
+    if closer do
+      closer.(port)
+    else
+      Port.close(port)
+    end
+  end
+
+  defp open_port(cmd, args) do
+    opener = Process.get(:dala_log_streamer_open_port)
+    finder = Process.get(:dala_log_streamer_find_exe, &System.find_executable/1)
+    executable = finder.(cmd) || cmd
+
+    if opener do
+      opener.(executable, args)
+    else
+      Port.open(
+        {:spawn_executable, executable},
+        [:binary, :exit_status, {:args, args}, {:line, 4096}]
+      )
+    end
   end
 
   # ── Log line parsing ─────────────────────────────────────────────────────────

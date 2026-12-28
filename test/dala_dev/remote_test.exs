@@ -194,4 +194,73 @@ defmodule DalaDev.RemoteTest do
       assert {:ok, 3} = Remote.Rpc.call(Kernel, :+, [1, 2], timeout: 10_000)
     end
   end
+
+  describe "error and local branches" do
+    setup do
+      Remote.clear_selection()
+      on_exit(fn -> Remote.clear_selection() end)
+      :ok
+    end
+
+    test "select_node accepts string and rejects unknown node atom" do
+      assert :ok = Remote.select_node("#{Node.self()}")
+      assert {:ok, node} = Remote.selected_node()
+      assert node == Node.self()
+
+      assert {:error, :node_not_found} = Remote.select_node(:"no_such_node@127.0.0.1")
+    end
+
+    test "submodules return errors when no node selected" do
+      assert {:error, :no_node_selected} = Remote.Observer.observe()
+      assert {:error, :no_node_selected} = Remote.Observer.system_info()
+      assert {:error, :no_node_selected} = Remote.Observer.process_list()
+      assert {:error, :no_node_selected} = Remote.Observer.ets_tables()
+      assert {:error, :no_node_selected} = Remote.Debugger.inspect_process(self())
+      assert {:error, :no_node_selected} = Remote.Debugger.memory_report()
+      assert {:error, :no_node_selected} = Remote.Debugger.eval("1+1")
+      assert {:error, :no_node_selected} = Remote.Debugger.trace_messages(self())
+      assert {:error, :no_node_selected} = Remote.Debugger.supervision_tree()
+      assert {:error, :no_node_selected} = Remote.Debugger.get_state(self())
+      assert {:error, :no_node_selected} = Remote.LogCollector.collect_logs()
+      assert {:error, :no_node_selected} = Remote.Rpc.call(Kernel, :+, [1, 2])
+    end
+
+    test "debugger local paths handle current process, missing processes, and memory" do
+      Remote.select_node(Node.self())
+
+      assert {:error, :cannot_inspect_current_process} = Remote.Debugger.inspect_process(self())
+
+      assert_raise RuntimeError, ~r/Process not found/, fn ->
+        Remote.Debugger.inspect_process(:no_such_registered_name)
+      end
+
+      assert_raise RuntimeError, ~r/Module not found/, fn ->
+        Remote.Debugger.inspect_process({:no_such_registered_module, :fun})
+      end
+
+      # inspect another local process by pid (Agent responds to sys protocol)
+      {:ok, inspected_agent} = Agent.start_link(fn -> :state end)
+      assert {:ok, _info} = Remote.Debugger.inspect_process(inspected_agent)
+      Agent.stop(inspected_agent)
+
+      assert {:ok, _} = Remote.Debugger.memory_report()
+      assert {:ok, _} = Remote.Debugger.supervision_tree()
+      assert {:error, :process_not_found} = Remote.Debugger.get_state(:no_such_name)
+
+      {:ok, agent} = Agent.start_link(fn -> :state end)
+      assert {:ok, _} = Remote.Debugger.get_state(agent)
+      Agent.stop(agent)
+
+      assert {:ok, 2} = Remote.Debugger.eval("1 + 1")
+      assert {:ok, _} = Remote.Debugger.trace_messages(self(), duration: 0)
+      assert {:ok, _} = Remote.LogCollector.collect_logs()
+    end
+
+    test "rpc call runs locally and reports errors" do
+      Remote.select_node(Node.self())
+      assert {:ok, 3} = Remote.Rpc.call(Kernel, :+, [1, 2])
+      assert {:error, msg} = Remote.Rpc.call(Kernel, :+ , ["a", 1])
+      assert is_binary(msg)
+    end
+  end
 end

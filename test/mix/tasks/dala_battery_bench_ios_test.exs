@@ -46,4 +46,31 @@ defmodule Mix.Tasks.Dala.BatteryBenchIosTest do
       refute BatteryBenchIos.node_matches_prefix?(nil, "anything")
     end
   end
+
+
+  describe "run/1 --dry-run" do
+    import ExUnit.CaptureIO
+
+    test "prints dry-run summary and exits normal" do
+      output =
+        capture_io(fn ->
+          assert catch_exit(
+                   Mix.Tasks.Dala.BatteryBenchIos.run(["--dry-run", "--scheme", "MyApp", "--duration", "60"])
+                 ) == :normal
+        end)
+
+      assert output =~ "Dry Run"
+      assert output =~ "MyApp"
+      assert output =~ "60s"
+      assert output =~ "Dry run complete"
+    end
+
+    test "bad preset raises during dry-run" do
+      assert_raise Mix.Error, fn ->
+        capture_io(fn ->
+          Mix.Tasks.Dala.BatteryBenchIos.run(["--dry-run", "--scheme", "MyApp", "--preset", "bogus"])
+        end)
+      end
+    end
+  end
 end

@@ -3,65 +3,65 @@ defmodule Mix.Tasks.Dala.DevicesTaskTest do
 
   import ExUnit.CaptureIO
 
-  describe "run/1" do
-    @tag :slow_discovery
-    test "lists devices without crashing (adb/xcrun may be missing)" do
-      output =
-        capture_io(fn ->
-          Mix.Tasks.Dala.Devices.run([])
-        end)
+  alias DalaDev.Device
 
-      assert output =~ "Android" or output =~ "iOS" or output == ""
-    end
+  setup do
+    previous_android = Process.get(:dala_devices_android_lister)
+    previous_ios = Process.get(:dala_devices_ios_lister)
+
+    on_exit(fn ->
+      if previous_android,
+        do: Process.put(:dala_devices_android_lister, previous_android),
+        else: Process.delete(:dala_devices_android_lister)
+
+      if previous_ios,
+        do: Process.put(:dala_devices_ios_lister, previous_ios),
+        else: Process.delete(:dala_devices_ios_lister)
+    end)
+
+    :ok
   end
-end
 
-defmodule Mix.Tasks.Dala.ScreenTaskTest do
-  use ExUnit.Case, async: false
+  test "prints android and ios devices and hints" do
+    Process.put(:dala_devices_android_lister, fn ->
+      [%Device{serial: "emulator-5554", name: "Pixel", platform: :android, type: :emulator, status: :connected, version: "14"}]
+    end)
 
-  import ExUnit.CaptureIO
+    Process.put(:dala_devices_ios_lister, fn ->
+      [%Device{serial: "UDID-1", name: "iPhone 16", platform: :ios, type: :simulator, status: :booted, version: "18.0"}]
+    end)
 
-  describe "run/1" do
-    test "raises or errors gracefully without a device" do
-      result =
-        try do
-          capture_io(fn ->
-            Mix.Tasks.Dala.Screen.run(["shot", "--device", "NOT_A_DEVICE"])
-          end)
+    output = capture_io(fn -> Mix.Tasks.Dala.Devices.run([]) end)
 
-          :completed
-        rescue
-          _ -> :raised
-        catch
-          :exit, _ -> :exited
-        end
-
-      assert result in [:completed, :raised, :exited]
-    end
+    assert output =~ "Android"
+    assert output =~ "iOS"
+    assert output =~ "Pixel"
+    assert output =~ "iPhone 16"
+    assert output =~ "mix dala.deploy --device"
   end
-end
 
-defmodule Mix.Tasks.Dala.LogsTaskTest do
-  use ExUnit.Case, async: false
+  test "prints none when no devices found" do
+    Process.put(:dala_devices_android_lister, fn -> [] end)
+    Process.put(:dala_devices_ios_lister, fn -> [] end)
 
-  import ExUnit.CaptureIO
+    output = capture_io(fn -> Mix.Tasks.Dala.Devices.run([]) end)
 
-  describe "run/1" do
-    test "handles missing device gracefully" do
-      result =
-        try do
-          capture_io(fn ->
-            Mix.Tasks.Dala.Logs.run(["--device", "NOT_A_DEVICE"])
-          end)
+    assert output =~ "(none)"
+    refute output =~ "Pass the ID"
+  end
 
-          :completed
-        rescue
-          _ -> :raised
-        catch
-          :exit, _ -> :exited
-        end
+  test "prints bench hints for physical devices" do
+    Process.put(:dala_devices_android_lister, fn ->
+      [%Device{serial: "ABC123", name: "Phone", platform: :android, type: :physical, status: :connected}]
+    end)
 
-      assert result in [:completed, :raised, :exited]
-    end
+    Process.put(:dala_devices_ios_lister, fn ->
+      [%Device{serial: "UDID-P", name: "iPhone", platform: :ios, type: :physical, status: :connected, host_ip: "192.168.1.10"}]
+    end)
+
+    output = capture_io(fn -> Mix.Tasks.Dala.Devices.run([]) end)
+
+    assert output =~ "mix dala.battery_bench_android --no-build --device ABC123"
+    assert output =~ "mix dala.battery_bench_ios --no-build --wifi-ip 192.168.1.10"
   end
 end

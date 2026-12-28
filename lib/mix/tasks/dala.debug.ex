@@ -61,35 +61,37 @@ defmodule Mix.Tasks.Dala.Debug do
         ]
       )
 
-    node = resolve_node(Keyword.get(opts, :node))
+    hooks = Application.get_env(:dala_dev, :debug_task_hooks, %{})
+    node = resolve_node(Keyword.get(opts, :node), hooks)
 
     cond do
       Keyword.get(opts, :inspect) ->
-        inspect_process(node, Keyword.get(opts, :inspect))
+        inspect_process(node, Keyword.get(opts, :inspect), hooks)
 
       Keyword.get(opts, :eval) ->
-        eval_remote(node, Keyword.get(opts, :eval))
+        eval_remote(node, Keyword.get(opts, :eval), hooks)
 
       Keyword.get(opts, :memory) ->
-        show_memory_report(node)
+        show_memory_report(node, hooks)
 
       Keyword.get(opts, :tree) ->
-        show_supervision_tree(node)
+        show_supervision_tree(node, hooks)
 
       Keyword.get(opts, :trace) ->
-        trace_messages(node, Keyword.get(opts, :trace), opts)
+        trace_messages(node, Keyword.get(opts, :trace), opts, hooks)
 
       true ->
-        start_interactive_shell(node)
+        start_interactive_shell(node, hooks)
     end
   end
 
-  defp inspect_process(node, target_str) do
+  defp inspect_process(node, target_str), do: inspect_process(node, target_str, %{})
+  defp inspect_process(node, target_str, hooks) do
     target = parse_process_ref(target_str)
 
     DalaDev.Output.step("Inspecting #{target_str} on #{node}")
 
-    case Debugger.inspect_process(node, target) do
+    case Map.get(hooks, :inspect_process, &Debugger.inspect_process/2).(node, target) do
       {:ok, info} ->
         print_process_info(info)
 
@@ -98,10 +100,11 @@ defmodule Mix.Tasks.Dala.Debug do
     end
   end
 
-  defp eval_remote(node, code) do
+  defp eval_remote(node, code), do: eval_remote(node, code, %{})
+  defp eval_remote(node, code, hooks) do
     DalaDev.Output.step("Evaluating on #{node}")
 
-    case Debugger.eval_remote(node, code) do
+    case Map.get(hooks, :eval_remote, &Debugger.eval_remote/2).(node, code) do
       {:ok, result} ->
         DalaDev.Output.info("Result:")
         IO.inspect(result)
@@ -111,10 +114,11 @@ defmodule Mix.Tasks.Dala.Debug do
     end
   end
 
-  defp show_memory_report(node) do
+  defp show_memory_report(node), do: show_memory_report(node, %{})
+  defp show_memory_report(node, hooks) do
     DalaDev.Output.step("Getting memory report for #{node}")
 
-    case Debugger.memory_report(node) do
+    case Map.get(hooks, :memory_report, &Debugger.memory_report/1).(node) do
       {:ok, report} ->
         print_memory_report(report)
 
@@ -123,10 +127,11 @@ defmodule Mix.Tasks.Dala.Debug do
     end
   end
 
-  defp show_supervision_tree(node) do
+  defp show_supervision_tree(node), do: show_supervision_tree(node, %{})
+  defp show_supervision_tree(node, hooks) do
     DalaDev.Output.step("Getting supervision tree for #{node}")
 
-    case DalaDev.Debugger.get_supervision_tree(node, []) do
+    case Map.get(hooks, :supervision_tree, fn n -> DalaDev.Debugger.get_supervision_tree(n, []) end).(node) do
       {:ok, tree} ->
         print_supervision_tree(tree)
 
@@ -135,13 +140,13 @@ defmodule Mix.Tasks.Dala.Debug do
     end
   end
 
-  defp trace_messages(node, target_str, opts) do
+  defp trace_messages(node, target_str, opts, hooks) do
     target = parse_process_ref(target_str)
     duration = Keyword.get(opts, :duration, 5000)
 
     DalaDev.Output.step("Tracing messages to/from #{target_str} for #{duration}ms")
 
-    case Debugger.trace_messages(node, target, duration: duration) do
+    case Map.get(hooks, :trace_messages, &Debugger.trace_messages/3).(node, target, duration: duration) do
       {:ok, messages} ->
         DalaDev.Output.info("Captured #{length(messages)} messages:")
 
@@ -154,7 +159,7 @@ defmodule Mix.Tasks.Dala.Debug do
     end
   end
 
-  defp start_interactive_shell(node) do
+  defp start_interactive_shell(node, _hooks) do
     DalaDev.Output.step("Starting interactive debug shell on #{node}")
     DalaDev.Output.info("Type 'help' for commands, 'exit' to quit.")
 
@@ -239,9 +244,11 @@ defmodule Mix.Tasks.Dala.Debug do
     _ -> str
   end
 
-  defp resolve_node(nil), do: Node.self()
-  defp resolve_node(str) when is_binary(str), do: String.to_atom(str)
-  defp resolve_node(node) when is_atom(node), do: node
+  defp resolve_node(nil, _hooks), do: Node.self()
+
+  defp resolve_node(node_name, _hooks) when is_binary(node_name) do
+    String.to_atom(node_name)
+  end
 
   defp print_process_info(info) do
     DalaDev.Output.info("Process: #{info.pid}")

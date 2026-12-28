@@ -104,8 +104,9 @@ defmodule Mix.Tasks.Dala.Screen do
   end
 
   defp list_devices do
-    android = Discovery.Android.list_devices()
-    ios = Discovery.IOS.list_devices()
+    hooks = Application.get_env(:dala_dev, :screen_task_hooks, %{})
+    android = Map.get(hooks, :list_android, &Discovery.Android.list_devices/0).()
+    ios = Map.get(hooks, :list_ios, &Discovery.IOS.list_devices/0).()
 
     if android == [] and ios == [] do
       DalaDev.Output.info("No devices found.")
@@ -124,14 +125,17 @@ defmodule Mix.Tasks.Dala.Screen do
   end
 
   defp start_preview(opts) do
+    hooks = Application.get_env(:dala_dev, :screen_task_hooks, %{})
     device_ref = get_device_ref(opts)
+    live_preview = Map.get(hooks, :live_preview, &ScreenCapture.live_preview/2)
 
-    case ScreenCapture.live_preview(device_ref, port: Keyword.get(opts, :port, 5050)) do
+    case live_preview.(device_ref, port: Keyword.get(opts, :port, 5050)) do
       {:ok, _pid} ->
         DalaDev.Output.info("\nPress Ctrl+C to stop the preview server.")
 
         # Keep running until user interrupts
-        Process.sleep(:infinity)
+        sleep = Map.get(Application.get_env(:dala_dev, :screen_task_hooks, %{}), :sleep, fn -> Process.sleep(:infinity) end)
+        sleep.()
 
       {:error, reason} ->
         DalaDev.Output.error("Failed to start preview: #{inspect(reason)}")
@@ -142,6 +146,7 @@ defmodule Mix.Tasks.Dala.Screen do
   end
 
   defp capture_screen(opts) do
+    hooks = Application.get_env(:dala_dev, :screen_task_hooks, %{})
     device_ref = get_device_ref(opts)
     save_as = Keyword.get(opts, :save_as)
 
@@ -153,8 +158,9 @@ defmodule Mix.Tasks.Dala.Screen do
       end
 
     DalaDev.Output.info("Capturing screenshot...")
+    capture = Map.get(hooks, :capture, &ScreenCapture.capture/2)
 
-    case ScreenCapture.capture(device_ref, capture_opts) do
+    case capture.(device_ref, capture_opts) do
       {:ok, path} when is_binary(path) ->
         DalaDev.Output.info("Screenshot saved to: #{path}")
 
@@ -173,9 +179,11 @@ defmodule Mix.Tasks.Dala.Screen do
   end
 
   defp save_baseline(opts, name) do
+    hooks = Application.get_env(:dala_dev, :screen_task_hooks, %{})
     device = get_device_ref(opts)
+    save = Map.get(hooks, :save_baseline, &ScreenBaseline.save/2)
 
-    case ScreenBaseline.save(device, name) do
+    case save.(device, name) do
       {:ok, path} ->
         DalaDev.Output.info("Baseline \"#{name}\" saved: #{path}")
 
@@ -185,9 +193,11 @@ defmodule Mix.Tasks.Dala.Screen do
   end
 
   defp compare_baseline(opts, name) do
+    hooks = Application.get_env(:dala_dev, :screen_task_hooks, %{})
     device = get_device_ref(opts)
+    compare = Map.get(hooks, :compare_baseline, &ScreenBaseline.compare/2)
 
-    case ScreenBaseline.compare(device, name) do
+    case compare.(device, name) do
       {:ok, :match} ->
         DalaDev.Output.info("#{IO.ANSI.green()}✓ #{name}: matches baseline#{IO.ANSI.reset()}")
 
@@ -205,6 +215,7 @@ defmodule Mix.Tasks.Dala.Screen do
   end
 
   defp record_screen(opts) do
+    hooks = Application.get_env(:dala_dev, :screen_task_hooks, %{})
     device_ref = get_device_ref(opts)
     duration = Keyword.get(opts, :duration, 30)
     save_as = Keyword.get(opts, :save_as, "screen_record_#{timestamp()}.mp4")
@@ -212,8 +223,9 @@ defmodule Mix.Tasks.Dala.Screen do
     DalaDev.Output.info("Recording for #{duration} seconds...")
 
     record_opts = [duration: duration, save_as: save_as]
+    record = Map.get(hooks, :record, &ScreenCapture.record/2)
 
-    case ScreenCapture.record(device_ref, record_opts) do
+    case record.(device_ref, record_opts) do
       {:ok, path} ->
         DalaDev.Output.info("\nRecording saved to: #{path}")
 
@@ -226,7 +238,9 @@ defmodule Mix.Tasks.Dala.Screen do
     case Keyword.get(opts, :node) do
       nil ->
         # Auto-detect first available device
-        devices = DalaDev.Discovery.Android.list_devices() ++ DalaDev.Discovery.IOS.list_devices()
+        hooks = Application.get_env(:dala_dev, :screen_task_hooks, %{})
+        devices = Map.get(hooks, :list_android, &DalaDev.Discovery.Android.list_devices/0).() ++
+                  Map.get(hooks, :list_ios, &DalaDev.Discovery.IOS.list_devices/0).()
 
         case devices do
           [] ->

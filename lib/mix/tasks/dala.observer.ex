@@ -13,6 +13,7 @@ defmodule Mix.Tasks.Dala.Observer do
   @impl Mix.Task
   def run(args) do
     DalaDev.CLI.configure_output([])
+    hooks = Application.get_env(:dala_dev, :observer_task_hooks, %{})
 
     {opts, _, _} =
       DalaDev.CLI.parse(args,
@@ -26,17 +27,20 @@ defmodule Mix.Tasks.Dala.Observer do
     cookie = Keyword.get(opts, :cookie, :erlang.get_cookie())
 
     if node_name do
-      {:ok, _} = Node.start(:"#{node_name}", :shortnames)
+      node_start = Map.get(hooks, :node_start, &Node.start/2)
+      {:ok, _} = node_start.(:"#{node_name}", :shortnames)
     end
 
-    if cookie do
-      Node.set_cookie(cookie |> to_string() |> String.to_atom())
+    if cookie && Node.alive?() do
+      set_cookie = Map.get(hooks, :set_cookie, &Node.set_cookie/1)
+      set_cookie.(cookie |> to_string() |> String.to_atom())
     end
 
     if target_node do
       target = target_node |> to_string() |> String.to_atom()
+      node_connect = Map.get(hooks, :node_connect, &Node.connect/1)
 
-      case Node.connect(target) do
+      case node_connect.(target) do
         true -> DalaDev.Output.success("Connected to #{target}")
         false -> DalaDev.Output.error("Failed to connect to #{target}")
       end
@@ -54,12 +58,15 @@ defmodule Mix.Tasks.Dala.Observer do
       secret_key_base: "observe_key_base_#{:crypto.strong_rand_bytes(16) |> Base.encode64()}"
     )
 
-    {:ok, _} = Application.ensure_all_started(:phoenix)
-    {:ok, _} = Application.ensure_all_started(:phoenix_live_view)
-    {:ok, _} = Application.ensure_all_started(:bandit)
+    ensure_started = Map.get(hooks, :ensure_started, &Application.ensure_all_started/1)
+    {:ok, _} = ensure_started.(:phoenix)
+    {:ok, _} = ensure_started.(:phoenix_live_view)
+    {:ok, _} = ensure_started.(:bandit)
 
-    DalaDev.Server.Endpoint.start_link()
+    start_endpoint = Map.get(hooks, :start_endpoint, fn -> DalaDev.Server.Endpoint.start_link() end)
+    start_endpoint.()
 
-    :timer.sleep(:infinity)
+    sleep = Map.get(hooks, :sleep, fn -> :timer.sleep(:infinity) end)
+    sleep.()
   end
 end

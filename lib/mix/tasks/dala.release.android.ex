@@ -43,16 +43,20 @@ defmodule Mix.Tasks.Dala.Release.Android do
   @impl Mix.Task
   def run(_args) do
     DalaDev.Output.configure([])
+    hooks = Application.get_env(:dala_dev, :release_android_task_hooks, %{})
 
     unless File.dir?("android") do
       Mix.raise("No android/ directory found. Run from the root of a dala Android project.")
     end
 
-    Mix.Task.run("compile")
+    compile = Map.get(hooks, :compile, fn -> Mix.Task.run("compile") end)
+    compile.()
 
-    case DalaDev.NativeBuild.build_all(platforms: [:android], release: true) do
+    build_all = Map.get(hooks, :build_all, &DalaDev.NativeBuild.build_all/1)
+
+    case build_all.(platforms: [:android], release: true) do
       true ->
-        aab_path = Path.expand("android/app/build/outputs/bundle/release/app-release.aab")
+        aab_path = Map.get(hooks, :aab_path, Path.expand("android/app/build/outputs/bundle/release/app-release.aab"))
 
         if File.exists?(aab_path) do
           size = File.stat!(aab_path).size

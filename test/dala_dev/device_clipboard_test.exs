@@ -3,115 +3,84 @@ defmodule DalaDev.DeviceClipboardTest do
 
   alias DalaDev.DeviceClipboard
 
-  describe "command builders" do
-    test "ios_get_command/1" do
-      assert DeviceClipboard.ios_get_command("UDID") == ["simctl", "pbpaste", "UDID"]
-    end
-
-    test "ios_put_command/2 targets pbcopy (text travels via stdin)" do
-      assert DeviceClipboard.ios_put_command("UDID", "ignored") == ["simctl", "pbcopy", "UDID"]
-    end
+  test "ios_get_command/1 builds pbpaste args" do
+    assert DeviceClipboard.ios_get_command("UDID-1") == ["simctl", "pbpaste", "UDID-1"]
   end
 
-  describe "get/1 and put/2 platform gating" do
-    test "get returns a structured error when no devices exist" do
-      # On CI/dev machines without devices both discovery lists come back
-      # empty; either way the result must be a structured tuple.
-      result = DeviceClipboard.get(nil)
-      assert match?({:ok, _}, result) or match?({:error, _}, result)
-    end
+  test "ios_put_command/2 builds pbcopy args" do
+    assert DeviceClipboard.ios_put_command("UDID-1", "hello") == ["simctl", "pbcopy", "UDID-1"]
   end
 
-  @android %DalaDev.Device{platform: :android, serial: "serial-1", type: :physical}
-  @sim %DalaDev.Device{platform: :ios, serial: "AAAACCCC-DDDD", type: :simulator}
-  @phys %DalaDev.Device{platform: :ios, serial: "PHYSDUDID", type: :physical}
+  describe "get/2" do
+    test "reads clipboard from selected iOS simulator" do
+      devices = [%DalaDev.Device{serial: "SIM-1", platform: :ios, type: :simulator, status: :booted}]
 
-  defp exec_stub(result), do: fn _args, _input -> result end
+      exec = fn args, input ->
+        assert args == ["simctl", "pbpaste", "SIM-1"]
+        assert input == nil
+        {"token-123\n", 0}
+      end
 
-  describe "get/2 dispatch arms" do
-    test "reads a simulator clipboard via xcrun" do
-      assert {:ok, "copied text"} =
-               DeviceClipboard.get(nil,
-                 devices: [@sim],
-                 exec: exec_stub({"copied text", 0})
-               )
+      assert {:ok, "token-123\n"} = DeviceClipboard.get("SIM-1", devices: devices, exec: exec)
     end
 
-    test "reports pbpaste failure" do
+    test "returns error when simctl pbpaste fails" do
+      devices = [%DalaDev.Device{serial: "SIM-1", platform: :ios, type: :simulator, status: :booted}]
       assert {:error, "simctl pbpaste failed"} =
-               DeviceClipboard.get("aaaacccc", devices: [@sim], exec: exec_stub({"", 1}))
+               DeviceClipboard.get(nil, devices: devices, exec: fn _, _ -> {"boom", 1} end)
     end
 
-    test "android and physical ios are rejected with hints" do
-      assert {:error, msg} =
-               DeviceClipboard.get(nil, devices: [@android], exec: exec_stub({"", 0}))
-
-      assert msg =~ "adb cannot read"
-
-      assert {:error, msg} = DeviceClipboard.get(nil, devices: [@phys], exec: exec_stub({"", 0}))
-      assert msg =~ "physical iOS"
+    test "returns android error" do
+      devices = [%DalaDev.Device{serial: "emulator-5554", platform: :android, type: :emulator, status: :connected}]
+      assert {:error, msg} = DeviceClipboard.get(nil, devices: devices, exec: fn _, _ -> flunk("no exec") end)
+      assert msg =~ "adb cannot read the Android clipboard"
     end
 
-    test "resolution errors pass through" do
-      assert {:error, reason} = DeviceClipboard.get(nil, devices: [], exec: exec_stub({"", 0}))
-      assert reason =~ "no connected devices"
-
-      assert {:error, reason} =
-               DeviceClipboard.get("zzz", devices: [@sim], exec: exec_stub({"", 0}))
-
-      assert reason =~ ~s(no device matched "zzz")
+    test "returns physical ios error" do
+      devices = [%DalaDev.Device{serial: "UDID-P", platform: :ios, type: :physical, status: :connected}]
+      assert {:error, msg} = DeviceClipboard.get(nil, devices: devices)
+      assert msg =~ "physical iOS clipboard"
     end
 
-    test "default executor runs real simctl against a bogus udid" do
-      assert {:error, "simctl pbpaste failed"} =
-               DeviceClipboard.get(nil,
-                 devices: [
-                   %DalaDev.Device{
-                     platform: :ios,
-                     serial: "99999999-8888-7777-6666-555555555555",
-                     type: :simulator
-                   }
-                 ]
-               )
+    test "returns error when no devices" do
+      assert {:error, "no connected devices found"} = DeviceClipboard.get(nil, devices: [])
+    end
+
+    test "returns error when device id does not match" do
+      devices = [%DalaDev.Device{serial: "SIM-1", platform: :ios, type: :simulator, status: :booted}]
+      assert {:error, "no device matched \"NOPE\""} = DeviceClipboard.get("NOPE", devices: devices)
     end
   end
 
-  describe "put/3 dispatch arms" do
-    test "writes to a simulator clipboard, passing text via stdin" do
-      assert {:ok, "clipboard set"} =
-               DeviceClipboard.put("hello", nil,
-                 devices: [@sim],
-                 exec: fn args, input ->
-                   send(self(), {:exec, args, input})
-                   {"", 0}
-                 end
-               )
+  describe "put/3" do
+    test "writes clipboard to selected iOS simulator" do
+      devices = [%DalaDev.Device{serial: "SIM-1", platform: :ios, type: :simulator, status: :booted}]
 
-      assert_received {:exec, ["simctl", "pbcopy", "AAAACCCC-DDDD"], "hello"}
+      exec = fn args, input ->
+        assert args == ["simctl", "pbcopy", "SIM-1"]
+        assert input == "hello"
+        {"", 0}
+      end
+
+      assert {:ok, "clipboard set"} = DeviceClipboard.put("hello", "SIM-1", devices: devices, exec: exec)
     end
 
-    test "reports pbcopy failure" do
+    test "returns error when simctl pbcopy fails" do
+      devices = [%DalaDev.Device{serial: "SIM-1", platform: :ios, type: :simulator, status: :booted}]
       assert {:error, "simctl pbcopy failed"} =
-               DeviceClipboard.put("x", nil, devices: [@sim], exec: exec_stub({"", 1}))
+               DeviceClipboard.put("hello", nil, devices: devices, exec: fn _, _ -> {"", 2} end)
     end
 
-    test "android and physical ios are rejected with hints" do
-      assert {:error, msg} =
-               DeviceClipboard.put("x", nil, devices: [@android], exec: exec_stub({"", 0}))
-
-      assert msg =~ "adb cannot set"
-
-      assert {:error, msg} =
-               DeviceClipboard.put("x", nil, devices: [@phys], exec: exec_stub({"", 0}))
-
-      assert msg =~ "physical iOS"
+    test "returns android error" do
+      devices = [%DalaDev.Device{serial: "emulator-5554", platform: :android, type: :emulator, status: :connected}]
+      assert {:error, msg} = DeviceClipboard.put("x", nil, devices: devices)
+      assert msg =~ "adb cannot set the Android clipboard"
     end
 
-    test "resolution errors pass through" do
-      assert {:error, reason} =
-               DeviceClipboard.put("x", "nope", devices: [@sim], exec: exec_stub({"", 0}))
-
-      assert reason =~ "no device matched"
+    test "returns physical ios error" do
+      devices = [%DalaDev.Device{serial: "UDID-P", platform: :ios, type: :physical, status: :connected}]
+      assert {:error, msg} = DeviceClipboard.put("x", nil, devices: devices)
+      assert msg =~ "physical iOS clipboard"
     end
   end
 end

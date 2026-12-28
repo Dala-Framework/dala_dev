@@ -57,6 +57,8 @@ defmodule Mix.Tasks.Dala.Emulators do
     emulator_args: :string
   ]
 
+  defp emu_mod, do: Application.get_env(:dala_dev, :emulators_mod, DalaDev.Emulators)
+
   @impl Mix.Task
   def run(args) do
     DalaDev.CLI.configure_output([])
@@ -94,7 +96,7 @@ defmodule Mix.Tasks.Dala.Emulators do
   defp print_android_section do
     DalaDev.Output.step("Android emulators (AVDs)")
 
-    case Emulators.list_android() do
+    case emu_mod().list_android() do
       {:ok, []} ->
         DalaDev.Output.info("  (no AVDs configured — create one in Android Studio)")
 
@@ -109,7 +111,7 @@ defmodule Mix.Tasks.Dala.Emulators do
   defp print_ios_section do
     DalaDev.Output.step("iOS simulators")
 
-    case Emulators.list_ios() do
+    case emu_mod().list_ios() do
       {:ok, sims} ->
         # Group by runtime and sort booted-first within each group.
         sims
@@ -151,7 +153,7 @@ defmodule Mix.Tasks.Dala.Emulators do
       :error ->
         Mix.raise(
           "Unknown recipe #{inspect(opts[:recipe])}. " <>
-            "Available: #{Enum.join(Emulators.recipes(), ", ")}"
+            "Available: #{Enum.join(emu_mod().recipes(), ", ")}"
         )
     end
   end
@@ -163,7 +165,7 @@ defmodule Mix.Tasks.Dala.Emulators do
     from_recipe =
       case opts[:recipe] do
         nil -> {:ok, []}
-        name -> Emulators.recipe_args(name)
+        name -> emu_mod().recipe_args(name)
       end
 
     from_cli =
@@ -193,7 +195,7 @@ defmodule Mix.Tasks.Dala.Emulators do
   defp start_resolved({:android, %Emulators{name: avd_name, running: false}}, _opts, extra) do
     DalaDev.Output.step("Starting Android emulator: #{avd_name}" <> describe_extra(extra))
 
-    case Emulators.start_android(avd_name, extra) do
+    case emu_mod().start_android(avd_name, extra) do
       :ok ->
         DalaDev.Output.success("Started. (boots in background — `adb wait-for-device` to block)")
 
@@ -219,7 +221,7 @@ defmodule Mix.Tasks.Dala.Emulators do
 
     DalaDev.Output.step("Booting iOS simulator: #{name}")
 
-    case Emulators.start_ios(udid) do
+    case emu_mod().start_ios(udid) do
       :ok -> DalaDev.Output.success("Booted.")
       {:error, reason} -> Mix.raise(reason)
     end
@@ -262,7 +264,7 @@ defmodule Mix.Tasks.Dala.Emulators do
       {:android, %Emulators{running: true, serial: serial, name: name}} ->
         DalaDev.Output.step("Stopping Android emulator: #{name} (#{serial})")
 
-        case Emulators.stop_android(serial) do
+        case emu_mod().stop_android(serial) do
           :ok -> DalaDev.Output.success("Stopped.")
           {:error, reason} -> Mix.raise(reason)
         end
@@ -273,7 +275,7 @@ defmodule Mix.Tasks.Dala.Emulators do
       {:ios, %Emulators{running: true, id: udid, name: name}} ->
         DalaDev.Output.step("Shutting down iOS simulator: #{name}")
 
-        case Emulators.stop_ios(udid) do
+        case emu_mod().stop_ios(udid) do
           :ok -> DalaDev.Output.success("Stopped.")
           {:error, reason} -> Mix.raise(reason)
         end
@@ -299,7 +301,7 @@ defmodule Mix.Tasks.Dala.Emulators do
       []
       |> then(fn acc ->
         if show_android do
-          case Emulators.list_android() do
+          case emu_mod().list_android() do
             {:ok, avds} -> acc ++ Enum.filter(avds, & &1.running)
             _ -> acc
           end
@@ -309,7 +311,7 @@ defmodule Mix.Tasks.Dala.Emulators do
       end)
       |> then(fn acc ->
         if show_ios do
-          case Emulators.list_ios() do
+          case emu_mod().list_ios() do
             {:ok, sims} -> acc ++ Enum.filter(sims, & &1.running)
             _ -> acc
           end
@@ -326,13 +328,13 @@ defmodule Mix.Tasks.Dala.Emulators do
 
       Enum.each(running, fn
         %Emulators{platform: :android, serial: serial, name: name} ->
-          case Emulators.stop_android(serial) do
+          case emu_mod().stop_android(serial) do
             :ok -> DalaDev.Output.success(name)
             {:error, reason} -> DalaDev.Output.error("#{name}: #{reason}")
           end
 
         %Emulators{platform: :ios, id: udid, name: name} ->
-          case Emulators.stop_ios(udid) do
+          case emu_mod().stop_ios(udid) do
             :ok -> DalaDev.Output.success(name)
             {:error, reason} -> DalaDev.Output.error("#{name}: #{reason}")
           end
@@ -347,7 +349,7 @@ defmodule Mix.Tasks.Dala.Emulators do
   # adb serial (Android), the UDID (iOS), or the 8-char display id (iOS).
   defp resolve(id) do
     android_match =
-      case Emulators.list_android() do
+      case emu_mod().list_android() do
         {:ok, avds} -> Enum.find(avds, &android_id_match?(&1, id))
         _ -> nil
       end
@@ -355,7 +357,7 @@ defmodule Mix.Tasks.Dala.Emulators do
     if android_match do
       {:android, android_match}
     else
-      case Emulators.list_ios() do
+      case emu_mod().list_ios() do
         {:ok, sims} ->
           case Enum.find(sims, &ios_id_match?(&1, id)) do
             nil -> :not_found

@@ -8,10 +8,20 @@ defmodule DalaDev.Discovery.IOS.Devices do
 
   alias DalaDev.Device
 
+  defp cmd(command, args, opts) do
+    runner = Process.get(:dala_ios_devices_cmd, &System.cmd/3)
+    runner.(command, args, opts)
+  end
+
+  defp find_executable(name) do
+    finder = Process.get(:dala_ios_devices_find_exe, &System.find_executable/1)
+    finder.(name)
+  end
+
   @doc "Returns booted iOS simulators."
   @spec list_simulators() :: [Device.t()]
   def list_simulators do
-    case System.find_executable("xcrun") do
+    case find_executable("xcrun") do
       nil -> []
       _ -> do_list_simulators()
     end
@@ -37,7 +47,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
   @spec list_physical() :: [Device.t()]
   def list_physical do
     lan = scan_lan_for_physical()
-    usb = if System.find_executable("ideviceinfo"), do: do_list_physical(), else: []
+    usb = if find_executable("ideviceinfo"), do: do_list_physical(), else: []
 
     case {lan, usb} do
       # Both found exactly one device — merge: keep WiFi IP for dist, use USB serial for devicectl.
@@ -109,7 +119,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
   """
   @spec devicectl_ipv4_addresses() :: [String.t()]
   def devicectl_ipv4_addresses do
-    if System.find_executable("xcrun") do
+    if find_executable("xcrun") do
       tmp =
         Path.join(
           System.tmp_dir!(),
@@ -117,7 +127,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
         )
 
       try do
-        case System.cmd("xcrun", ["devicectl", "list", "devices", "--json-output", tmp],
+        case cmd("xcrun", ["devicectl", "list", "devices", "--json-output", tmp],
                stderr_to_stdout: true
              ) do
           {_, 0} ->
@@ -206,7 +216,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
   end
 
   defp do_list_simulators do
-    case System.cmd("xcrun", ["simctl", "list", "devices", "booted", "--json"],
+    case cmd("xcrun", ["simctl", "list", "devices", "booted", "--json"],
            stderr_to_stdout: true
          ) do
       {output, 0} -> DalaDev.Discovery.IOS.Parsing.parse_simctl_json(output)
@@ -219,7 +229,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
 
 
   defp list_simulators_text do
-    case System.cmd("xcrun", ["simctl", "list", "devices", "booted"], stderr_to_stdout: true) do
+    case cmd("xcrun", ["simctl", "list", "devices", "booted"], stderr_to_stdout: true) do
       {output, 0} -> DalaDev.Discovery.IOS.Parsing.parse_simctl_text(output)
       _ -> []
     end
@@ -229,7 +239,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
 
 
   defp do_list_physical do
-    case System.cmd("ideviceinfo", ["-k", "UniqueDeviceID"], stderr_to_stdout: true) do
+    case cmd("ideviceinfo", ["-k", "UniqueDeviceID"], stderr_to_stdout: true) do
       {udid, 0} ->
         udid = String.trim(udid)
         name = ideviceinfo(udid, "DeviceName")
@@ -252,7 +262,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
   end
 
   defp ideviceinfo(_udid, key) do
-    case System.cmd("ideviceinfo", ["-k", key], stderr_to_stdout: true) do
+    case cmd("ideviceinfo", ["-k", key], stderr_to_stdout: true) do
       {val, 0} -> String.trim(val)
       _ -> nil
     end
@@ -265,7 +275,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
     own_ips = local_ipv4_addresses()
 
     lan_ips =
-      case System.cmd("arp", ["-a"], stderr_to_stdout: true) do
+      case cmd("arp", ["-a"], stderr_to_stdout: true) do
         {out, 0} ->
           out
           |> String.split("\n")
@@ -408,7 +418,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
     dist_port = Keyword.get(opts, :dist_port, 9100)
     runtime_dir = DalaDev.Paths.sim_runtime_dir()
 
-    System.cmd("xcrun", ["simctl", "launch", udid, bundle_id],
+    cmd("xcrun", ["simctl", "launch", udid, bundle_id],
       stderr_to_stdout: true,
       env: [
         {"SIMCTL_CHILD_DALA_DIST_PORT", to_string(dist_port)},
@@ -419,7 +429,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
 
   @spec terminate_app(String.t(), String.t()) :: {String.t(), non_neg_integer()}
   def terminate_app(udid, bundle_id) do
-    System.cmd("xcrun", ["simctl", "terminate", udid, bundle_id], stderr_to_stdout: true)
+    cmd("xcrun", ["simctl", "terminate", udid, bundle_id], stderr_to_stdout: true)
   end
 
   @doc """
@@ -432,7 +442,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
     kill_other_user_apps_physical(udid, bundle_id)
 
     # --terminate-existing kills any remaining instance of *this* app atomically.
-    System.cmd(
+    cmd(
       "xcrun",
       [
         "devicectl",
@@ -455,7 +465,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
   # EADDRINUSE crash that would otherwise prevent BEAM from starting.
   defp kill_other_user_apps_physical(udid, except_bundle) do
     {out, 0} =
-      System.cmd("xcrun", ["devicectl", "device", "info", "processes", "--device", udid],
+      cmd("xcrun", ["devicectl", "device", "info", "processes", "--device", udid],
         stderr_to_stdout: true
       )
 
@@ -471,7 +481,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
       end
     end)
     |> Enum.each(fn pid ->
-      System.cmd(
+      cmd(
         "xcrun",
         [
           "devicectl",
@@ -506,7 +516,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
   """
   @spec enable_accessibility(String.t()) :: :ok
   def enable_accessibility(udid) do
-    System.cmd(
+    cmd(
       "xcrun",
       [
         "simctl",
@@ -522,7 +532,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
       stderr_to_stdout: true
     )
 
-    System.cmd(
+    cmd(
       "xcrun",
       [
         "simctl",

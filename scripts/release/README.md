@@ -28,7 +28,7 @@ All scripts source `_lib.sh` and respect these env vars:
 | `OUT_DIR` | `/tmp` | Where finished tarballs land. |
 | `ELIXIR_LIB` | from `:code.lib_dir(:elixir)` | Host Elixir lib dir for stdlib bundling. |
 
-Per-script overrides (e.g. `OTP_RELEASE`, `EXQLITE_BUILD`, `ASN1RT_NIF_ARM32`)
+Per-script overrides (e.g. `OTP_RELEASE`, `ASN1RT_NIF_ARM32`)
 are documented in each script's header.
 
 ## Typical full-release flow
@@ -41,8 +41,8 @@ cd ~/code/dala_dev/scripts/release
 
 # (assumes Android arm64/arm32 + iOS sim install dirs already exist —
 #  see build_release.md prerequisites for those cross-compiles)
-EXQLITE_BUILD=~/code/toy_lv_app/_build/dev/lib/exqlite ./tarball_android_arm64.sh
-EXQLITE_BUILD=~/code/toy_lv_app/_build/dev/lib/exqlite ./tarball_android_arm32.sh
+./tarball_android_arm64.sh
+./tarball_android_arm32.sh
 ./tarball_ios_sim.sh
 ./tarball_ios_device.sh
 

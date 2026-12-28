@@ -51,16 +51,19 @@ defmodule Mix.Tasks.Dala.Icon do
     {opts, _args, _} = DalaDev.CLI.parse(argv, strict: @switches)
 
     project_dir = File.cwd!()
+    hooks = Application.get_env(:dala_dev, :icon_task_hooks, %{})
 
     unless File.exists?(Path.join(project_dir, "mix.exs")) do
       Mix.raise("No mix.exs found. Run mix dala.icon from your project root.")
     end
 
+    generator = Map.get(hooks, :generator, DalaDev.IconGenerator)
+
     source =
       case opts[:source] do
         nil ->
           DalaDev.Output.step("Generating random robot icon")
-          DalaDev.IconGenerator.generate_random(project_dir)
+          generator.generate_random(project_dir)
           Path.join(project_dir, "icon_source.png")
 
         source ->
@@ -69,14 +72,14 @@ defmodule Mix.Tasks.Dala.Icon do
           end
 
           DalaDev.Output.step("Resizing icon from #{source}")
-          DalaDev.IconGenerator.generate_from_source(source, project_dir)
+          generator.generate_from_source(source, project_dir)
           source
       end
 
     if opts[:adaptive] do
       DalaDev.Output.step("Generating adaptive Android icons")
       adaptive_opts = if opts[:adaptive_bg], do: [background_color: opts[:adaptive_bg]], else: []
-      DalaDev.IconGenerator.generate_adaptive(source, project_dir, adaptive_opts)
+      generator.generate_adaptive(source, project_dir, adaptive_opts)
     end
 
     DalaDev.Output.success("Icons written to #{project_dir}")

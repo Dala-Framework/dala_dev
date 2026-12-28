@@ -336,7 +336,7 @@ defmodule DalaDev.FileTransfer.Platform.Android do
   defp list_files(dir), do: DalaDev.FileTransfer.Sync.list_files(dir)
 
   defp create_tar(stage_local, local) do
-    case System.cmd("tar", ["cf", stage_local, "-C", Path.dirname(local), Path.basename(local)],
+    case sys_cmd("tar", ["cf", stage_local, "-C", Path.dirname(local), Path.basename(local)],
            env: [{"COPYFILE_DISABLE", "1"}],
            stderr_to_stdout: true
          ) do
@@ -358,8 +358,14 @@ defmodule DalaDev.FileTransfer.Platform.Android do
 
   # ── ADB wrappers ────────────────────────────────────────────────────────────
 
+  defp sys_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_android_transfer_sys_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
+  end
+
   defp adb(serial, args) do
-    DalaDev.Cmd.run("adb", ["-s", serial | args], stderr_to_stdout: true)
+    runner = Process.get(:dala_android_transfer_adb, &DalaDev.Cmd.run/3)
+    runner.("adb", ["-s", serial | args], stderr_to_stdout: true)
   end
 
   defp adb_shell(serial, cmd), do: adb(serial, ["shell", cmd])

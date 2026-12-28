@@ -117,7 +117,7 @@ defmodule DalaDev.ScreenCapture do
   defp capture_android(%Device{serial: serial}, opts) do
     save_as = Keyword.get(opts, :save_as)
 
-    case Utils.run_adb_for_device(serial, ["exec-out", "screencap", "-p"], timeout: 10_000) do
+    case adb_run(serial, ["exec-out", "screencap", "-p"], timeout: 10_000) do
       {:ok, png_data} when is_binary(png_data) and byte_size(png_data) > 0 ->
         if save_as do
           File.mkdir_p!(Path.dirname(save_as))
@@ -159,15 +159,15 @@ defmodule DalaDev.ScreenCapture do
 
     DalaDev.Output.info("Recording for #{duration}s... (Ctrl+C to stop early)")
 
-    case System.cmd("adb", args, stderr_to_stdout: true, into: IO.stream(:stdio, 1)) do
+    case sys_cmd("adb", args, stderr_to_stdout: true, into: IO.stream(:stdio, 1)) do
       {_, 0} ->
         # Pull the recording from device
         pull_args = ["-s", serial, "pull", "/sdcard/dala_screenrecord.mp4", save_as]
 
-        case System.cmd("adb", pull_args, stderr_to_stdout: true) do
+        case sys_cmd("adb", pull_args, stderr_to_stdout: true) do
           {_, 0} ->
             # Clean up device
-            Utils.run_adb_for_device(serial, ["shell", "rm", "/sdcard/dala_screenrecord.mp4"])
+            adb_run(serial, ["shell", "rm", "/sdcard/dala_screenrecord.mp4"], [])
             {:ok, save_as}
 
           {err, _} ->
@@ -188,7 +188,7 @@ defmodule DalaDev.ScreenCapture do
 
     args = ["simctl", "io", udid, "screenshot", save_as]
 
-    case System.cmd("xcrun", args, stderr_to_stdout: true) do
+    case sys_cmd("xcrun", args, stderr_to_stdout: true) do
       {_, 0} ->
         if Keyword.get(opts, :save_as) do
           {:ok, save_as}
@@ -244,12 +244,12 @@ defmodule DalaDev.ScreenCapture do
   # ── iOS Physical Device implementation ──────────────────────────────────
 
   defp capture_ios_device(%Device{serial: udid}, opts) do
-    if System.find_executable("idevicescreenshot") do
+    if find_exe("idevicescreenshot") do
       save_as = Keyword.get(opts, :save_as, temp_path("screenshot.png"))
 
       File.mkdir_p!(Path.dirname(save_as))
 
-      case System.cmd("idevicescreenshot", ["-u", udid, save_as], stderr_to_stdout: true) do
+      case sys_cmd("idevicescreenshot", ["-u", udid, save_as], stderr_to_stdout: true) do
         {_, 0} ->
           if Keyword.get(opts, :save_as) do
             {:ok, save_as}
@@ -268,7 +268,7 @@ defmodule DalaDev.ScreenCapture do
   end
 
   defp record_ios_device(%Device{serial: udid}, opts) do
-    if System.find_executable("idevicerecord") do
+    if find_exe("idevicerecord") do
       duration = Keyword.get(opts, :duration, 30)
       save_as = Keyword.get(opts, :save_as, "screen_record_#{timestamp()}.mp4")
 
@@ -278,7 +278,7 @@ defmodule DalaDev.ScreenCapture do
 
       DalaDev.Output.info("Recording for #{duration}s...")
 
-      case System.cmd("idevicerecord", args, stderr_to_stdout: true) do
+      case sys_cmd("idevicerecord", args, stderr_to_stdout: true) do
         {_, 0} -> {:ok, save_as}
         {err, _} -> {:error, {:idevice_error, err}}
       end
@@ -341,6 +341,21 @@ defmodule DalaDev.ScreenCapture do
       nil -> {:error, :device_not_found}
       device -> {:ok, device}
     end
+  end
+
+  defp sys_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_screencapture_sys_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
+  end
+
+  defp adb_run(serial, args, opts) do
+    runner = Process.get(:dala_screencapture_adb, &Utils.run_adb_for_device/3)
+    runner.(serial, args, opts)
+  end
+
+  defp find_exe(name) do
+    finder = Process.get(:dala_screencapture_find_exe, &System.find_executable/1)
+    finder.(name)
   end
 
   defp temp_path(filename) do

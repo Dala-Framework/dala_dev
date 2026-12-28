@@ -184,8 +184,13 @@ defmodule DalaDev.FileTransfer do
   # ── Device dispatch ─────────────────────────────────────────────────────────
 
   defp discover_devices(nil) do
-    (Android.list_devices() ++ IOS.list_devices())
-    |> Enum.reject(&(&1.status == :unauthorized))
+    discover =
+      Process.get(:dala_file_transfer_discover, fn ->
+        (Android.list_devices() ++ IOS.list_devices())
+        |> Enum.reject(&(&1.status == :unauthorized))
+      end)
+
+    discover.()
   end
 
   defp discover_devices(device_id) do

@@ -53,7 +53,9 @@ defmodule Mix.Tasks.Dala.Routes do
     {opts, _, _} = DalaDev.CLI.parse(args, switches: [strict: :boolean])
     strict = Keyword.get(opts, :strict, false)
 
-    Mix.Task.run("compile")
+    hooks = Application.get_env(:dala_dev, :routes_task_hooks, %{})
+    compile = Map.get(hooks, :compile, fn -> Mix.Task.run("compile") end)
+    compile.()
 
     refs = collect_nav_refs()
     {ok, bad} = Enum.split_with(refs, fn r -> r.valid end)

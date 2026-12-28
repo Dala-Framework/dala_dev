@@ -50,7 +50,9 @@ defmodule Mix.Tasks.Dala.FileLs do
 
     device_id = opts[:device]
 
-    case DalaDev.FileTransfer.ls(remote_path, device: device_id) do
+    hooks = Application.get_env(:dala_dev, :file_ls_task_hooks, %{})
+    ls = Map.get(hooks, :ls, fn rp, opts -> DalaDev.FileTransfer.ls(rp, opts) end)
+    case ls.(remote_path, device: device_id) do
       {:ok, files} ->
         DalaDev.Output.info("")
         Enum.each(files, &DalaDev.Output.info("  #{&1}"))

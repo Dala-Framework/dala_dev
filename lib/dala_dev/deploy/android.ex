@@ -14,6 +14,8 @@ defmodule DalaDev.Deploy.Android do
 
   # ── Android ─────────────────────────────────────────────────────────────────
 
+  @spec deploy(Device.t(), [String.t()], keyword()) ::
+          {:ok, Device.t()} | {:error, term()}
   def deploy(%Device{serial: serial} = device, beam_dirs, opts) do
     restart = Keyword.get(opts, :restart, true)
     dist_port = Keyword.get(opts, :dist_port, 9100)
@@ -21,7 +23,7 @@ defmodule DalaDev.Deploy.Android do
     pkg = android_package()
 
     {pm_out, _} =
-      System.cmd("adb", ["-s", serial, "shell", "pm", "list", "packages", pkg],
+      sys_cmd("adb", ["-s", serial, "shell", "pm", "list", "packages", pkg],
         stderr_to_stdout: true
       )
 
@@ -35,7 +37,6 @@ defmodule DalaDev.Deploy.Android do
             :ok ->
               sync_elixir_stdlib_android(serial)
               write_beam_flags_android(serial, beam_flags)
-              setup_exqlite_android(serial)
               setup_app_priv_android(serial)
               if restart, do: restart_android(serial, dist_port: dist_port)
               {:ok, device}
@@ -175,11 +176,11 @@ defmodule DalaDev.Deploy.Android do
         if File.dir?(src) do
           dst = Path.join(tmp, "#{app}/ebin")
           File.mkdir_p!(dst)
-          System.cmd("cp", ["-r", "#{src}/.", dst], stderr_to_stdout: true)
+          sys_cmd("cp", ["-r", "#{src}/.", dst], stderr_to_stdout: true)
         end
       end
 
-      System.cmd("tar", ["cf", stage_local, "-C", tmp, "."],
+      sys_cmd("tar", ["cf", stage_local, "-C", tmp, "."],
         env: [{"COPYFILE_DISABLE", "1"}],
         stderr_to_stdout: true
       )
@@ -205,13 +206,13 @@ defmodule DalaDev.Deploy.Android do
     tmp = Path.join(System.tmp_dir!(), "dala_beam_flags_#{serial}")
     File.write!(tmp, flags)
 
-    case System.cmd(
+    case sys_cmd(
            "adb",
            ["-s", serial, "shell", "run-as", android_package(), "test", "-d", beams_dir],
            stderr_to_stdout: true
          ) do
       {_, 0} ->
-        System.cmd("adb", ["-s", serial, "push", tmp, "#{beams_dir}/dala_beam_flags"],
+        sys_cmd("adb", ["-s", serial, "push", tmp, "#{beams_dir}/dala_beam_flags"],
           stderr_to_stdout: true
         )
 
@@ -223,66 +224,10 @@ defmodule DalaDev.Deploy.Android do
     :ok
   end
 
-  # Ensure exqlite lives in $OTP_ROOT/lib/exqlite-VERSION/{ebin,priv} so that
-  # the OTP boot-time lib scan registers a correct lib_dir for the application.
-  # Without this, code:lib_dir(:exqlite) returns {:error, :bad_name} and exqlite's
-  # NIF on_load callback (which calls :code.priv_dir(:exqlite)) fails.
-  # dala_beam.c creates the sqlite3_nif.so symlink in priv/ at runtime (it knows
-  # the APK-hash-dependent nativeLibraryDir; we don't at deploy time).
-  defp setup_exqlite_android(serial) do
-    with vsn when is_binary(vsn) <- exqlite_version(),
-         exqlite_ebin when exqlite_ebin != nil <-
-           Path.wildcard("_build/dev/lib/exqlite/ebin") |> List.first() do
-      app_data = android_app_data()
-      exqlite_lib = "#{app_data}/otp/lib/exqlite-#{vsn}"
-
-      rooted? =
-        case run_adb(["-s", serial, "root"]) do
-          {:ok, out} -> out =~ "restarting" or out =~ "already running as root"
-          _ -> false
-        end
-
-      if rooted? do
-        pkg = android_package()
-        :timer.sleep(600)
-        run_adb(["-s", serial, "shell", "mkdir -p #{exqlite_lib}/ebin #{exqlite_lib}/priv"])
-        run_adb(["-s", serial, "push", "#{Path.expand(exqlite_ebin)}/.", "#{exqlite_lib}/ebin/"])
-        # Read label from cache/ (has full s0:cXXX,cYYY MCS categories on Android 15),
-        # not files/ which carries a bare s0 label.
-        run_adb([
-          "-s",
-          serial,
-          "shell",
-          "chcon -hR $(stat -c %C /data/data/#{pkg}/cache) #{app_data}/otp/lib/exqlite-#{vsn}"
-        ])
-
-        create_exqlite_nif_symlink(serial, exqlite_lib, :rooted)
-      else
-        push_exqlite_runas(serial, exqlite_ebin, exqlite_lib)
-      end
-    else
-      # exqlite not present or version unknown — skip silently
-      _ -> :ok
-    end
-  end
-
   # Push the app's priv/ directory to {beams_dir}/priv/ on the device so that
-  # migration .exs files are available at runtime.
-  #
-  # WHY THIS IS NECESSARY
-  #
-  # Ecto.Migrator locates migration files via :code.priv_dir(app), which looks
-  # up the app's OTP lib directory ($OTP_ROOT/lib/APP-VERSION/ebin/). Dala apps
-  # are deployed as flat .beam files in a -pa directory — there is no versioned
-  # lib structure — so :code.priv_dir/1 returns {error, bad_name}. When that
-  # happens Ecto.Migrator.run silently finds zero migrations and logs "Migrations
-  # already up" without creating any tables.
-  #
-  # The fix has two parts:
-  #   1. This function pushes priv/ to {beams_dir}/priv/ on the device.
-  #   2. dala_beam.c sets DALA_BEAMS_DIR=beams_dir before erl_start so app code
-  #      can call Ecto.Migrator.run(repo, beams_dir <> "/priv/repo/migrations", ...)
-  #      with an explicit path instead of relying on :code.priv_dir/1.
+  # app priv assets are available at runtime. Dala apps deploy to a flat -pa
+  # directory, so :code.priv_dir/1 does not resolve; code can read assets under
+  # DALA_BEAMS_DIR/priv instead.
   #
   # PERMISSION TRAP: chmod -R 755 is not optional.
   #
@@ -291,9 +236,9 @@ defmodule DalaDev.Deploy.Android do
   # The BEAM process runs as the app user (u0_a0), which is "other" relative to
   # system:system, so it gets only --x (traverse, no read). Path.wildcard calls
   # opendir(3) on the directory, which requires read permission (r bit). Without
-  # it, wildcard returns [] even though the .exs file is right there — and Ecto
-  # again logs "Migrations already up". chmod -R 755 gives world-readable
-  # directories (r-x for other) while keeping files at their pushed permissions.
+  # it, wildcard returns [] even though files are right there. chmod -R 755
+  # gives world-readable directories (r-x for other) while keeping files at
+  # their pushed permissions.
   defp setup_app_priv_android(serial) do
     local_priv = Path.join(File.cwd!(), "priv")
 
@@ -312,7 +257,7 @@ defmodule DalaDev.Deploy.Android do
         run_adb(["-s", serial, "push", "#{Path.expand(local_priv)}/.", "#{device_priv}/"])
         # Make directories world-readable. mkdir as root creates them system:system
         # drwxrwx--x; the app process (other) gets only --x → Path.wildcard returns
-        # [] → migrations silently skipped. See comment above for the full story.
+        # []. chmod -R 755 gives world-readable directories. See comment above.
         run_adb(["-s", serial, "shell", "chmod -R 755 #{device_priv}"])
         # Fix SELinux MCS categories so the app can actually open the files.
         # Read label from cache/ (full s0:cXXX,cYYY) not files/ (bare s0 on Android 15).
@@ -340,8 +285,8 @@ defmodule DalaDev.Deploy.Android do
 
     try do
       # Tar with priv/ as the top-level entry; extract relative to beams_dir so
-      # the result lands at {beams_dir}/priv/repo/migrations/... etc.
-      case System.cmd(
+      # the result lands at {beams_dir}/priv/...
+      case sys_cmd(
              "tar",
              ["cf", stage_local, "-C", Path.dirname(local_priv), Path.basename(local_priv)],
              env: [{"COPYFILE_DISABLE", "1"}],
@@ -372,111 +317,6 @@ defmodule DalaDev.Deploy.Android do
         DalaDev.Output.warn("    (warning: priv push failed: #{reason})")
     after
       File.rm(stage_local)
-    end
-  end
-
-  defp push_exqlite_runas(serial, exqlite_ebin, exqlite_lib) do
-    stage_local = Path.join(System.tmp_dir!(), "dala_exqlite_#{serial}.tar")
-    stage_device = "/data/local/tmp/dala_exqlite.tar"
-    tmp = Path.join(System.tmp_dir!(), "dala_exqlite_stage_#{serial}")
-
-    try do
-      File.rm_rf!(tmp)
-      File.mkdir_p!(Path.join(tmp, "ebin"))
-      File.mkdir_p!(Path.join(tmp, "priv"))
-
-      System.cmd("cp", ["-r", "#{exqlite_ebin}/.", Path.join(tmp, "ebin")],
-        stderr_to_stdout: true
-      )
-
-      # Tar with ebin/ and priv/ as top-level entries; extract to exqlite_lib/.
-      case System.cmd("tar", ["cf", stage_local, "-C", tmp, "."],
-             env: [{"COPYFILE_DISABLE", "1"}],
-             stderr_to_stdout: true
-           ) do
-        {_, 0} -> :ok
-        {out, _} -> throw({:error, "tar create failed: #{out}"})
-      end
-
-      case run_adb(["-s", serial, "push", stage_local, stage_device]) do
-        {:ok, _} -> :ok
-        {:error, r} -> throw({:error, "adb push failed: #{r}"})
-      end
-
-      cmd =
-        "run-as #{android_package()} mkdir -p #{exqlite_lib}/ebin #{exqlite_lib}/priv && " <>
-          "run-as #{android_package()} tar xf #{stage_device} -C #{exqlite_lib}/ 2>/dev/null; true"
-
-      case run_adb(["-s", serial, "shell", cmd]) do
-        {:ok, _} -> :ok
-        {:error, r} -> throw({:error, "run-as tar failed: #{r}"})
-      end
-
-      run_adb(["-s", serial, "shell", "rm -f #{stage_device}"])
-      create_exqlite_nif_symlink(serial, exqlite_lib, :runas)
-      :ok
-    catch
-      {:error, reason} ->
-        DalaDev.Output.warn("    (warning: exqlite lib setup failed: #{reason})")
-        :ok
-    after
-      File.rm(stage_local)
-      File.rm_rf(tmp)
-    end
-  end
-
-  # Create sqlite3_nif.so symlink in the exqlite priv dir pointing at the APK's
-  # native lib. Uses `pm path` to locate the APK (its parent dir contains lib/arm64/).
-  # On non-rooted devices we use `run-as` since the priv dir is in the app sandbox.
-  defp create_exqlite_nif_symlink(serial, exqlite_lib, mode) do
-    case run_adb(["-s", serial, "shell", "pm path #{android_package()}"]) do
-      {:ok, path_out} ->
-        # path_out looks like: "package:/data/app/~~hash==/com.pkg-hash==/base.apk"
-        apk_path = path_out |> String.trim() |> String.replace_prefix("package:", "")
-        native_lib_dir = apk_path |> Path.dirname() |> Path.join("lib/arm64")
-        nif_target = "#{native_lib_dir}/libsqlite3_nif.so"
-        nif_link = "#{exqlite_lib}/priv/sqlite3_nif.so"
-
-        cmd =
-          case mode do
-            :runas -> "run-as #{android_package()} ln -sf #{nif_target} #{nif_link}"
-            :rooted -> "ln -sf #{nif_target} #{nif_link}"
-          end
-
-        case run_adb(["-s", serial, "shell", cmd]) do
-          {:ok, _} -> :ok
-          {:error, e} -> DalaDev.Output.warn("    (warning: exqlite NIF symlink failed: #{e})")
-        end
-
-      _ ->
-        DalaDev.Output.warn("    (warning: pm path failed — exqlite NIF symlink skipped)")
-    end
-  end
-
-  defp exqlite_version do
-    # Try mix.lock first (most reliable)
-    with {:ok, lock} <- File.read("mix.lock"),
-         [_, vsn] <- Regex.run(Regex.compile!("\"exqlite\"[^\"]*\"(\\d+\\.\\d+\\.\\d+)\""), lock) do
-      vsn
-    else
-      _ ->
-        # Fall back to .app file
-        case Path.wildcard("_build/dev/lib/exqlite/ebin/exqlite.app") do
-          [app_file | _] ->
-            case File.read(app_file) do
-              {:ok, content} ->
-                case Regex.run(Regex.compile!("\\{vsn,\"([^\"]+)\"\\}"), content) do
-                  [_, vsn] -> vsn
-                  _ -> nil
-                end
-
-              _ ->
-                nil
-            end
-
-          [] ->
-            nil
-        end
     end
   end
 
@@ -529,7 +369,7 @@ defmodule DalaDev.Deploy.Android do
       File.mkdir_p!(tmp)
 
       Enum.each(beam_dirs, fn dir ->
-        System.cmd("cp", ["-r", "#{dir}/.", tmp], stderr_to_stdout: true)
+        sys_cmd("cp", ["-r", "#{dir}/.", tmp], stderr_to_stdout: true)
       end)
 
       # Archive from inside tmp so there is no top-level wrapper directory.
@@ -537,7 +377,7 @@ defmodule DalaDev.Deploy.Android do
       # we avoid needing it by using `tar cf ... -C tmp .`.
       # COPYFILE_DISABLE=1 prevents macOS from adding ._<file> AppleDouble
       # sidecars into the archive.
-      case System.cmd("tar", ["cf", stage_local, "-C", tmp, "."],
+      case sys_cmd("tar", ["cf", stage_local, "-C", tmp, "."],
              env: [{"COPYFILE_DISABLE", "1"}],
              stderr_to_stdout: true
            ) do
@@ -611,8 +451,13 @@ defmodule DalaDev.Deploy.Android do
     :ok
   end
 
-
   defp run_adb(args) do
-    DalaDev.Cmd.run("adb", args, stderr_to_stdout: true)
+    runner = Process.get(:dala_deploy_adb_runner, &DalaDev.Cmd.run/3)
+    runner.("adb", args, stderr_to_stdout: true)
+  end
+
+  defp sys_cmd(cmd, args, opts) do
+    runner = Process.get(:dala_deploy_sys_cmd, &System.cmd/3)
+    runner.(cmd, args, opts)
   end
 end
