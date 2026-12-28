@@ -155,10 +155,10 @@ defmodule DalaDev.OtpDownloader do
       DalaDev.Output.success("  Cached at #{dest_dir}")
       {:ok, dest_dir}
     else
-      {:error, reason} ->
+      error ->
         File.rm(tmp_file)
         File.rm_rf(dest_dir)
-        {:error, reason}
+        error
     end
   end
 
@@ -166,16 +166,23 @@ defmodule DalaDev.OtpDownloader do
     # 5 minutes for large downloads
     timeout_ms = 300_000
 
-    case System.cmd("curl", ["-L", "--fail", "--progress-bar", "-o", dest, url],
+    case DalaDev.Cmd.exec(
+           "curl",
+           ["-L", "--fail", "--progress-bar", "-o", dest, url],
            stderr_to_stdout: true,
            timeout: timeout_ms
          ) do
-      {_, 0} ->
+      {:ok, {_, 0}} ->
         :ok
 
-      {out, rc} ->
-        {:error,
-         DalaDev.Error.new(:otp_downloader, "curl failed (exit #{rc}): #{String.trim(out)}")}
+      {:ok, {out, rc}} ->
+        DalaDev.Error.new("curl failed (exit #{rc}): #{String.trim(out)}")
+
+      {:error, :timeout} ->
+        DalaDev.Error.new("curl timed out after #{div(timeout_ms, 1000)}s downloading #{url}")
+
+      {:error, reason} ->
+        DalaDev.Error.new("curl failed: #{inspect(reason)}")
     end
   end
 
@@ -196,13 +203,11 @@ defmodule DalaDev.OtpDownloader do
         :ok
 
       [] ->
-        {:error,
-         DalaDev.Error.new(
-           :otp_downloader,
-           "OTP extraction produced no erts-* directory in #{dir}.\\n" <>
-             "       The tarball may have an unexpected layout.\\n" <>
-             "       Run `mix dala.doctor` for diagnosis, or report at https://github.com/ohhi-vn/dala/issues"
-         )}
+        DalaDev.Error.new(
+          "OTP extraction produced no erts-* directory in #{dir}.\\n" <>
+            "       The tarball may have an unexpected layout.\\n" <>
+            "       Run `mix dala.doctor` for diagnosis, or report at https://github.com/ohhi-vn/dala/issues"
+        )
     end
   end
 end
