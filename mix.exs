@@ -70,7 +70,7 @@ defmodule DalaDev.MixProject do
 
   defp package do
     [
-      licenses: ["MIT", "MPL-2.0"],
+      licenses: ["MIT", "Apache-2.0"],
       links: %{"GitHub" => "https://github.com/ohhi-vn/dala_dev"}
     ]
   end
