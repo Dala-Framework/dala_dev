@@ -87,4 +87,5 @@ If optional server deps are missing, follow the install hint from the task.
 - **Changes not applied:** use `mix dala.push` for BEAM-only changes; use `mix dala.deploy` after native/config changes
 - **Stale/broken app state:** `mix dala.reset --device <id>` (add `--data` only when you want a wipe)
 - **Port conflicts/connectivity:** `mix dala.port` and `mix dala.connect`
+- **Android native build fails with `libdala_nif.a` missing / "no known rule to make it":** stale CMake cache or a generated `android/app/src/main/jni/CMakeLists.txt` missing `CARGO_TARGET_DIR` for the `dala_nif` build (Hex-dep layout puts the lib under `native/dala_nif/target/...` instead of `${DALA_DIR}/target/...`). Patch the `dala_nif` `execute_process` env to include `"CARGO_TARGET_DIR=${DALA_DIR}/target"`, then clean and rebuild: `rm -rf android/app/.cxx && mix dala.deploy --android --native`.
 - **More detail:** [dala_commands.md](dala_commands.md), [architecture.md](architecture.md), [../README.md](../README.md)

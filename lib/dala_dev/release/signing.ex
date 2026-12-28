@@ -84,10 +84,6 @@ defmodule DalaDev.Release.Signing do
     end
   end
 
-  defp resolve_dist_profile(uuid, _bundle_id, team_id)
-       when is_binary(uuid) and is_binary(team_id),
-       do: {:ok, {uuid, team_id}}
-
   defp sys_cmd(cmd, args, opts) do
     runner = Process.get(:dala_signing_sys_cmd, &System.cmd/3)
     runner.(cmd, args, opts)
@@ -101,6 +97,10 @@ defmodule DalaDev.Release.Signing do
       ]
     end).()
   end
+
+  defp resolve_dist_profile(uuid, _bundle_id, team_id)
+       when is_binary(uuid) and is_binary(team_id),
+       do: {:ok, {uuid, team_id}}
 
   defp resolve_dist_profile(uuid, bundle_id, _team_id) do
     dirs = profile_dirs()

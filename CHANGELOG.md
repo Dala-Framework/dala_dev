@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-28
+
+### Added
+
+- Troubleshooting guidance for Android native builds failing with missing `libdala_nif.a` / `no known rule to make it`, including the `CARGO_TARGET_DIR` CMakeLists patch and `.cxx` clean/rebuild steps.
+
 ## [0.6.0]
 
 ### Changed

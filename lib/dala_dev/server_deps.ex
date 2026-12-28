@@ -18,8 +18,8 @@ defmodule DalaDev.ServerDeps do
 
       Add to your mix.exs:
 
-          {:phoenix_live_view, "~> 1.1"},
-          {:bandit, "~> 1.11"},
+          {:phoenix_live_view, "~> 1.2", only: :dev},
+          {:bandit, "~> 1.16", only: :dev},
 
       then run `mix deps.get` and retry.
       """)
