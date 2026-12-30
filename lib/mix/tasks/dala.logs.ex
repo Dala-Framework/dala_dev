@@ -109,7 +109,9 @@ defmodule Mix.Tasks.Dala.Logs do
     DalaDev.Output.step("Streaming logs (Ctrl+C to stop)")
     DalaDev.Output.info(String.duplicate("-", 80))
 
-    stream_logs_fn = Map.get(hooks, :stream, fn ref, opts -> LogCollector.stream_logs(ref, opts) end)
+    stream_logs_fn =
+      Map.get(hooks, :stream, fn ref, opts -> LogCollector.stream_logs(ref, opts) end)
+
     stream = stream_logs_fn.(node_ref, level: level)
 
     if save_path do

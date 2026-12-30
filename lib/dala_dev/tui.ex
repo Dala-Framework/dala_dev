@@ -78,6 +78,12 @@ defmodule DalaDev.Tui do
   @spec explore(keyword()) :: :ok
   def explore(opts \\ []) do
     starter = Application.get_env(:dala_dev, :tui_starter, &DalaDev.Tui.App.start_link/1)
+
+    opts =
+      if Keyword.has_key?(opts, :test_mode),
+        do: opts,
+        else: Keyword.put_new(opts, :mouse_capture, true)
+
     {:ok, pid} = starter.(opts)
     ref = Process.monitor(pid)
 

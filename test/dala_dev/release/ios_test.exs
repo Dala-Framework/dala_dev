@@ -32,7 +32,7 @@ defmodule DalaDev.Release.IosTest do
                check_macos: fn -> :ok end,
                check_xcrun: fn -> :ok end,
                resolve_signing: fn cfg -> {:ok, cfg} end,
-               ensure_otp: fn -> {:ok, "/tmp/otp" } end,
+               ensure_otp: fn -> {:ok, "/tmp/otp"} end,
                exec: exec,
                output_dir: output_dir,
                script_path: script_path
@@ -44,16 +44,27 @@ defmodule DalaDev.Release.IosTest do
   end
 
   test "build_ipa/1 returns error when script fails" do
-    dir = Path.join(System.tmp_dir!(), "dala_release_ios_fail_#{System.unique_integer([:positive])}")
+    dir =
+      Path.join(System.tmp_dir!(), "dala_release_ios_fail_#{System.unique_integer([:positive])}")
+
     script_path = Path.join(dir, "release_device.sh")
 
     result =
       Ios.build_ipa(
-        load_config: fn -> [dala_dir: "/tmp/dala", elixir_lib: System.tmp_dir!(), bundle_id: "com.example.app", ios_team_id: "T", ios_dist_sign_identity: "id", ios_dist_profile_uuid: "p"] end,
+        load_config: fn ->
+          [
+            dala_dir: "/tmp/dala",
+            elixir_lib: System.tmp_dir!(),
+            bundle_id: "com.example.app",
+            ios_team_id: "T",
+            ios_dist_sign_identity: "id",
+            ios_dist_profile_uuid: "p"
+          ]
+        end,
         check_macos: fn -> :ok end,
         check_xcrun: fn -> :ok end,
         resolve_signing: fn cfg -> {:ok, cfg} end,
-        ensure_otp: fn -> {:ok, "/tmp/otp" } end,
+        ensure_otp: fn -> {:ok, "/tmp/otp"} end,
         exec: fn "bash", [_], _ -> {"boom", 1} end,
         output_dir: Path.join(dir, "out"),
         script_path: script_path
@@ -64,6 +75,7 @@ defmodule DalaDev.Release.IosTest do
   end
 
   test "build_ipa/1 propagates preflight/signing errors" do
-    assert {:error, "no mac"} = Ios.build_ipa(check_macos: fn -> {:error, "no mac"} end, load_config: fn -> [] end)
+    assert {:error, "no mac"} =
+             Ios.build_ipa(check_macos: fn -> {:error, "no mac"} end, load_config: fn -> [] end)
   end
 end

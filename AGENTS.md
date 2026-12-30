@@ -854,7 +854,12 @@ Many of these functions contain parsing logic or platform-specific narrowing log
 **TUI state and views**:
 - `DalaDev.Tui.State.nav_items/1` — Returns navigation items for current tab
 - `DalaDev.Tui.State.detail_items/1` — Returns detail items for current selection
-- `DalaDev.Tui.State.handle_key/2` — Pure key handling (returns updated state)
+- `DalaDev.Tui.State.handle_key/2` — Pure key handling (returns updated state, compat seam)
+- `DalaDev.Tui.State.handle_action/2` — Pure action handler returning `{state, effects}` (new interaction seam)
+- `DalaDev.Tui.Input.normalize/1` — Maps ExRatatui events to canonical TUI actions
+- `DalaDev.Tui.OutputBuffer.new/1` / `append/2` / `visible/2` / `scroll/3` / `clear/1` — Pure bounded output/log buffer
+- `DalaDev.Tui.Layout.compute/2` / `hit/4` — Pure layout and hit-testing for mouse interaction
+- `DalaDev.Tui.Runner.start/2` — Starts async TUI jobs and returns job ref/pid
 - `DalaDev.Tui.Devices.list/0` — Lists all discovered devices with node metadata
 - `DalaDev.Tui.Devices.display_name/1` — Formats device for display
 - `DalaDev.Tui.Devices.status_icon/1` — Returns status icon for device
@@ -863,8 +868,9 @@ Many of these functions contain parsing logic or platform-specific narrowing log
 - `DalaDev.Tui.Remote.query/1` — Queries a remote node for version/memory/screen
 - `DalaDev.Tui.Remote.connected_nodes/0` — Lists connected distribution nodes
 - `DalaDev.Tui.Remote.reachable?/1` — Checks if a node is reachable
-- `DalaDev.Tui.Tasks.list/0` — Lists all available tasks
+- `DalaDev.Tui.Tasks.list/0` — Lists all available tasks (includes mode/args/confirm metadata)
 - `DalaDev.Tui.Tasks.by_category/1` — Filters tasks by category
+- `DalaDev.Tui.Tasks.command_preview/2` — Builds a shell-style command preview for a task
 - `DalaDev.Tui.Views.NavPanel.render/2` — Renders navigation panel
 - `DalaDev.Tui.Views.DetailPanel.render/2` — Renders detail panel
 - `DalaDev.Tui.Views.StatusBar.render/2` — Renders status bar
@@ -1166,7 +1172,11 @@ When writing new code in dala_dev that references dala internals, use the **new 
 **Terminal UI (TUI)**:
 - `lib/dala_dev/tui.ex` — TUI public API and entry point
 - `lib/dala_dev/tui/app.ex` — ExRatatui app callback
-- `lib/dala_dev/tui/state.ex` — Pure navigation state and key handling
+- `lib/dala_dev/tui/state.ex` — Pure navigation/action state and effect planning
+- `lib/dala_dev/tui/input.ex` — Pure ExRatatui event -> canonical action mapping
+- `lib/dala_dev/tui/output_buffer.ex` — Pure bounded/sanitized output buffer
+- `lib/dala_dev/tui/layout.ex` — Pure layout and hit-testing
+- `lib/dala_dev/tui/runner.ex` — Async TUI job runner (task/refresh/inspect/log stream)
 - `lib/dala_dev/tui/devices.ex` — Device discovery with node/dist port metadata
 - `lib/dala_dev/tui/remote.ex` — Remote node queries (version, screen, memory, latency)
 - `lib/dala_dev/tui/tasks.ex` — Mix task definitions for TUI

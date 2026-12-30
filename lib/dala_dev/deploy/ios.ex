@@ -144,9 +144,7 @@ defmodule DalaDev.Deploy.Ios do
 
     try do
       Enum.each(beam_dirs, fn dir ->
-        case sys_cmd("cp", ["-r", "#{Path.expand(dir)}/.", staging_dir],
-               stderr_to_stdout: true
-             ) do
+        case sys_cmd("cp", ["-r", "#{Path.expand(dir)}/.", staging_dir], stderr_to_stdout: true) do
           {_, 0} -> :ok
           {out, _} -> throw({:error, "cp failed: #{out}"})
         end

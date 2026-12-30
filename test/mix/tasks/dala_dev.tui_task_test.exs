@@ -3,11 +3,13 @@ defmodule Mix.Tasks.DalaDev.TuiTaskTest do
 
   setup do
     prev = Application.get_env(:dala_dev, :tui_task_hooks)
+
     on_exit(fn ->
       if prev,
         do: Application.put_env(:dala_dev, :tui_task_hooks, prev),
         else: Application.delete_env(:dala_dev, :tui_task_hooks)
     end)
+
     :ok
   end
 
@@ -15,8 +17,14 @@ defmodule Mix.Tasks.DalaDev.TuiTaskTest do
     parent = self()
 
     Application.put_env(:dala_dev, :tui_task_hooks, %{
-      ensure_started: fn app -> send(parent, {:started, app}); {:ok, []} end,
-      explore: fn -> send(parent, :explored); :ok end
+      ensure_started: fn app ->
+        send(parent, {:started, app})
+        {:ok, []}
+      end,
+      explore: fn ->
+        send(parent, :explored)
+        :ok
+      end
     })
 
     assert :ok = Mix.Tasks.DalaDev.Tui.run([])

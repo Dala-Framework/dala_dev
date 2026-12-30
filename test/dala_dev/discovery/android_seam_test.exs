@@ -23,7 +23,8 @@ defmodule DalaDev.Discovery.AndroidSeamTest do
 
     Process.put(:dala_android_discovery_adb, fn
       ["devices", "-l"], _opts ->
-        {:ok, "List of devices attached\nemulator-5554 device product:x\n192.168.1.5:5555 device\n"}
+        {:ok,
+         "List of devices attached\nemulator-5554 device product:x\n192.168.1.5:5555 device\n"}
 
       ["-s", "emulator-5554", "shell", "getprop", "ro.product.model"], _opts ->
         {:ok, "sdk_gphone64\n"}
@@ -100,8 +101,12 @@ defmodule DalaDev.Discovery.AndroidSeamTest do
     assert_receive {:adb, ["-s", "S1", "shell", "am", "force-stop", "com.example.app"]}
 
     assert_receive {:adb,
-                    ["-s", "S1", "shell",
-                     "chcon -hR $(stat -c %C /data/data/com.example.app/cache) /data/data/com.example.app/files/otp"]}
+                    [
+                      "-s",
+                      "S1",
+                      "shell",
+                      "chcon -hR $(stat -c %C /data/data/com.example.app/cache) /data/data/com.example.app/files/otp"
+                    ]}
 
     assert_receive {:adb, start_args}
     assert "am" in start_args
@@ -112,6 +117,7 @@ defmodule DalaDev.Discovery.AndroidSeamTest do
 
   test "device_node_suffix uses hardware serial when available" do
     Process.put(:dala_android_discovery_sys_cmd, fn "adb", _args, _opts -> {"ZY22CRLMWK\n", 0} end)
+
     assert Android.device_node_suffix("10.0.0.5:5555") == "zy22crlmwk"
   end
 

@@ -53,7 +53,9 @@ defmodule DalaDev.Server.DevicePoller do
   defp schedule_poll, do: Process.send_after(self(), :poll, @poll_ms)
 
   defp poll_devices do
-    android_lister = Application.get_env(:dala_dev, :device_poller_android_lister, &Android.list_devices/0)
+    android_lister =
+      Application.get_env(:dala_dev, :device_poller_android_lister, &Android.list_devices/0)
+
     ios_lister = Application.get_env(:dala_dev, :device_poller_ios_lister, &IOS.list_simulators/0)
     macos = Application.get_env(:dala_dev, :device_poller_macos?, &macos?/0)
 

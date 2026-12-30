@@ -5,9 +5,13 @@ defmodule Mix.Tasks.Dala.PushTaskTest do
 
   setup do
     prev = Application.get_env(:dala_dev, :push_task_hooks)
+
     on_exit(fn ->
-      if prev, do: Application.put_env(:dala_dev, :push_task_hooks, prev), else: Application.delete_env(:dala_dev, :push_task_hooks)
+      if prev,
+        do: Application.put_env(:dala_dev, :push_task_hooks, prev),
+        else: Application.delete_env(:dala_dev, :push_task_hooks)
     end)
+
     :ok
   end
 
@@ -24,11 +28,15 @@ defmodule Mix.Tasks.Dala.PushTaskTest do
 
   test "run/1 pushes changed modules" do
     parent = self()
+
     Application.put_env(:dala_dev, :push_task_hooks, %{
       snapshot_beams: fn -> %{a: 1} end,
       compile: fn -> send(parent, :compiled) end,
       connect: fn _ -> [:n1@host] end,
-      push_changed_detailed: fn nodes, snap -> send(parent, {:changed, nodes, snap}); {2, [], [Foo, Bar]} end
+      push_changed_detailed: fn nodes, snap ->
+        send(parent, {:changed, nodes, snap})
+        {2, [], [Foo, Bar]}
+      end
     })
 
     output = capture_io(fn -> Mix.Tasks.Dala.Push.run([]) end)

@@ -79,7 +79,9 @@ defmodule DalaDev.ScreenCaptureSeamTest do
   end
 
   test "capture ios physical succeeds/fails with idevicescreenshot" do
-    Process.put(:dala_screencapture_find_exe, fn "idevicescreenshot" -> "/usr/bin/idevicescreenshot" end)
+    Process.put(:dala_screencapture_find_exe, fn "idevicescreenshot" ->
+      "/usr/bin/idevicescreenshot"
+    end)
 
     path = Path.join(System.tmp_dir!(), "dala_cap_phys_#{System.unique_integer([:positive])}.png")
     on_exit(fn -> File.rm(path) end)
@@ -92,7 +94,10 @@ defmodule DalaDev.ScreenCaptureSeamTest do
     device = %Device{platform: :ios, type: :physical, serial: "UDID"}
     assert {:ok, ^path} = ScreenCapture.capture(device, save_as: path)
 
-    Process.put(:dala_screencapture_sys_cmd, fn "idevicescreenshot", _args, _opts -> {"fail", 1} end)
+    Process.put(:dala_screencapture_sys_cmd, fn "idevicescreenshot", _args, _opts ->
+      {"fail", 1}
+    end)
+
     assert {:error, {:idevice_error, "fail"}} = ScreenCapture.capture(device)
   end
 
@@ -102,6 +107,7 @@ defmodule DalaDev.ScreenCaptureSeamTest do
     assert {:error, :idevicerecord_not_found} = ScreenCapture.record(device)
 
     Process.put(:dala_screencapture_find_exe, fn _ -> "/usr/bin/idevicerecord" end)
+
     Process.put(:dala_screencapture_sys_cmd, fn "idevicerecord", args, _opts ->
       File.write!(List.last(args), "MP4")
       {"", 0}

@@ -56,7 +56,7 @@ defmodule Mix.Tasks.Dala.Server do
 
     {opts, _, _} = DalaDev.CLI.parse(args, switches: [port: :integer])
     port = opts[:port] || @default_port
-    lan_ip = (Map.get(hooks, :lan_ip, &DalaDev.Network.lan_ip/0)).()
+    lan_ip = Map.get(hooks, :lan_ip, &DalaDev.Network.lan_ip/0).()
 
     configure_endpoint(port, lan_ip)
     ensure_started = Map.get(hooks, :ensure_started, &Application.ensure_all_started/1)

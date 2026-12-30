@@ -11,10 +11,15 @@ defmodule Mix.Tasks.Dala.IconTaskTest do
   setup do
     prev = Application.get_env(:dala_dev, :icon_task_hooks)
     cwd = File.cwd!()
+
     on_exit(fn ->
       File.cd!(cwd)
-      if prev, do: Application.put_env(:dala_dev, :icon_task_hooks, prev), else: Application.delete_env(:dala_dev, :icon_task_hooks)
+
+      if prev,
+        do: Application.put_env(:dala_dev, :icon_task_hooks, prev),
+        else: Application.delete_env(:dala_dev, :icon_task_hooks)
     end)
+
     :ok
   end
 
@@ -36,6 +41,9 @@ defmodule Mix.Tasks.Dala.IconTaskTest do
     File.write!(Path.join(dir, "mix.exs"), "defmodule X.MixProject, do: nil")
     File.cd!(dir)
     Application.put_env(:dala_dev, :icon_task_hooks, %{generator: FakeGen})
-    assert_raise Mix.Error, ~r/Source file not found/, fn -> Mix.Tasks.Dala.Icon.run(["--source", "nope.png"]) end
+
+    assert_raise Mix.Error, ~r/Source file not found/, fn ->
+      Mix.Tasks.Dala.Icon.run(["--source", "nope.png"])
+    end
   end
 end

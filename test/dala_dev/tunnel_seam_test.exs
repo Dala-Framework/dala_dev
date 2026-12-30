@@ -9,6 +9,7 @@ defmodule DalaDev.TunnelSeamTest do
       Process.delete(:dala_tunnel_adb)
       Process.delete(:dala_tunnel_sys_cmd)
     end)
+
     :ok
   end
 
@@ -53,7 +54,14 @@ defmodule DalaDev.TunnelSeamTest do
   end
 
   test "setup ios physical with known host_ip is a no-op tunnel" do
-    device = %Device{platform: :ios, type: :physical, serial: "UDID", host_ip: "169.254.1.2", status: :discovered}
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      serial: "UDID",
+      host_ip: "169.254.1.2",
+      status: :discovered
+    }
+
     assert {:ok, d} = Tunnel.setup(device, 0)
     assert d.status == :tunneled
   end
@@ -114,7 +122,12 @@ defmodule DalaDev.TunnelSeamTest do
 
   test "teardown android removes reverse and forward" do
     parent = self()
-    Process.put(:dala_tunnel_adb, fn args, _opts -> send(parent, {:adb, args}); {:ok, ""} end)
+
+    Process.put(:dala_tunnel_adb, fn args, _opts ->
+      send(parent, {:adb, args})
+      {:ok, ""}
+    end)
+
     device = %Device{platform: :android, type: :device, serial: "S1", dist_port: 9100}
     assert :ok = Tunnel.teardown(device)
     assert_receive {:adb, ["-s", "S1", "reverse", "--remove", "tcp:4369"]}
@@ -123,7 +136,11 @@ defmodule DalaDev.TunnelSeamTest do
 
   test "teardown ios physical kills iproxy and ios simulator is no-op" do
     parent = self()
-    Process.put(:dala_tunnel_sys_cmd, fn "sh", args, _opts -> send(parent, {:sh, args}); {"", 0} end)
+
+    Process.put(:dala_tunnel_sys_cmd, fn "sh", args, _opts ->
+      send(parent, {:sh, args})
+      {"", 0}
+    end)
 
     phys = %Device{platform: :ios, type: :physical, serial: "UDID", dist_port: 9100}
     assert :ok = Tunnel.teardown(phys)

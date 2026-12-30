@@ -24,7 +24,11 @@ defmodule Mix.Tasks.Dala.PushFileTaskTest do
       end
     })
 
-    output = capture_io(fn -> Mix.Tasks.Dala.PushFile.run(["local.txt", "remote.txt", "--on_conflict", "rename"]) end)
+    output =
+      capture_io(fn ->
+        Mix.Tasks.Dala.PushFile.run(["local.txt", "remote.txt", "--on_conflict", "rename"])
+      end)
+
     assert output =~ "Transferred to 1 device(s)"
     assert_receive {:push, "local.txt", "remote.txt", opts}
     assert opts[:on_conflict] == :rename

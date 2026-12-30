@@ -521,7 +521,13 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
           expected_screen: opts[:expected_screen]
         )
       end,
-      fn %{ts: ts, elapsed_min: elapsed_min, elapsed_sec: elapsed_sec, probe: probe, fragment: fragment} ->
+      fn %{
+           ts: ts,
+           elapsed_min: elapsed_min,
+           elapsed_sec: elapsed_sec,
+           probe: probe,
+           fragment: fragment
+         } ->
         case probe.battery_pct do
           nil ->
             "  [#{ts}] #{elapsed_min}/#{opts[:total_min]} min — #{fragment}"
@@ -1372,5 +1378,4 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
   end
 
   defp app_name, do: Mix.Project.config()[:app] |> to_string()
-
 end

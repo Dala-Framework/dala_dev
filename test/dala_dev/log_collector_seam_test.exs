@@ -22,7 +22,10 @@ defmodule DalaDev.LogCollectorSeamTest do
     assert {:ok, out} = LogCollector.collect_android_logs("S1", lines: 10)
     assert out =~ "logcat output"
 
-    Process.put(:dala_log_collector_adb, fn ["devices"], _opts -> {:ok, "List of devices attached\n"} end)
+    Process.put(:dala_log_collector_adb, fn ["devices"], _opts ->
+      {:ok, "List of devices attached\n"}
+    end)
+
     assert {:error, msg} = LogCollector.collect_android_logs("S1")
     assert msg =~ "Device not found"
 
@@ -62,7 +65,11 @@ defmodule DalaDev.LogCollectorSeamTest do
     assert msg =~ "not found"
 
     Process.put(:dala_log_collector_find_exe, fn "idevicesyslog" -> "/usr/bin/idevicesyslog" end)
-    Process.put(:dala_log_collector_sys_cmd, fn "idevicesyslog", _args, _opts -> {"dev logs", 0} end)
+
+    Process.put(:dala_log_collector_sys_cmd, fn "idevicesyslog", _args, _opts ->
+      {"dev logs", 0}
+    end)
+
     assert {:ok, "dev logs"} = LogCollector.collect_ios_device_logs("UDID")
 
     Process.put(:dala_log_collector_sys_cmd, fn "idevicesyslog", _args, _opts -> {"bad", 1} end)
@@ -84,7 +91,13 @@ defmodule DalaDev.LogCollectorSeamTest do
   end
 
   test "collect_logs handles device node and list" do
-    assert {:ok, _} = LogCollector.collect_logs(%DalaDev.Device{platform: :android, serial: "S", node: :"n@h"})
+    assert {:ok, _} =
+             LogCollector.collect_logs(%DalaDev.Device{
+               platform: :android,
+               serial: "S",
+               node: :n@h
+             })
+
     assert {:ok, _} = LogCollector.collect_logs(:unreachable@h)
   end
 end

@@ -171,12 +171,15 @@ defmodule DalaDev.HotPush do
         Enum.map(errors, fn
           {node, _reason} ->
             "Target #{inspect(node)} failed. Reconnect the node/device, then retry `mix dala.push` or redeploy with `mix dala.deploy`."
+
           other ->
             "Hot update failure: #{inspect(other)}. Retry `mix dala.push` or redeploy with `mix dala.deploy`."
         end)
 
       other ->
-        ["Hot update failure: #{inspect(other)}. Retry `mix dala.push` or redeploy with `mix dala.deploy`."]
+        [
+          "Hot update failure: #{inspect(other)}. Retry `mix dala.push` or redeploy with `mix dala.deploy`."
+        ]
     end)
     |> Enum.uniq()
   end

@@ -134,7 +134,11 @@ defmodule Mix.Tasks.Dala.Screen do
         DalaDev.Output.info("\nPress Ctrl+C to stop the preview server.")
 
         # Keep running until user interrupts
-        sleep = Map.get(Application.get_env(:dala_dev, :screen_task_hooks, %{}), :sleep, fn -> Process.sleep(:infinity) end)
+        sleep =
+          Map.get(Application.get_env(:dala_dev, :screen_task_hooks, %{}), :sleep, fn ->
+            Process.sleep(:infinity)
+          end)
+
         sleep.()
 
       {:error, reason} ->
@@ -239,8 +243,10 @@ defmodule Mix.Tasks.Dala.Screen do
       nil ->
         # Auto-detect first available device
         hooks = Application.get_env(:dala_dev, :screen_task_hooks, %{})
-        devices = Map.get(hooks, :list_android, &DalaDev.Discovery.Android.list_devices/0).() ++
-                  Map.get(hooks, :list_ios, &DalaDev.Discovery.IOS.list_devices/0).()
+
+        devices =
+          Map.get(hooks, :list_android, &DalaDev.Discovery.Android.list_devices/0).() ++
+            Map.get(hooks, :list_ios, &DalaDev.Discovery.IOS.list_devices/0).()
 
         case devices do
           [] ->

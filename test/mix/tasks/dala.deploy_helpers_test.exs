@@ -51,9 +51,16 @@ defmodule Mix.Tasks.Dala.DeployHelpersTest do
 
     test "saves beam flags to dala.exs in cwd" do
       cwd = File.cwd!()
-      dir = Path.join(System.tmp_dir!(), "dala_deploy_flags_#{System.unique_integer([:positive])}")
+
+      dir =
+        Path.join(System.tmp_dir!(), "dala_deploy_flags_#{System.unique_integer([:positive])}")
+
       File.mkdir_p!(dir)
-      File.write!(Path.join(dir, "dala.exs"), "import Config\nconfig :dala_dev, dala_dir: \"/x\"\n")
+
+      File.write!(
+        Path.join(dir, "dala.exs"),
+        "import Config\nconfig :dala_dev, dala_dir: \"/x\"\n"
+      )
 
       on_exit(fn ->
         File.cd!(cwd)
@@ -61,22 +68,33 @@ defmodule Mix.Tasks.Dala.DeployHelpersTest do
       end)
 
       File.cd!(dir)
-      capture_io(fn -> Deploy.run(["--dry-run", "--no-native", "--android", "--schedulers", "2"]) end)
+
+      capture_io(fn ->
+        Deploy.run(["--dry-run", "--no-native", "--android", "--schedulers", "2"])
+      end)
+
       assert File.read!(Path.join(dir, "dala.exs")) =~ "-S 2:2"
     end
 
     test "raises when beam flags provided without dala.exs" do
       cwd = File.cwd!()
-      dir = Path.join(System.tmp_dir!(), "dala_deploy_noexs_#{System.unique_integer([:positive])}")
+
+      dir =
+        Path.join(System.tmp_dir!(), "dala_deploy_noexs_#{System.unique_integer([:positive])}")
+
       File.mkdir_p!(dir)
+
       on_exit(fn ->
         File.cd!(cwd)
         File.rm_rf!(dir)
       end)
 
       File.cd!(dir)
+
       assert_raise Mix.Error, ~r/dala.exs not found/, fn ->
-        capture_io(fn -> Deploy.run(["--dry-run", "--no-native", "--android", "--beam-flags=-S 1:1"]) end)
+        capture_io(fn ->
+          Deploy.run(["--dry-run", "--no-native", "--android", "--beam-flags=-S 1:1"])
+        end)
       end
     end
   end

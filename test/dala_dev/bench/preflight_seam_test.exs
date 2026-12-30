@@ -45,30 +45,42 @@ defmodule DalaDev.Bench.PreflightSeamTest do
     assert msg =~ "adb not found"
 
     Process.put(:dala_bench_preflight_find_exe, fn _ -> "/usr/bin/adb" end)
+
     Process.put(:dala_bench_preflight_sys_cmd, fn "adb", ["devices"], _opts ->
       {"List of devices attached\nS1\tdevice\nS2\tdevice\n", 0}
     end)
+
     assert {:ok, msg2} = Preflight.check_hardware(:android, [])
     assert msg2 =~ "2 devices"
 
     Process.put(:dala_bench_preflight_sys_cmd, fn "adb", ["devices"], _opts ->
       {"List of devices attached\n", 0}
     end)
+
     assert {:error, msg3} = Preflight.check_hardware(:android, [])
     assert msg3 =~ "no Android device"
 
     Process.put(:dala_bench_preflight_sys_cmd, fn "adb", ["devices"], _opts -> {"", 1} end)
     assert {:error, "adb devices failed"} = Preflight.check_hardware(:android, [])
 
-    Process.put(:dala_bench_preflight_sys_cmd, fn "adb", ["-s", "S1", "get-state"], _opts -> {"device\n", 0} end)
+    Process.put(:dala_bench_preflight_sys_cmd, fn "adb", ["-s", "S1", "get-state"], _opts ->
+      {"device\n", 0}
+    end)
+
     assert {:ok, msg4} = Preflight.check_hardware(:android, adb_serial: "S1")
     assert msg4 =~ "adb device S1"
 
-    Process.put(:dala_bench_preflight_sys_cmd, fn "adb", ["-s", "S1", "get-state"], _opts -> {"offline\n", 0} end)
+    Process.put(:dala_bench_preflight_sys_cmd, fn "adb", ["-s", "S1", "get-state"], _opts ->
+      {"offline\n", 0}
+    end)
+
     assert {:error, msg5} = Preflight.check_hardware(:android, adb_serial: "S1")
     assert msg5 =~ "offline"
 
-    Process.put(:dala_bench_preflight_sys_cmd, fn "adb", ["-s", "S1", "get-state"], _opts -> {"fail\n", 1} end)
+    Process.put(:dala_bench_preflight_sys_cmd, fn "adb", ["-s", "S1", "get-state"], _opts ->
+      {"fail\n", 1}
+    end)
+
     assert {:error, msg6} = Preflight.check_hardware(:android, adb_serial: "S1")
     assert msg6 =~ "get-state failed"
   end
@@ -86,13 +98,17 @@ defmodule DalaDev.Bench.PreflightSeamTest do
     Process.put(:dala_bench_preflight_sys_cmd, fn "xcrun", _args, _opts ->
       {"com.app installed", 1}
     end)
+
     assert {:ok, msg} = Preflight.check_app_installed(:ios, bundle_id: "com.app", device_id: "D1")
     assert msg =~ "found on device"
 
     Process.put(:dala_bench_preflight_sys_cmd, fn "xcrun", _args, _opts ->
       {"ContainerLookupError", 1}
     end)
-    assert {:error, msg} = Preflight.check_app_installed(:ios, bundle_id: "com.app", device_id: "D1")
+
+    assert {:error, msg} =
+             Preflight.check_app_installed(:ios, bundle_id: "com.app", device_id: "D1")
+
     assert msg =~ "not installed"
 
     Process.put(:dala_bench_preflight_sys_cmd, fn "xcrun", _args, _opts -> {"noise", 0} end)
@@ -101,8 +117,13 @@ defmodule DalaDev.Bench.PreflightSeamTest do
   end
 
   test "check_app_installed android uses ADBHelper" do
-    Application.put_env(:dala_dev, :adb_cmd, fn "adb", _args, _opts -> {"package:com.app\n", 0} end)
-    assert {:ok, msg} = Preflight.check_app_installed(:android, bundle_id: "com.app", adb_serial: "S1")
+    Application.put_env(:dala_dev, :adb_cmd, fn "adb", _args, _opts ->
+      {"package:com.app\n", 0}
+    end)
+
+    assert {:ok, msg} =
+             Preflight.check_app_installed(:android, bundle_id: "com.app", adb_serial: "S1")
+
     assert msg =~ "installed"
   end
 
@@ -145,18 +166,21 @@ defmodule DalaDev.Bench.PreflightSeamTest do
     Process.put(:dala_bench_preflight_rpc, fn _node, _mod, :module_info, [:exports], _t ->
       [{:other, 1}]
     end)
+
     assert {:error, msg3} = Preflight.check_nif_version(node: :n@h)
     assert msg3 =~ "not exported"
 
     Process.put(:dala_bench_preflight_rpc, fn _node, _mod, :module_info, [:exports], _t ->
       {:badrpc, :nodedown}
     end)
+
     assert {:error, msg4} = Preflight.check_nif_version(node: :n@h)
     assert msg4 =~ "could not query exports"
 
     Process.put(:dala_bench_preflight_rpc, fn _node, _mod, :module_info, [:exports], _t ->
       :weird
     end)
+
     assert {:error, msg5} = Preflight.check_nif_version(node: :n@h)
     assert msg5 =~ "unexpected exports"
   end

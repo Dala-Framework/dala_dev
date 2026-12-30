@@ -6,12 +6,15 @@ defmodule Mix.Tasks.Dala.ReleaseAndroidTaskTest do
   setup do
     prev = Application.get_env(:dala_dev, :release_android_task_hooks)
     cwd = File.cwd!()
+
     on_exit(fn ->
       File.cd!(cwd)
+
       if prev,
         do: Application.put_env(:dala_dev, :release_android_task_hooks, prev),
         else: Application.delete_env(:dala_dev, :release_android_task_hooks)
     end)
+
     :ok
   end
 
@@ -38,7 +41,9 @@ defmodule Mix.Tasks.Dala.ReleaseAndroidTaskTest do
   end
 
   test "run/1 raises when build fails" do
-    dir = Path.join(System.tmp_dir!(), "dala_rel_android_fail_#{System.unique_integer([:positive])}")
+    dir =
+      Path.join(System.tmp_dir!(), "dala_rel_android_fail_#{System.unique_integer([:positive])}")
+
     File.mkdir_p!(Path.join(dir, "android"))
     File.cd!(dir)
 

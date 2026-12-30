@@ -1235,5 +1235,4 @@ defmodule Mix.Tasks.Dala.BatteryBenchAndroid do
 
     :ok
   end
-
 end

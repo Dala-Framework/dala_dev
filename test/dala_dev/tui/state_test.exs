@@ -559,4 +559,280 @@ defmodule DalaDev.Tui.StateTest do
       }
     ]
   end
+
+  describe "handle_action/2 modals and task flow" do
+    test "help modal closes on back and enter" do
+      state = State.new(sample_devices(), [], [])
+      {state, _} = State.handle_action(state, :help)
+      assert state.show_help
+      assert state.modal.kind == :help
+
+      {state, _} = State.handle_action(state, :back)
+      refute state.show_help
+      assert state.modal == nil
+    end
+
+    test "task with args opens prompt and cancel leaves no job" do
+      tasks = Tasks.list()
+      state = State.new([], tasks, [])
+      state = %{state | current_tab: :tasks}
+
+      items = State.nav_items(state)
+
+      idx =
+        Enum.find_index(items, fn
+          {:task, t} -> t.name == "push_file"
+          _ -> false
+        end)
+
+      state = %{state | nav_selected: idx}
+      {state, effects} = State.handle_action(state, :enter)
+
+      assert state.modal.kind == :prompt
+      assert effects == []
+
+      {state, effects2} = State.handle_action(state, :back)
+      assert state.modal == nil
+      assert effects2 == []
+      assert state.active_job == nil
+    end
+
+    test "task with args can be submitted then confirmed to start job" do
+      tasks = Tasks.list()
+      state = State.new([], tasks, [])
+      state = %{state | current_tab: :tasks}
+
+      items = State.nav_items(state)
+
+      idx =
+        Enum.find_index(items, fn
+          {:task, t} -> t.name == "push_file"
+          _ -> false
+        end)
+
+      state = %{state | nav_selected: idx}
+      {state, _} = State.handle_action(state, :enter)
+      {state, _} = State.handle_action(state, {:text, "/tmp/a"})
+      # first arg
+      {state, _} = State.handle_action(state, :enter)
+      # second arg optional, submit empty
+      {state, _} = State.handle_action(state, :enter)
+
+      # push_file has no confirm flag; should start job
+      assert state.current_tab == :output
+      assert state.active_job != nil
+      assert state.output.meta.kind == :task
+    end
+
+    test "mutating task asks for confirmation and cancel does not start job" do
+      tasks = Tasks.list()
+      state = State.new([], tasks, [])
+      state = %{state | current_tab: :tasks}
+
+      items = State.nav_items(state)
+
+      idx =
+        Enum.find_index(items, fn
+          {:task, t} -> t.name == "deploy"
+          _ -> false
+        end)
+
+      state = %{state | nav_selected: idx}
+      {state, effects} = State.handle_action(state, :enter)
+      assert state.modal.kind == :confirm
+      assert effects == []
+
+      {state, effects2} = State.handle_action(state, :back)
+      assert state.modal == nil
+      assert state.active_job == nil
+      assert effects2 == []
+    end
+
+    test "deploy on devices tab opens confirmation and confirm emits start_job" do
+      state = State.new(sample_devices(), Tasks.list(), [])
+      {state, effects} = State.handle_action(state, :deploy)
+      assert state.modal.kind == :confirm
+      assert effects == []
+
+      {state, effects2} = State.handle_action(state, :enter)
+      assert state.modal == nil
+      assert [{:start_job, spec}] = effects2
+      assert spec.kind == :task_exec
+      assert Enum.any?(spec.command, &(&1 == "--device"))
+    end
+
+    test "refresh dedupes when already refreshing" do
+      state = State.new(sample_devices(), Tasks.list(), [])
+      {state, effects} = State.handle_action(state, :refresh)
+      assert state.refreshing
+      assert [{:start_job, %{kind: :refresh}}] = effects
+
+      {_state2, effects2} = State.handle_action(state, :refresh)
+      assert effects2 == []
+    end
+
+    test "shell-hint task is refused with actionable hint" do
+      tasks = Tasks.list()
+      state = State.new([], tasks, [])
+      state = %{state | current_tab: :tasks}
+      items = State.nav_items(state)
+
+      idx =
+        Enum.find_index(items, fn
+          {:task, t} -> t.name == "server"
+          _ -> false
+        end)
+
+      state = %{state | nav_selected: idx}
+      {state, effects} = State.handle_action(state, :enter)
+      assert state.current_tab == :output
+      assert effects == []
+      assert state.status_message =~ "shell"
+      assert Enum.join(state.output.lines, "\n") =~ "mix dala.server"
+    end
+
+    test "required arg cannot be submitted empty" do
+      tasks = Tasks.list()
+      state = State.new([], tasks, [])
+      state = %{state | current_tab: :tasks}
+      items = State.nav_items(state)
+
+      idx =
+        Enum.find_index(items, fn
+          {:task, t} -> t.name == "push_file"
+          _ -> false
+        end)
+
+      state = %{state | nav_selected: idx}
+      {state, _} = State.handle_action(state, :enter)
+      # empty required arg
+      {state, effects} = State.handle_action(state, :enter)
+      assert state.modal.kind == :prompt
+      assert effects == []
+      assert state.status_message =~ "required"
+    end
+  end
+
+  describe "device actions and logs" do
+    test "deploy with no selected device shows actionable error" do
+      state = State.new([], Tasks.list(), [])
+      {state, effects} = State.handle_action(state, :deploy)
+      assert state.status_message =~ "No device selected"
+      assert effects == []
+    end
+
+    test "log stream start and stop produce effects" do
+      state = State.new(sample_devices(), Tasks.list(), [])
+      {state, effects} = State.handle_action(state, :stream_logs)
+      assert [{:start_job, spec}] = effects
+      assert spec.kind == :log_stream
+      # ref assigned on started
+      assert state.active_stream == nil
+      assert state.status_message =~ "Streaming logs"
+
+      # simulate started
+      ref = make_ref()
+      state = %{state | active_stream: ref}
+      {state2, effects2} = State.handle_action(state, :stream_logs)
+      assert effects2 == [{:cancel_job, ref}]
+      assert state2.active_stream == ref or state2.active_stream == ref
+    end
+  end
+
+  describe "concurrency and stale results" do
+    test "foreground task is blocked while another is active" do
+      tasks = Tasks.list()
+      state = State.new([], tasks, [])
+      state = %{state | current_tab: :tasks}
+      items = State.nav_items(state)
+
+      idx =
+        Enum.find_index(items, fn
+          {:task, t} -> t.name == "doctor"
+          _ -> false
+        end)
+
+      state = %{state | nav_selected: idx}
+      {state, effects} = State.handle_action(state, :enter)
+      assert [%{kind: :task_exec}] = Enum.map(effects, fn {:start_job, spec} -> spec end)
+      # simulate started
+      state = %{state | active_job: make_ref()}
+
+      # try starting another
+      {_state2, effects2} = State.handle_action(state, :enter)
+      assert effects2 == []
+    end
+
+    test "stale refresh result ignored when not refreshing" do
+      [d1, _d2] = sample_devices()
+      state = State.new([d1], [], [])
+      state = %{state | refreshing: false}
+      ref = make_ref()
+      result = %{kind: :refresh, devices: [], remotes: []}
+      state2 = State.apply_job_message(state, ref, :finished, result)
+      assert state2.devices == [d1]
+    end
+
+    test "stale inspect result ignored when not loading" do
+      [r] = sample_remotes()
+      state = State.new([], [], [r])
+      state = %{state | loading: false}
+      ref = make_ref()
+      result = %{kind: :inspect_remote, remote: %{r | version: "9.9.9"}}
+      state2 = State.apply_job_message(state, ref, :finished, result)
+      assert state2.selected_remote.version == "0.8.0"
+    end
+  end
+
+  describe "selection sync" do
+    test "tab switch lands on selectable task item, not category header" do
+      state = State.new([], Tasks.list(), [])
+      state = State.handle_key(state, "tab")
+      assert state.current_tab == :tasks
+      items = State.nav_items(state)
+      refute match?({:category, _, _}, Enum.at(items, state.nav_selected))
+      assert match?({:task, _}, Enum.at(items, state.nav_selected))
+    end
+
+    test "moving selection never lands on category header" do
+      state = State.new([], Tasks.list(), [])
+      state = State.handle_key(state, "2")
+      items = State.nav_items(state)
+      refute match?({:category, _, _}, Enum.at(items, state.nav_selected))
+      state = Enum.reduce(1..20, state, fn _, s -> State.handle_key(s, "j") end)
+      items = State.nav_items(state)
+      refute match?({:category, _, _}, Enum.at(items, state.nav_selected))
+      state = Enum.reduce(1..20, state, fn _, s -> State.handle_key(s, "k") end)
+      items = State.nav_items(state)
+      refute match?({:category, _, _}, Enum.at(items, state.nav_selected))
+    end
+
+    test "refresh result keeps selected device by id when reordered" do
+      [d1, d2] = sample_devices()
+      state = State.new([d1, d2], [], [])
+      state = %{state | selected_device: d2, nav_selected: 1, refreshing: true}
+      ref = make_ref()
+      result = %{kind: :refresh, devices: [d2, d1], remotes: []}
+      state = State.apply_job_message(state, ref, :finished, result)
+      assert state.selected_device.id == d2.id
+    end
+
+    test "refresh result clamps selection when selected item removed" do
+      [d1, d2] = sample_devices()
+      state = State.new([d1, d2], [], [])
+      state = %{state | selected_device: d2, nav_selected: 1, refreshing: true}
+      ref = make_ref()
+      result = %{kind: :refresh, devices: [d1], remotes: []}
+      state = State.apply_job_message(state, ref, :finished, result)
+      assert state.selected_device.id == d1.id
+      assert state.nav_selected == 0
+    end
+
+    test "empty device list does not crash on selection" do
+      state = State.new([], [], [])
+      state = State.handle_key(state, "j")
+      assert state.selected_device == nil
+      assert state.nav_selected == 0
+    end
+  end
 end

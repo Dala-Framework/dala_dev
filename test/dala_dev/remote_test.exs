@@ -259,7 +259,7 @@ defmodule DalaDev.RemoteTest do
     test "rpc call runs locally and reports errors" do
       Remote.select_node(Node.self())
       assert {:ok, 3} = Remote.Rpc.call(Kernel, :+, [1, 2])
-      assert {:error, msg} = Remote.Rpc.call(Kernel, :+ , ["a", 1])
+      assert {:error, msg} = Remote.Rpc.call(Kernel, :+, ["a", 1])
       assert is_binary(msg)
     end
   end

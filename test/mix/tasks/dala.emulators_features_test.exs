@@ -102,7 +102,11 @@ defmodule Mix.Tasks.Dala.EmulatorsFeaturesTest do
       end)
 
     assert out =~ "Starting Android emulator"
-    assert Process.get({:fake_start_android, "Pixel_8", ["-no-snapshot", "-gpu", "host mode"]}, :ok) == :ok
+
+    assert Process.get(
+             {:fake_start_android, "Pixel_8", ["-no-snapshot", "-gpu", "host mode"]},
+             :ok
+           ) == :ok
 
     Process.put(:fake_list_android, {:ok, [android(running: true, serial: "emulator-5554")]})
     out2 = capture_io(fn -> Mix.Tasks.Dala.Emulators.run(["--start", "--id", "Pixel_8"]) end)
@@ -110,6 +114,7 @@ defmodule Mix.Tasks.Dala.EmulatorsFeaturesTest do
 
     Process.put(:fake_list_android, {:ok, [android()]})
     Process.put({:fake_start_android, "Pixel_8", []}, {:error, "start failed"})
+
     assert_raise Mix.Error, ~r/start failed/, fn ->
       capture_io(fn -> Mix.Tasks.Dala.Emulators.run(["--start", "--id", "Pixel_8"]) end)
     end
@@ -119,7 +124,9 @@ defmodule Mix.Tasks.Dala.EmulatorsFeaturesTest do
     Process.put(:fake_list_android, {:ok, [android()]})
 
     assert_raise Mix.Error, ~r/Unknown recipe/, fn ->
-      capture_io(fn -> Mix.Tasks.Dala.Emulators.run(["--start", "--id", "Pixel_8", "--recipe", "bad"]) end)
+      capture_io(fn ->
+        Mix.Tasks.Dala.Emulators.run(["--start", "--id", "Pixel_8", "--recipe", "bad"])
+      end)
     end
 
     assert_raise Mix.Error, ~r/No emulator\/simulator matched/, fn ->
@@ -150,6 +157,7 @@ defmodule Mix.Tasks.Dala.EmulatorsFeaturesTest do
 
     Process.put(:fake_list_ios, {:ok, [ios()]})
     Process.put({:fake_start_ios, "U1"}, {:error, "boot boom"})
+
     assert_raise Mix.Error, ~r/boot boom/, fn ->
       capture_io(fn -> Mix.Tasks.Dala.Emulators.run(["--start", "--id", "U1"]) end)
     end
@@ -187,6 +195,7 @@ defmodule Mix.Tasks.Dala.EmulatorsFeaturesTest do
 
     Process.put(:fake_list_ios, {:ok, [ios(running: true)]})
     Process.put({:fake_stop_ios, "U1"}, {:error, "ios stop boom"})
+
     assert_raise Mix.Error, ~r/ios stop boom/, fn ->
       capture_io(fn -> Mix.Tasks.Dala.Emulators.run(["--stop", "--id", "U1"]) end)
     end

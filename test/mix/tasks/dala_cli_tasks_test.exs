@@ -66,4 +66,3 @@ defmodule Mix.Tasks.Dala.PullFileUsageTest do
     end
   end
 end
-

@@ -171,9 +171,7 @@ defmodule Mix.Tasks.Dala.Provision do
             DalaDev.Output.warn("#{cert_kind} certificate — not yet in keychain")
 
             if mode == :distribution do
-              DalaDev.Output.info(
-                "xcodebuild will attempt to create one when contacting Apple."
-              )
+              DalaDev.Output.info("xcodebuild will attempt to create one when contacting Apple.")
             else
               Mix.raise("""
 
@@ -340,9 +338,7 @@ defmodule Mix.Tasks.Dala.Provision do
           [] ->
             %{uuid: uuid} = hd(many)
 
-            DalaDev.Output.warn(
-              "Multiple wildcard profiles match — using first (UUID #{uuid})"
-            )
+            DalaDev.Output.warn("Multiple wildcard profiles match — using first (UUID #{uuid})")
 
             uuid
         end

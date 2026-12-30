@@ -47,9 +47,14 @@ defmodule DalaDev.Deploy.AndroidTest do
     Process.put(:dala_deploy_adb_runner, fn
       "adb", ["-s", "S1", "shell", cmd], _opts when is_binary(cmd) ->
         cond do
-          String.contains?(cmd, "erl_child_setup") -> {:ok, "/data/data/pkg/files/otp/erts-14/bin/erl_child_setup\n"}
-          String.contains?(cmd, "cat") and String.contains?(cmd, "elixir.app") -> {:ok, "{vsn,\"#{System.version()}\"}"}
-          true -> {:ok, ""}
+          String.contains?(cmd, "erl_child_setup") ->
+            {:ok, "/data/data/pkg/files/otp/erts-14/bin/erl_child_setup\n"}
+
+          String.contains?(cmd, "cat") and String.contains?(cmd, "elixir.app") ->
+            {:ok, "{vsn,\"#{System.version()}\"}"}
+
+          true ->
+            {:ok, ""}
         end
 
       "adb", ["-s", "S1", "root"], _opts ->
@@ -93,14 +98,19 @@ defmodule DalaDev.Deploy.AndroidTest do
   end
 
   test "deploy syncs mismatched Elixir stdlib on rooted device and writes beam flags" do
-    beam_dir = Path.join(System.tmp_dir!(), "dala_and_beams_#{System.unique_integer([:positive])}")
+    beam_dir =
+      Path.join(System.tmp_dir!(), "dala_and_beams_#{System.unique_integer([:positive])}")
+
     File.mkdir_p!(beam_dir)
     File.write!(Path.join(beam_dir, "x.beam"), "beam")
     on_exit(fn -> File.rm_rf(beam_dir) end)
 
     Process.put(:dala_deploy_sys_cmd, fn
-      "adb", ["-s", "R1", "shell", "pm", "list", "packages", pkg], _opts -> {"package:#{pkg}\n", 0}
-      _cmd, _args, _opts -> {"", 0}
+      "adb", ["-s", "R1", "shell", "pm", "list", "packages", pkg], _opts ->
+        {"package:#{pkg}\n", 0}
+
+      _cmd, _args, _opts ->
+        {"", 0}
     end)
 
     Process.put(:dala_deploy_adb_runner, fn
@@ -110,18 +120,25 @@ defmodule DalaDev.Deploy.AndroidTest do
     end)
 
     device = %Device{platform: :android, name: "Emu", serial: "R1", status: :connected}
-    assert {:ok, ^device} = Android.deploy(device, [beam_dir], restart: false, beam_flags: "+K true")
+
+    assert {:ok, ^device} =
+             Android.deploy(device, [beam_dir], restart: false, beam_flags: "+K true")
   end
 
   test "deploy syncs mismatched Elixir stdlib on non-rooted device and restarts" do
-    beam_dir = Path.join(System.tmp_dir!(), "dala_and_beams2_#{System.unique_integer([:positive])}")
+    beam_dir =
+      Path.join(System.tmp_dir!(), "dala_and_beams2_#{System.unique_integer([:positive])}")
+
     File.mkdir_p!(beam_dir)
     File.write!(Path.join(beam_dir, "x.beam"), "beam")
     on_exit(fn -> File.rm_rf(beam_dir) end)
 
     Process.put(:dala_deploy_sys_cmd, fn
-      "adb", ["-s", "N1", "shell", "pm", "list", "packages", pkg], _opts -> {"package:#{pkg}\n", 0}
-      _cmd, _args, _opts -> {"", 0}
+      "adb", ["-s", "N1", "shell", "pm", "list", "packages", pkg], _opts ->
+        {"package:#{pkg}\n", 0}
+
+      _cmd, _args, _opts ->
+        {"", 0}
     end)
 
     Process.put(:dala_deploy_adb_runner, fn
@@ -140,8 +157,11 @@ defmodule DalaDev.Deploy.AndroidTest do
 
   test "deploy returns error when beam push fails on rooted device" do
     Process.put(:dala_deploy_sys_cmd, fn
-      "adb", ["-s", "E1", "shell", "pm", "list", "packages", pkg], _opts -> {"package:#{pkg}\n", 0}
-      _cmd, _args, _opts -> {"", 0}
+      "adb", ["-s", "E1", "shell", "pm", "list", "packages", pkg], _opts ->
+        {"package:#{pkg}\n", 0}
+
+      _cmd, _args, _opts ->
+        {"", 0}
     end)
 
     Process.put(:dala_deploy_adb_runner, fn

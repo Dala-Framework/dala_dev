@@ -86,6 +86,7 @@ defmodule Mix.Tasks.Dala.Debug do
   end
 
   defp inspect_process(node, target_str), do: inspect_process(node, target_str, %{})
+
   defp inspect_process(node, target_str, hooks) do
     target = parse_process_ref(target_str)
 
@@ -101,6 +102,7 @@ defmodule Mix.Tasks.Dala.Debug do
   end
 
   defp eval_remote(node, code), do: eval_remote(node, code, %{})
+
   defp eval_remote(node, code, hooks) do
     DalaDev.Output.step("Evaluating on #{node}")
 
@@ -115,6 +117,7 @@ defmodule Mix.Tasks.Dala.Debug do
   end
 
   defp show_memory_report(node), do: show_memory_report(node, %{})
+
   defp show_memory_report(node, hooks) do
     DalaDev.Output.step("Getting memory report for #{node}")
 
@@ -128,10 +131,13 @@ defmodule Mix.Tasks.Dala.Debug do
   end
 
   defp show_supervision_tree(node), do: show_supervision_tree(node, %{})
+
   defp show_supervision_tree(node, hooks) do
     DalaDev.Output.step("Getting supervision tree for #{node}")
 
-    case Map.get(hooks, :supervision_tree, fn n -> DalaDev.Debugger.get_supervision_tree(n, []) end).(node) do
+    case Map.get(hooks, :supervision_tree, fn n ->
+           DalaDev.Debugger.get_supervision_tree(n, [])
+         end).(node) do
       {:ok, tree} ->
         print_supervision_tree(tree)
 
@@ -146,7 +152,9 @@ defmodule Mix.Tasks.Dala.Debug do
 
     DalaDev.Output.step("Tracing messages to/from #{target_str} for #{duration}ms")
 
-    case Map.get(hooks, :trace_messages, &Debugger.trace_messages/3).(node, target, duration: duration) do
+    case Map.get(hooks, :trace_messages, &Debugger.trace_messages/3).(node, target,
+           duration: duration
+         ) do
       {:ok, messages} ->
         DalaDev.Output.info("Captured #{length(messages)} messages:")
 

@@ -33,7 +33,6 @@ defmodule Mix.Tasks.Dala.InstallDetectTest do
     end
   end
 
-
   describe "has_active_sdk_dir?/1" do
     test "true for active sdk.dir" do
       assert Mix.Tasks.Dala.Install.has_active_sdk_dir?("sdk.dir=/opt/sdk\n")

@@ -43,6 +43,7 @@ defmodule Mix.Tasks.Dala.PushFile do
 
         hooks = Application.get_env(:dala_dev, :push_file_task_hooks, %{})
         push = Map.get(hooks, :push, &DalaDev.FileTransfer.push/3)
+
         results =
           push.(local_path, remote_path,
             device: device_id,

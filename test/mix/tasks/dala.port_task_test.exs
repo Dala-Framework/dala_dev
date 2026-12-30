@@ -5,7 +5,15 @@ defmodule Mix.Tasks.Dala.PortTaskTest do
   alias Mix.Tasks.Dala.Port
 
   test "entry_json/1 formats entry" do
-    entry = %{device: "emu", id: "5554", kind: :dist, port: 9100, node: :"a@127.0.0.1", pids: [1, 2]}
+    entry = %{
+      device: "emu",
+      id: "5554",
+      kind: :dist,
+      port: 9100,
+      node: :"a@127.0.0.1",
+      pids: [1, 2]
+    }
+
     json = Port.entry_json(entry)
     assert json.device == "emu"
     assert json.kind == "dist"
@@ -24,7 +32,7 @@ defmodule Mix.Tasks.Dala.PortTaskTest do
 
   test "report/2 json mode" do
     entries = [%{device: "emu", id: "5554", kind: :dist, port: 9100, node: nil, pids: []}]
-    output = capture_io(fn -> Port.report(entries, [json: true]) end)
+    output = capture_io(fn -> Port.report(entries, json: true) end)
     assert output =~ "\"ports\""
     assert output =~ "\"device\":\"emu\""
   end
@@ -36,7 +44,13 @@ defmodule Mix.Tasks.Dala.PortTaskRunTest do
 
   setup do
     prev = Application.get_env(:dala_dev, :port_task_hooks)
-    on_exit(fn -> if prev, do: Application.put_env(:dala_dev, :port_task_hooks, prev), else: Application.delete_env(:dala_dev, :port_task_hooks) end)
+
+    on_exit(fn ->
+      if prev,
+        do: Application.put_env(:dala_dev, :port_task_hooks, prev),
+        else: Application.delete_env(:dala_dev, :port_task_hooks)
+    end)
+
     :ok
   end
 

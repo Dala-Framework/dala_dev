@@ -50,4 +50,3 @@ defmodule DalaDev.Server.LogBufferTest do
     end
   end
 end
-

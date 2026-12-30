@@ -4,11 +4,13 @@ defmodule DalaDev.Discovery.IOS.ParsingTest do
   alias DalaDev.Discovery.IOS.Parsing
 
   test "parse_runtime_version/1 parses iOS runtime id" do
-    assert Parsing.parse_runtime_version("com.apple.CoreSimulator.SimRuntime.iOS-18-5") == "iOS 18.5"
+    assert Parsing.parse_runtime_version("com.apple.CoreSimulator.SimRuntime.iOS-18-5") ==
+             "iOS 18.5"
   end
 
   test "parse_runtime_version/1 falls back to last segment" do
-    assert Parsing.parse_runtime_version("com.apple.CoreSimulator.SimRuntime.tvOS-18-0") == "tvOS.18.0"
+    assert Parsing.parse_runtime_version("com.apple.CoreSimulator.SimRuntime.tvOS-18-0") ==
+             "tvOS.18.0"
   end
 
   test "parse_simctl_json/1 returns booted simulators only" do

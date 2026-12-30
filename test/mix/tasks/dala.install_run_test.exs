@@ -7,6 +7,7 @@ defmodule Mix.Tasks.Dala.InstallRunTest do
     cwd = File.cwd!()
     dir = Path.join(System.tmp_dir!(), "dala_install_run_#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
+
     on_exit(fn ->
       File.cd!(cwd)
       File.rm_rf!(dir)

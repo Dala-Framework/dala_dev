@@ -11,8 +11,10 @@ defmodule DalaDev.Release.Ios do
     load_config = Keyword.get(opts, :load_config, fn -> DalaDev.NativeBuild.__load_config__() end)
     check_macos = Keyword.get(opts, :check_macos, &check_macos/0)
     check_xcrun = Keyword.get(opts, :check_xcrun, &check_xcrun/0)
+
     resolve_signing =
       Keyword.get(opts, :resolve_signing, &DalaDev.Release.Signing.resolve_distribution_signing/1)
+
     ensure_otp = Keyword.get(opts, :ensure_otp, &DalaDev.OtpDownloader.ensure_ios_device/0)
     exec = Keyword.get(opts, :exec, &System.cmd/3)
     output_dir = Keyword.get(opts, :output_dir, Path.expand("_build/dala_release"))

@@ -5,10 +5,15 @@ defmodule Mix.Tasks.Dala.PublishAndroidTaskTest do
   setup do
     prev = Application.get_env(:dala_dev, :publish_android_task_hooks)
     cwd = File.cwd!()
+
     on_exit(fn ->
       File.cd!(cwd)
-      if prev, do: Application.put_env(:dala_dev, :publish_android_task_hooks, prev), else: Application.delete_env(:dala_dev, :publish_android_task_hooks)
+
+      if prev,
+        do: Application.put_env(:dala_dev, :publish_android_task_hooks, prev),
+        else: Application.delete_env(:dala_dev, :publish_android_task_hooks)
     end)
+
     :ok
   end
 
@@ -21,9 +26,14 @@ defmodule Mix.Tasks.Dala.PublishAndroidTaskTest do
     parent = self()
 
     Application.put_env(:dala_dev, :publish_android_task_hooks, %{
-      load_config: fn -> [package_name: "com.example", service_account_json: "sa.json", track: "internal"] end,
+      load_config: fn ->
+        [package_name: "com.example", service_account_json: "sa.json", track: "internal"]
+      end,
       validate_service_account: fn "sa.json" -> %{"type" => "service_account"} end,
-      upload: fn path, cfg, track, sa, verbose -> send(parent, {:upload, path, cfg[:package_name], track, sa["type"], verbose}); :ok end
+      upload: fn path, cfg, track, sa, verbose ->
+        send(parent, {:upload, path, cfg[:package_name], track, sa["type"], verbose})
+        :ok
+      end
     })
 
     capture_io(fn -> Mix.Tasks.Dala.Publish.Android.run([aab]) end)
@@ -34,13 +44,19 @@ defmodule Mix.Tasks.Dala.PublishAndroidTaskTest do
     dir = Path.join(System.tmp_dir!(), "dala_pub_android2_#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     File.cd!(dir)
-    assert_raise Mix.Error, ~r/No android\/ directory found/, fn -> Mix.Tasks.Dala.Publish.Android.run([]) end
+
+    assert_raise Mix.Error, ~r/No android\/ directory found/, fn ->
+      Mix.Tasks.Dala.Publish.Android.run([])
+    end
   end
 
   describe "aab resolution and validation" do
     setup do
       cwd = File.cwd!()
-      dir = Path.join(System.tmp_dir!(), "dala_pub_android_cfg_#{System.unique_integer([:positive])}")
+
+      dir =
+        Path.join(System.tmp_dir!(), "dala_pub_android_cfg_#{System.unique_integer([:positive])}")
+
       File.mkdir_p!(Path.join(dir, "android"))
 
       on_exit(fn ->
@@ -59,6 +75,7 @@ defmodule Mix.Tasks.Dala.PublishAndroidTaskTest do
 
       txt = Path.join(File.cwd!(), "not_aab.txt")
       File.write!(txt, "x")
+
       assert_raise Mix.Error, ~r/is not an .aab file/, fn ->
         Mix.Tasks.Dala.Publish.Android.run([txt])
       end
@@ -82,34 +99,56 @@ defmodule Mix.Tasks.Dala.PublishAndroidTaskTest do
         Mix.Tasks.Dala.Publish.Android.run([aab])
       end
 
-      File.write!(Path.join(dir, "dala.exs"), "import Config\nconfig :dala_dev, dala_dir: \"/x\"\n")
+      File.write!(
+        Path.join(dir, "dala.exs"),
+        "import Config\nconfig :dala_dev, dala_dir: \"/x\"\n"
+      )
+
       assert_raise Mix.Error, ~r/Missing :google_play/, fn ->
         Mix.Tasks.Dala.Publish.Android.run([aab])
       end
 
-      File.write!(Path.join(dir, "dala.exs"), "import Config\nconfig :dala_dev, google_play: [package_name: \"com.app\"]\n")
+      File.write!(
+        Path.join(dir, "dala.exs"),
+        "import Config\nconfig :dala_dev, google_play: [package_name: \"com.app\"]\n"
+      )
+
       assert_raise Mix.Error, ~r/service_account_json/, fn ->
         Mix.Tasks.Dala.Publish.Android.run([aab])
       end
     end
 
-    test "validate_service_account! errors on missing/invalid/missing fields and succeeds", %{dir: dir} do
+    test "validate_service_account! errors on missing/invalid/missing fields and succeeds", %{
+      dir: dir
+    } do
       aab = Path.join(dir, "app.aab")
       File.write!(aab, "x")
-      valid_sa = "{\"type\":\"service_account\",\"project_id\":\"p\",\"private_key\":\"k\",\"client_email\":\"e\"}"
 
-      File.write!(Path.join(dir, "dala.exs"), "import Config\nconfig :dala_dev, google_play: [service_account_json: \"missing.json\", package_name: \"com.app\"]\n")
+      valid_sa =
+        "{\"type\":\"service_account\",\"project_id\":\"p\",\"private_key\":\"k\",\"client_email\":\"e\"}"
+
+      File.write!(
+        Path.join(dir, "dala.exs"),
+        "import Config\nconfig :dala_dev, google_play: [service_account_json: \"missing.json\", package_name: \"com.app\"]\n"
+      )
+
       assert_raise Mix.Error, ~r/Service account JSON not found/, fn ->
         Mix.Tasks.Dala.Publish.Android.run([aab])
       end
 
       File.write!(Path.join(dir, "sa.json"), "not json")
-      File.write!(Path.join(dir, "dala.exs"), "import Config\nconfig :dala_dev, google_play: [service_account_json: \"sa.json\", package_name: \"com.app\"]\n")
+
+      File.write!(
+        Path.join(dir, "dala.exs"),
+        "import Config\nconfig :dala_dev, google_play: [service_account_json: \"sa.json\", package_name: \"com.app\"]\n"
+      )
+
       assert_raise Mix.Error, ~r/Invalid JSON/, fn ->
         Mix.Tasks.Dala.Publish.Android.run([aab])
       end
 
       File.write!(Path.join(dir, "sa.json"), "{\"type\":\"service_account\"}")
+
       assert_raise Mix.Error, ~r/missing required fields/, fn ->
         Mix.Tasks.Dala.Publish.Android.run([aab])
       end
@@ -124,8 +163,15 @@ defmodule Mix.Tasks.Dala.PublishAndroidTaskTest do
         end
       })
 
-      File.write!(Path.join(dir, "dala.exs"), "import Config\nconfig :dala_dev, google_play: [service_account_json: \"sa.json\", package_name: \"com.app\", track: \"beta\"]\n")
-      capture_io(fn -> Mix.Tasks.Dala.Publish.Android.run([aab, "--track", "production", "--verbose"]) end)
+      File.write!(
+        Path.join(dir, "dala.exs"),
+        "import Config\nconfig :dala_dev, google_play: [service_account_json: \"sa.json\", package_name: \"com.app\", track: \"beta\"]\n"
+      )
+
+      capture_io(fn ->
+        Mix.Tasks.Dala.Publish.Android.run([aab, "--track", "production", "--verbose"])
+      end)
+
       assert_receive {:upload, ^aab, "com.app", "production", "service_account", true}
     end
   end

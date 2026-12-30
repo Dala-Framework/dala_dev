@@ -5,9 +5,13 @@ defmodule Mix.Tasks.Dala.ConnectTaskTest do
 
   setup do
     prev = Application.get_env(:dala_dev, :connect_task_hooks)
+
     on_exit(fn ->
-      if prev, do: Application.put_env(:dala_dev, :connect_task_hooks, prev), else: Application.delete_env(:dala_dev, :connect_task_hooks)
+      if prev,
+        do: Application.put_env(:dala_dev, :connect_task_hooks, prev),
+        else: Application.delete_env(:dala_dev, :connect_task_hooks)
     end)
+
     :ok
   end
 
@@ -34,10 +38,14 @@ defmodule Mix.Tasks.Dala.ConnectTaskTest do
 
   test "run/1 starts iex path with hooks" do
     parent = self()
+
     Application.put_env(:dala_dev, :connect_task_hooks, %{
       app_config: fn -> send(parent, :config) end,
       connect_all: fn _ -> {[%{node: :"a@127.0.0.1"}], []} end,
-      node_start: fn _name, _type -> send(parent, :node_started); {:ok, self()} end,
+      node_start: fn _name, _type ->
+        send(parent, :node_started)
+        {:ok, self()}
+      end,
       iex_start: fn -> send(parent, :iex_started) end
     })
 

@@ -19,7 +19,9 @@ defmodule DalaDev.Bench.ProbeSeamTest do
       "ideviceinfo", _args, _opts ->
         {"88\n", 0}
 
-      "xcrun", ["devicectl", "device", "info", "processes", "--device", "D1", "--pid", "123"], _opts ->
+      "xcrun",
+      ["devicectl", "device", "info", "processes", "--device", "D1", "--pid", "123"],
+      _opts ->
         {"123 some-process\n", 0}
     end)
 
@@ -50,7 +52,10 @@ defmodule DalaDev.Bench.ProbeSeamTest do
   test "snapshot ios reports ideviceinfo failure reasons" do
     Process.put(:dala_bench_probe_find_exe, fn _ -> "/usr/bin/tool" end)
 
-    Process.put(:dala_bench_probe_sys_cmd, fn "ideviceinfo", _args, _opts -> {"not found\n", 1} end)
+    Process.put(:dala_bench_probe_sys_cmd, fn "ideviceinfo", _args, _opts ->
+      {"not found\n", 1}
+    end)
+
     p = Probe.snapshot(platform: :ios, hw_udid: "H1")
     assert p.usb == :usb_failed
     assert p.reason =~ "ideviceinfo"
@@ -90,6 +95,7 @@ defmodule DalaDev.Bench.ProbeSeamTest do
     assert p.app_process == :app_unknown
 
     Process.put(:dala_bench_probe_find_exe, fn _ -> "/usr/bin/adb" end)
+
     Process.put(:dala_bench_probe_sys_cmd, fn
       "adb", ["-s", "S1", "shell", "dumpsys", "battery"], _opts -> {"  level: 999\n", 0}
       "adb", ["-s", "S1", "shell", "pidof", "com.app"], _opts -> {"", 0}
@@ -121,7 +127,7 @@ defmodule DalaDev.Bench.ProbeSeamTest do
     assert p.screen == :unknown
 
     assert :unreachable == Probe.probe_reachability(nil, "127.0.0.1", 10, 10)
-    assert :unreachable == Probe.probe_reachability(:"n@h", nil, 10, 10)
+    assert :unreachable == Probe.probe_reachability(:n@h, nil, 10, 10)
     refute Probe.tcp_open?(nil, 4369, 10)
   end
 

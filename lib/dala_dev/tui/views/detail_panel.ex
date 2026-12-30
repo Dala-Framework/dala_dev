@@ -141,27 +141,35 @@ defmodule DalaDev.Tui.Views.DetailPanel do
 
   # ── Output ──────────────────────────────────────────────────
 
-  defp render_output(%State{last_run_output: nil}, rect) do
-    [
-      {%Paragraph{
-         text: "No output yet.\n\nRun a task to see results here.",
-         block: %Block{
-           borders: [:all],
-           border_type: :rounded,
-           border_style: Theme.unfocused_border_style()
-         }
-       }, rect}
-    ]
-  end
+  defp render_output(%State{output: output} = state, rect) do
+    vh = max(rect.height - 2, 1)
 
-  defp render_output(%State{last_run_output: output}, rect) do
+    {lines, title} =
+      cond do
+        output.lines != [] ->
+          {DalaDev.Tui.OutputBuffer.visible(output, vh),
+           "Output (" <> DalaDev.Tui.OutputBuffer.status_line(output, vh) <> ")"}
+
+        is_binary(state.last_run_output) and state.last_run_output != "" ->
+          {String.split(state.last_run_output, "\n"), "Output"}
+
+        true ->
+          {["No output yet. Run a task to see results here."], "Output"}
+      end
+
+    border =
+      if state.focus == :detail,
+        do: Theme.focused_border_style(),
+        else: Theme.unfocused_border_style()
+
     [
       {%Paragraph{
-         text: output,
+         text: Enum.map(lines, &to_line/1),
          block: %Block{
+           title: title,
            borders: [:all],
            border_type: :rounded,
-           border_style: Theme.unfocused_border_style()
+           border_style: border
          }
        }, rect}
     ]

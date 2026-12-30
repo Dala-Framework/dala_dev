@@ -16,7 +16,9 @@ defmodule DalaDev.Release.ScriptTest do
     refute script =~ "DALA_IOS_EPMD_BUILD_SRC"
 
     # Required signing/distribution inputs
-    assert script =~ "SIGN_IDENTITY=\"${DALA_IOS_SIGN_IDENTITY:?distribution signing identity not set}\""
+    assert script =~
+             "SIGN_IDENTITY=\"${DALA_IOS_SIGN_IDENTITY:?distribution signing identity not set}\""
+
     assert script =~ "PROFILE_UUID=\"${DALA_IOS_PROFILE_UUID:?App Store profile UUID not set}\""
     assert script =~ "codesign --force --sign \"$SIGN_IDENTITY\""
     assert script =~ "codesign --verify --deep --strict --verbose=2 \"$APP\""

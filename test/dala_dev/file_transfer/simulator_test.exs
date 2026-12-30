@@ -32,7 +32,9 @@ defmodule DalaDev.FileTransfer.SimulatorTest do
     remote = Path.join(docs, "a.txt")
     File.write!(remote, "old")
 
-    assert {:ok, "skipped (already exists)"} = Simulator.push(device, src, "a.txt", docs_dir: docs, on_conflict: :skip)
+    assert {:ok, "skipped (already exists)"} =
+             Simulator.push(device, src, "a.txt", docs_dir: docs, on_conflict: :skip)
+
     assert File.read!(remote) == "old"
 
     assert {:ok, msg} = Simulator.push(device, src, "a.txt", docs_dir: docs, on_conflict: :rename)

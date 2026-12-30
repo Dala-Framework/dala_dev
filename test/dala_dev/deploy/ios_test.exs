@@ -5,7 +5,9 @@ defmodule DalaDev.Deploy.IosTest do
   alias DalaDev.Device
 
   setup do
-    tmp = Path.join(System.tmp_dir!(), "dala_ios_deploy_test_#{System.unique_integer([:positive])}")
+    tmp =
+      Path.join(System.tmp_dir!(), "dala_ios_deploy_test_#{System.unique_integer([:positive])}")
+
     File.mkdir_p!(tmp)
     System.put_env("DALA_SIM_RUNTIME_DIR", tmp)
     Process.put(:dala_ios_deploy_sys_cmd, &System.cmd/3)
@@ -24,7 +26,13 @@ defmodule DalaDev.Deploy.IosTest do
     File.mkdir_p!(beam_src)
     File.write!(Path.join(beam_src, "fake.beam"), "beam")
 
-    device = %Device{platform: :ios, type: :simulator, name: "Sim", serial: "UDID-1", status: :connected}
+    device = %Device{
+      platform: :ios,
+      type: :simulator,
+      name: "Sim",
+      serial: "UDID-1",
+      status: :connected
+    }
 
     assert {:ok, ^device} = Ios.deploy(device, [beam_src], restart: false)
 
@@ -38,7 +46,13 @@ defmodule DalaDev.Deploy.IosTest do
     File.mkdir_p!(beam_src)
     File.write!(Path.join(beam_src, "fake.beam"), "beam")
 
-    device = %Device{platform: :ios, type: :simulator, name: "Sim", serial: "UDID-2", status: :connected}
+    device = %Device{
+      platform: :ios,
+      type: :simulator,
+      name: "Sim",
+      serial: "UDID-2",
+      status: :connected
+    }
 
     assert {:ok, _} = Ios.deploy(device, [beam_src], restart: false, beam_flags: "+K true")
     app_name = Mix.Project.config()[:app] |> to_string()
@@ -53,7 +67,13 @@ defmodule DalaDev.Deploy.IosTest do
 
     Process.put(:dala_ios_deploy_sys_cmd, fn _cmd, _args, _opts -> {"", 0} end)
 
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "00008110-000A", status: :connected}
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "00008110-000A",
+      status: :connected
+    }
 
     assert {:ok, ^device} = Ios.deploy(device, [beam_src], restart: false, beam_flags: "+K true")
   end
@@ -61,7 +81,13 @@ defmodule DalaDev.Deploy.IosTest do
   test "physical deploy errors for WiFi-only IP serial" do
     Process.put(:dala_ios_deploy_sys_cmd, fn _cmd, _args, _opts -> {"", 1} end)
 
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "192.168.1.23", status: :connected}
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "192.168.1.23",
+      status: :connected
+    }
 
     assert {:error, msg} = catch_throw(Ios.deploy(device, [], restart: false))
     assert msg =~ "WiFi" or msg =~ "reachable"
@@ -78,7 +104,13 @@ defmodule DalaDev.Deploy.IosTest do
       _cmd, _args, _opts -> {"", 0}
     end)
 
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "00008110-000B", status: :connected}
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "00008110-000B",
+      status: :connected
+    }
 
     assert {:error, msg} = Ios.deploy(device, [beam_src], restart: false)
     assert msg =~ "not installed"

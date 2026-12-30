@@ -15,11 +15,14 @@ defmodule DalaDev.DebuggerSeamTest do
       {:ok, %{pid: "p", node: node}}
     end)
 
-    assert {:ok, %{pid: "p"}} = Debugger.inspect_process(:"n@h", :self)
+    assert {:ok, %{pid: "p"}} = Debugger.inspect_process(:n@h, :self)
   end
 
   test "inspect_process handles badrpc" do
-    Process.put(:dala_debugger_rpc, fn _node, _mod, _fun, _args, _timeout -> {:badrpc, :timeout} end)
+    Process.put(:dala_debugger_rpc, fn _node, _mod, _fun, _args, _timeout ->
+      {:badrpc, :timeout}
+    end)
+
     assert {:error, %{reason: {:badrpc, :timeout}}} = Debugger.inspect_process("n@h", :self)
   end
 

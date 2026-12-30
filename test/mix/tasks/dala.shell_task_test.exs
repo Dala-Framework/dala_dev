@@ -16,7 +16,11 @@ defmodule Mix.Tasks.Dala.ShellTaskTest do
   end
 
   test "handle_plan/4 prints shell command" do
-    output = capture_io(fn -> Shell.handle_plan({:shell, "adb shell run-as com.app"}, "android", "com.app", false) end)
+    output =
+      capture_io(fn ->
+        Shell.handle_plan({:shell, "adb shell run-as com.app"}, "android", "com.app", false)
+      end)
+
     assert output =~ "app sandbox"
     assert output =~ "adb shell run-as com.app"
   end

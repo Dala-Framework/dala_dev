@@ -56,7 +56,12 @@ defmodule Mix.Tasks.Dala.Release.Android do
 
     case build_all.(platforms: [:android], release: true) do
       true ->
-        aab_path = Map.get(hooks, :aab_path, Path.expand("android/app/build/outputs/bundle/release/app-release.aab"))
+        aab_path =
+          Map.get(
+            hooks,
+            :aab_path,
+            Path.expand("android/app/build/outputs/bundle/release/app-release.aab")
+          )
 
         if File.exists?(aab_path) do
           size = File.stat!(aab_path).size

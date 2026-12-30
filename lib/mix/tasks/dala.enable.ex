@@ -115,7 +115,11 @@ defmodule Mix.Tasks.Dala.Enable do
     app_name = read_app_name(project_dir)
 
     hooks = Application.get_env(:dala_dev, :enable_task_hooks, %{})
-    enable_fn = Map.get(hooks, :enable, fn feature, project_dir, app_name -> enable(feature, project_dir, app_name) end)
+
+    enable_fn =
+      Map.get(hooks, :enable, fn feature, project_dir, app_name ->
+        enable(feature, project_dir, app_name)
+      end)
 
     Enum.each(features, fn feature ->
       DalaDev.Output.step("Enabling", feature)

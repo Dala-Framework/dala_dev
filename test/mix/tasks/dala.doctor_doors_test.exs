@@ -36,7 +36,11 @@ defmodule Mix.Tasks.Dala.DoctorDoorsTest do
   end
 
   defp make_healthy_project(tmp) do
-    File.write!(Path.join(tmp, "mix.exs"), "defmodule X.MixProject do\n  def project, do: [app: :x]\nend\n")
+    File.write!(
+      Path.join(tmp, "mix.exs"),
+      "defmodule X.MixProject do\n  def project, do: [app: :x]\nend\n"
+    )
+
     File.write!(Path.join(tmp, "mix.lock"), "")
     File.mkdir_p!(Path.join(tmp, "deps/foo"))
     File.mkdir_p!(Path.join(tmp, "android"))
@@ -64,13 +68,26 @@ defmodule Mix.Tasks.Dala.DoctorDoorsTest do
     Process.put(:dala_doctor_find_exe, fn name -> "/usr/bin/#{name}" end)
 
     Process.put(:dala_doctor_sys_cmd, fn
-      "epmd", ["-names"], _opts -> {"name app at 127.0.0.1:4369\n", 0}
-      "xcodebuild", ["-version"], _opts -> {"Xcode 16.0\nBuild version 16A242d\n", 0}
-      "/usr/bin/java", ["-version"], _opts -> {"openjdk version \"21.0.1\" 2023-10-17\n", 0}
-      "adb", ["devices", "-l"], _opts -> {"List of devices attached\nS1\tdevice product:x model:Pixel_7\n", 0}
-      "xcrun", ["simctl", "list", "devices", "booted", "--json"], _opts -> {sim_json, 0}
-      "lsof", ["-i", ":4200", "-sTCP:LISTEN"], _opts -> {"", 1}
-      _cmd, _args, _opts -> {"", 1}
+      "epmd", ["-names"], _opts ->
+        {"name app at 127.0.0.1:4369\n", 0}
+
+      "xcodebuild", ["-version"], _opts ->
+        {"Xcode 16.0\nBuild version 16A242d\n", 0}
+
+      "/usr/bin/java", ["-version"], _opts ->
+        {"openjdk version \"21.0.1\" 2023-10-17\n", 0}
+
+      "adb", ["devices", "-l"], _opts ->
+        {"List of devices attached\nS1\tdevice product:x model:Pixel_7\n", 0}
+
+      "xcrun", ["simctl", "list", "devices", "booted", "--json"], _opts ->
+        {sim_json, 0}
+
+      "lsof", ["-i", ":4200", "-sTCP:LISTEN"], _opts ->
+        {"", 1}
+
+      _cmd, _args, _opts ->
+        {"", 1}
     end)
   end
 
@@ -111,17 +128,26 @@ defmodule Mix.Tasks.Dala.DoctorDoorsTest do
     end)
 
     Process.put(:dala_doctor_sys_cmd, fn
-      "epmd", ["-names"], _opts -> {"epmd: daemon not running", 1}
-      "xcodebuild", ["-version"], _opts -> {"", 1}
-      "/usr/bin/java", ["-version"], _opts -> {"openjdk version \"25\"\n", 0}
+      "epmd", ["-names"], _opts ->
+        {"epmd: daemon not running", 1}
+
+      "xcodebuild", ["-version"], _opts ->
+        {"", 1}
+
+      "/usr/bin/java", ["-version"], _opts ->
+        {"openjdk version \"25\"\n", 0}
+
       "adb", ["devices", "-l"], _opts ->
         {"List of devices attached\nBAD1\tunauthorized usb:1\nOFF1\toffline\n", 0}
 
-      "xcrun", ["simctl", "list", "devices", "booted", "--json"], _opts -> {"not json", 0}
+      "xcrun", ["simctl", "list", "devices", "booted", "--json"], _opts ->
+        {"not json", 0}
+
       "lsof", ["-i", ":4200", "-sTCP:LISTEN"], _opts ->
         {"COMMAND PID USER\njava 4321 me\nchrome 999 me\n", 0}
 
-      _cmd, _args, _opts -> {"", 1}
+      _cmd, _args, _opts ->
+        {"", 1}
     end)
 
     output = capture_io(fn -> Mix.Tasks.Dala.Doctor.run([]) end)

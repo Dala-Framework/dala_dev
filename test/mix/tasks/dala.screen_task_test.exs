@@ -4,7 +4,13 @@ defmodule Mix.Tasks.Dala.ScreenTaskTest do
 
   setup do
     prev = Application.get_env(:dala_dev, :screen_task_hooks)
-    on_exit(fn -> if prev, do: Application.put_env(:dala_dev, :screen_task_hooks, prev), else: Application.delete_env(:dala_dev, :screen_task_hooks) end)
+
+    on_exit(fn ->
+      if prev,
+        do: Application.put_env(:dala_dev, :screen_task_hooks, prev),
+        else: Application.delete_env(:dala_dev, :screen_task_hooks)
+    end)
+
     :ok
   end
 
@@ -32,7 +38,9 @@ defmodule Mix.Tasks.Dala.ScreenTaskTest do
       save_baseline: fn _device, "home" -> {:ok, "/tmp/home.png"} end
     })
 
-    output = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--baseline", "home", "--node", "emu-1"]) end)
+    output =
+      capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--baseline", "home", "--node", "emu-1"]) end)
+
     assert output =~ "Baseline \"home\" saved"
   end
 
@@ -40,22 +48,35 @@ defmodule Mix.Tasks.Dala.ScreenTaskTest do
     Application.put_env(:dala_dev, :screen_task_hooks, %{
       compare_baseline: fn _device, "home" -> {:ok, :match} end
     })
-    output = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--compare", "home", "--node", "emu-1"]) end)
+
+    output =
+      capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--compare", "home", "--node", "emu-1"]) end)
+
     assert output =~ "matches baseline"
 
     Application.put_env(:dala_dev, :screen_task_hooks, %{
       compare_baseline: fn _device, "home" -> {:error, :no_baseline} end
     })
-    output = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--compare", "home", "--node", "emu-1"]) end)
+
+    output =
+      capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--compare", "home", "--node", "emu-1"]) end)
+
     assert output =~ "No baseline named"
   end
 
   test "run/1 --record records video" do
     Application.put_env(:dala_dev, :screen_task_hooks, %{
-      record: fn _device, opts -> assert opts[:duration] == 5; {:ok, "/tmp/r.mp4"} end
+      record: fn _device, opts ->
+        assert opts[:duration] == 5
+        {:ok, "/tmp/r.mp4"}
+      end
     })
 
-    output = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--record", "--duration", "5", "--node", "emu-1"]) end)
+    output =
+      capture_io(fn ->
+        Mix.Tasks.Dala.Screen.run(["--record", "--duration", "5", "--node", "emu-1"])
+      end)
+
     assert output =~ "Recording saved to: /tmp/r.mp4"
   end
 
@@ -81,11 +102,18 @@ defmodule Mix.Tasks.Dala.ScreenTaskTest do
     parent = self()
 
     Application.put_env(:dala_dev, :screen_task_hooks, %{
-      live_preview: fn _dev, _opts -> send(parent, :preview_started); {:ok, self()} end,
+      live_preview: fn _dev, _opts ->
+        send(parent, :preview_started)
+        {:ok, self()}
+      end,
       sleep: fn -> send(parent, :slept) end
     })
 
-    output = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--preview", "--node", "emu-1", "--port", "6000"]) end)
+    output =
+      capture_io(fn ->
+        Mix.Tasks.Dala.Screen.run(["--preview", "--node", "emu-1", "--port", "6000"])
+      end)
+
     assert output =~ "Press Ctrl+C"
     assert_received :preview_started
     assert_received :slept
@@ -116,12 +144,17 @@ defmodule Mix.Tasks.Dala.ScreenTaskTest do
     out = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--capture", "--node", "emu-1"]) end)
     assert out =~ "Screenshot saved to"
 
-    out2 = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--capture", "--node", "emu-1", "--save-as", tmp]) end)
+    out2 =
+      capture_io(fn ->
+        Mix.Tasks.Dala.Screen.run(["--capture", "--node", "emu-1", "--save-as", tmp])
+      end)
+
     assert out2 =~ "Screenshot saved to"
 
     Application.put_env(:dala_dev, :screen_task_hooks, %{
       capture: fn _dev, _opts -> {:error, :adb_error} end
     })
+
     out3 = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--capture", "--node", "emu-1"]) end)
     assert out3 =~ "Failed to capture"
   end
@@ -133,7 +166,9 @@ defmodule Mix.Tasks.Dala.ScreenTaskTest do
       end
     })
 
-    out = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--compare", "home", "--node", "emu-1"]) end)
+    out =
+      capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--compare", "home", "--node", "emu-1"]) end)
+
     assert out =~ "differs from baseline"
     assert out =~ "baseline: a.png"
     assert out =~ "current:  b.png"
@@ -141,18 +176,25 @@ defmodule Mix.Tasks.Dala.ScreenTaskTest do
     Application.put_env(:dala_dev, :screen_task_hooks, %{
       compare_baseline: fn _dev, "home" -> {:error, :weird} end
     })
-    out2 = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--compare", "home", "--node", "emu-1"]) end)
+
+    out2 =
+      capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--compare", "home", "--node", "emu-1"]) end)
+
     assert out2 =~ "Failed to compare"
 
     Application.put_env(:dala_dev, :screen_task_hooks, %{
       save_baseline: fn _dev, "home" -> {:error, :disk_full} end
     })
-    out3 = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--baseline", "home", "--node", "emu-1"]) end)
+
+    out3 =
+      capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--baseline", "home", "--node", "emu-1"]) end)
+
     assert out3 =~ "Failed to save baseline"
 
     Application.put_env(:dala_dev, :screen_task_hooks, %{
       record: fn _dev, _opts -> {:error, :no_rec} end
     })
+
     out4 = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--record", "--node", "emu-1"]) end)
     assert out4 =~ "Failed to record"
   end

@@ -79,6 +79,7 @@ defmodule Mix.Tasks.Dala.Publish.Android do
     {opts, args, _} = DalaDev.CLI.parse(argv, switches: @switches)
 
     hooks = Application.get_env(:dala_dev, :publish_android_task_hooks, %{})
+
     unless File.dir?("android") do
       Mix.raise("No android/ directory found. Run from the root of a dala Android project.")
     end

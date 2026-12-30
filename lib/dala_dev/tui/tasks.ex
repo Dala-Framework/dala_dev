@@ -6,14 +6,35 @@ defmodule DalaDev.Tui.Tasks do
   that the user can browse and run from the TUI.
   """
 
-  defstruct [:name, :module, :description, :category, :args]
+  defstruct [
+    :name,
+    :module,
+    :description,
+    :category,
+    :args,
+    :mode,
+    :args_spec,
+    :confirm,
+    :shell_hint
+  ]
+
+  @type arg_spec :: %{
+          name: String.t(),
+          prompt: String.t(),
+          required: boolean(),
+          default: String.t() | nil
+        }
 
   @type t :: %__MODULE__{
           name: String.t(),
           module: atom(),
           description: String.t(),
           category: atom(),
-          args: [String.t()]
+          args: [String.t()],
+          mode: :inline | :shell_hint,
+          args_spec: [arg_spec()],
+          confirm: boolean(),
+          shell_hint: String.t() | nil
         }
 
   @doc """
@@ -22,210 +43,124 @@ defmodule DalaDev.Tui.Tasks do
   @spec list() :: [t()]
   def list do
     [
-      %__MODULE__{
-        name: "devices",
-        module: Mix.Tasks.Dala.Devices,
-        description: "List discovered Android and iOS devices",
-        category: :device,
-        args: []
-      },
-      %__MODULE__{
-        name: "emulators",
-        module: Mix.Tasks.Dala.Emulators,
-        description: "Manage and launch emulators/simulators",
-        category: :device,
-        args: []
-      },
-      %__MODULE__{
-        name: "deploy",
-        module: Mix.Tasks.Dala.Deploy,
-        description: "Deploy builds to connected devices",
-        category: :deploy,
-        args: []
-      },
-      %__MODULE__{
-        name: "push",
-        module: Mix.Tasks.Dala.Push,
-        description: "Hot-push changed BEAM modules",
-        category: :deploy,
-        args: []
-      },
-      %__MODULE__{
-        name: "connect",
-        module: Mix.Tasks.Dala.Connect,
-        description: "Connect to a running device session",
-        category: :deploy,
-        args: []
-      },
-      %__MODULE__{
-        name: "watch",
-        module: Mix.Tasks.Dala.Watch,
-        description: "Auto-push BEAMs on file save",
-        category: :deploy,
-        args: []
-      },
-      %__MODULE__{
-        name: "screen",
-        module: Mix.Tasks.Dala.Screen,
-        description: "Capture screenshots, record video",
-        category: :device,
-        args: []
-      },
-      %__MODULE__{
-        name: "doctor",
-        module: Mix.Tasks.Dala.Doctor,
-        description: "Diagnose setup and configuration issues",
-        category: :diagnostics,
-        args: []
-      },
-      %__MODULE__{
-        name: "install",
-        module: Mix.Tasks.Dala.Install,
-        description: "First-run setup: OTP runtime, icons, dala.exs",
-        category: :setup,
-        args: []
-      },
-      %__MODULE__{
-        name: "enable",
-        module: Mix.Tasks.Dala.Enable,
-        description: "Enable optional Dala features",
-        category: :setup,
-        args: []
-      },
-      %__MODULE__{
-        name: "icon",
-        module: Mix.Tasks.Dala.Icon,
-        description: "Regenerate app icons from source image",
-        category: :setup,
-        args: []
-      },
-      %__MODULE__{
-        name: "provision",
-        module: Mix.Tasks.Dala.Provision,
-        description: "Handle iOS provisioning profiles",
-        category: :setup,
-        args: []
-      },
-      %__MODULE__{
-        name: "release",
-        module: Mix.Tasks.Dala.Release,
-        description: "Build signed iOS .ipa",
-        category: :release,
-        args: []
-      },
-      %__MODULE__{
-        name: "release.android",
-        module: Mix.Tasks.Dala.Release.Android,
-        description: "Build signed Android .aab",
-        category: :release,
-        args: []
-      },
-      %__MODULE__{
-        name: "publish",
-        module: Mix.Tasks.Dala.Publish,
-        description: "Upload .ipa to App Store / TestFlight",
-        category: :release,
-        args: []
-      },
-      %__MODULE__{
-        name: "publish.android",
-        module: Mix.Tasks.Dala.Publish.Android,
-        description: "Upload .aab to Google Play Console",
-        category: :release,
-        args: []
-      },
-      %__MODULE__{
-        name: "server",
-        module: Mix.Tasks.Dala.Server,
-        description: "Start dev dashboard (Phoenix, :4040)",
-        category: :dev,
-        args: []
-      },
-      %__MODULE__{
-        name: "web",
-        module: Mix.Tasks.Dala.Web,
-        description: "Start comprehensive web UI",
-        category: :dev,
-        args: []
-      },
-      %__MODULE__{
-        name: "debug",
-        module: Mix.Tasks.Dala.Debug,
-        description: "Interactive debugging for dala nodes",
-        category: :dev,
-        args: []
-      },
-      %__MODULE__{
-        name: "observer",
-        module: Mix.Tasks.Dala.Observer,
-        description: "Web-based Observer for remote nodes",
-        category: :dev,
-        args: []
-      },
-      %__MODULE__{
-        name: "logs",
-        module: Mix.Tasks.Dala.Logs,
-        description: "Collect and stream logs from devices",
-        category: :dev,
-        args: []
-      },
-      %__MODULE__{
-        name: "trace",
-        module: Mix.Tasks.Dala.Trace,
-        description: "Distributed tracing for dala clusters",
-        category: :dev,
-        args: []
-      },
-      %__MODULE__{
-        name: "bench",
-        module: Mix.Tasks.Dala.Bench,
-        description: "Run performance benchmarks",
-        category: :dev,
-        args: []
-      },
-      %__MODULE__{
-        name: "cache",
-        module: Mix.Tasks.Dala.Cache,
-        description: "Show or clear machine-wide caches",
-        category: :diagnostics,
-        args: []
-      },
-      %__MODULE__{
-        name: "routes",
-        module: Mix.Tasks.Dala.Routes,
-        description: "Validate navigation destinations",
-        category: :diagnostics,
-        args: []
-      },
-      %__MODULE__{
-        name: "push_file",
-        module: Mix.Tasks.Dala.PushFile,
-        description: "Push file or directory to devices",
-        category: :file,
-        args: []
-      },
-      %__MODULE__{
-        name: "pull_file",
-        module: Mix.Tasks.Dala.PullFile,
-        description: "Pull file or directory from device",
-        category: :file,
-        args: []
-      },
-      %__MODULE__{
-        name: "sync",
-        module: Mix.Tasks.Dala.Sync,
-        description: "Sync local directory with device",
-        category: :file,
-        args: []
-      },
-      %__MODULE__{
-        name: "file_ls",
-        module: Mix.Tasks.Dala.FileLs,
-        description: "List files on connected device",
-        category: :file,
-        args: []
-      }
+      task("devices", Mix.Tasks.Dala.Devices, "List discovered Android and iOS devices", :device),
+      task(
+        "emulators",
+        Mix.Tasks.Dala.Emulators,
+        "Manage and launch emulators/simulators",
+        :device
+      ),
+      task("deploy", Mix.Tasks.Dala.Deploy, "Deploy builds to connected devices", :deploy,
+        confirm: true
+      ),
+      task("push", Mix.Tasks.Dala.Push, "Hot-push changed BEAM modules", :deploy, confirm: true),
+      task("connect", Mix.Tasks.Dala.Connect, "Connect to a running device session", :deploy),
+      task("watch", Mix.Tasks.Dala.Watch, "Auto-push BEAMs on file save", :deploy,
+        mode: :shell_hint,
+        shell_hint: "mix dala.watch (long-running watcher; run in a normal shell)"
+      ),
+      task("screen", Mix.Tasks.Dala.Screen, "Capture screenshots, record video", :device),
+      task(
+        "doctor",
+        Mix.Tasks.Dala.Doctor,
+        "Diagnose setup and configuration issues",
+        :diagnostics
+      ),
+      task(
+        "install",
+        Mix.Tasks.Dala.Install,
+        "First-run setup: OTP runtime, icons, dala.exs",
+        :setup,
+        confirm: true
+      ),
+      task("enable", Mix.Tasks.Dala.Enable, "Enable optional Dala features", :setup,
+        args_spec: [arg("feature", "Feature name (e.g. camera)", true)]
+      ),
+      task("icon", Mix.Tasks.Dala.Icon, "Regenerate app icons from source image", :setup),
+      task("provision", Mix.Tasks.Dala.Provision, "Handle iOS provisioning profiles", :setup),
+      task("release", Mix.Tasks.Dala.Release, "Build signed iOS .ipa", :release, confirm: true),
+      task(
+        "release.android",
+        Mix.Tasks.Dala.Release.Android,
+        "Build signed Android .aab",
+        :release,
+        confirm: true
+      ),
+      task("publish", Mix.Tasks.Dala.Publish, "Upload .ipa to App Store / TestFlight", :release,
+        confirm: true
+      ),
+      task(
+        "publish.android",
+        Mix.Tasks.Dala.Publish.Android,
+        "Upload .aab to Google Play Console",
+        :release,
+        confirm: true
+      ),
+      task("server", Mix.Tasks.Dala.Server, "Start dev dashboard (Phoenix, :4040)", :dev,
+        mode: :shell_hint,
+        shell_hint: "mix dala.server (long-running server; run in a normal shell)"
+      ),
+      task("web", Mix.Tasks.Dala.Web, "Start comprehensive web UI", :dev,
+        mode: :shell_hint,
+        shell_hint: "mix dala.web (long-running server; run in a normal shell)"
+      ),
+      task("debug", Mix.Tasks.Dala.Debug, "Interactive debugging for dala nodes", :dev,
+        mode: :shell_hint,
+        shell_hint: "mix dala.debug (interactive; run in a normal shell)"
+      ),
+      task("observer", Mix.Tasks.Dala.Observer, "Web-based Observer for remote nodes", :dev,
+        mode: :shell_hint,
+        shell_hint: "mix dala.observer (interactive/long-running; run in a normal shell)"
+      ),
+      task("logs", Mix.Tasks.Dala.Logs, "Collect and stream logs from devices", :dev),
+      task("trace", Mix.Tasks.Dala.Trace, "Distributed tracing for dala clusters", :dev),
+      task("bench", Mix.Tasks.Dala.Bench, "Run performance benchmarks", :dev,
+        mode: :shell_hint,
+        shell_hint: "mix dala.bench (may be long-running; run in a normal shell)"
+      ),
+      task("cache", Mix.Tasks.Dala.Cache, "Show or clear machine-wide caches", :diagnostics),
+      task("routes", Mix.Tasks.Dala.Routes, "Validate navigation destinations", :diagnostics),
+      task("push_file", Mix.Tasks.Dala.PushFile, "Push file or directory to devices", :file,
+        args_spec: [
+          arg("local_path", "Local file/directory path", true),
+          arg("remote_path", "Remote destination path", false)
+        ]
+      ),
+      task("pull_file", Mix.Tasks.Dala.PullFile, "Pull file or directory from device", :file,
+        args_spec: [
+          arg("remote_path", "Remote path on device", true),
+          arg("local_path", "Local destination path", false)
+        ]
+      ),
+      task("sync", Mix.Tasks.Dala.Sync, "Sync local directory with device", :file,
+        args_spec: [
+          arg("local_path", "Local directory path", true),
+          arg("remote_path", "Remote directory path", true)
+        ],
+        confirm: true
+      ),
+      task("file_ls", Mix.Tasks.Dala.FileLs, "List files on connected device", :file,
+        args_spec: [arg("remote_path", "Remote path to list (default .)", false)]
+      )
     ]
+  end
+
+  defp task(name, module, description, category, opts \\ []) do
+    %__MODULE__{
+      name: name,
+      module: module,
+      description: description,
+      category: category,
+      args: [],
+      mode: Keyword.get(opts, :mode, :inline),
+      args_spec: Keyword.get(opts, :args_spec, []),
+      confirm: Keyword.get(opts, :confirm, false),
+      shell_hint: Keyword.get(opts, :shell_hint)
+    }
+  end
+
+  defp arg(name, prompt, required, default \\ nil) do
+    %{name: name, prompt: prompt, required: required, default: default}
   end
 
   @doc """
@@ -267,5 +202,11 @@ defmodule DalaDev.Tui.Tasks do
       :file -> "File Transfer"
       _ -> Atom.to_string(category)
     end
+  end
+
+  @doc "Human command preview for a task and args."
+  @spec command_preview(t(), [String.t()]) :: String.t()
+  def command_preview(%__MODULE__{name: name}, args \\ []) do
+    Enum.join(["mix", "dala.#{name}" | args], " ")
   end
 end

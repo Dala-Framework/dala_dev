@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-30
+
+### Added
+
+- Interactive TUI workflows for running tasks, deploying to selected devices, inspecting remote nodes, and starting/stopping device log streams with managed background jobs and explicit status/cancellation states.
+- TUI task argument/confirmation prompts, a scrollable bounded output buffer, mouse click/scroll support, and improved keyboard/modal navigation.
+- New TUI modules for input mapping, layout/hit-testing, output buffering, and async job execution (`DalaDev.Tui.Input`, `DalaDev.Tui.Layout`, `DalaDev.Tui.OutputBuffer`, `DalaDev.Tui.Runner`).
+
+### Changed
+
+- TUI refresh, inspection, and device actions now run asynchronously to keep the interface responsive during slow operations.
+- Updated TUI help/footer text, module docs, and `guides/tui.md` to reflect the new interaction model.
+
 ## [0.6.1] - 2026-12-28
 
 ### Added

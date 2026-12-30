@@ -4,7 +4,13 @@ defmodule Mix.Tasks.Dala.WatchTaskTest do
 
   setup do
     prev = Application.get_env(:dala_dev, :watch_task_hooks)
-    on_exit(fn -> if prev, do: Application.put_env(:dala_dev, :watch_task_hooks, prev), else: Application.delete_env(:dala_dev, :watch_task_hooks) end)
+
+    on_exit(fn ->
+      if prev,
+        do: Application.put_env(:dala_dev, :watch_task_hooks, prev),
+        else: Application.delete_env(:dala_dev, :watch_task_hooks)
+    end)
+
     :ok
   end
 
@@ -14,7 +20,10 @@ defmodule Mix.Tasks.Dala.WatchTaskTest do
 
     Application.put_env(:dala_dev, :watch_task_hooks, %{
       connect: fn _ -> [:n1@host] end,
-      recompile: fn -> send(parent, :recompiled); :ok end,
+      recompile: fn ->
+        send(parent, :recompiled)
+        :ok
+      end,
       push_all: fn _ -> {2, []} end,
       snapshot_sources: fn -> sources end,
       sleep: fn _ -> :ok end,
@@ -50,6 +59,7 @@ defmodule Mix.Tasks.Dala.WatchTaskTest do
   test "run/1 reports changed files and push results" do
     # first snapshot returns old, second (in loop) returns changed
     call = :counters.new(1, [])
+
     Application.put_env(:dala_dev, :watch_task_hooks, %{
       connect: fn _ -> [:n1@host] end,
       recompile: fn -> :ok end,
@@ -66,12 +76,15 @@ defmodule Mix.Tasks.Dala.WatchTaskTest do
       push_changed_detailed: fn _, _ -> {1, [], [Foo]} end
     })
 
-    output = capture_io(fn -> Mix.Tasks.Dala.Watch.run(["--debounce", "0", "--interval", "0"]) end)
+    output =
+      capture_io(fn -> Mix.Tasks.Dala.Watch.run(["--debounce", "0", "--interval", "0"]) end)
+
     assert output =~ "file(s) changed" or output =~ "module(s)"
   end
 
   test "run/1 reports compile/no new beams and failures" do
     call = :counters.new(1, [])
+
     Application.put_env(:dala_dev, :watch_task_hooks, %{
       connect: fn _ -> [:n1@host] end,
       recompile: fn -> :ok end,

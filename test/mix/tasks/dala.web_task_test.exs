@@ -5,11 +5,13 @@ defmodule Mix.Tasks.Dala.WebTaskTest do
 
   setup do
     prev = Application.get_env(:dala_dev, :web_task_hooks)
+
     on_exit(fn ->
       if prev,
         do: Application.put_env(:dala_dev, :web_task_hooks, prev),
         else: Application.delete_env(:dala_dev, :web_task_hooks)
     end)
+
     :ok
   end
 
@@ -19,8 +21,14 @@ defmodule Mix.Tasks.Dala.WebTaskTest do
     Application.put_env(:dala_dev, :web_task_hooks, %{
       lan_ip: fn -> {10, 0, 0, 5} end,
       ensure_deps: fn -> send(parent, :deps_ok) end,
-      ensure_started: fn app -> send(parent, {:started, app}); {:ok, []} end,
-      start_supervisor: fn children, opts -> send(parent, {:supervisor, opts[:name], length(children)}); {:ok, self()} end,
+      ensure_started: fn app ->
+        send(parent, {:started, app})
+        {:ok, []}
+      end,
+      start_supervisor: fn children, opts ->
+        send(parent, {:supervisor, opts[:name], length(children)})
+        {:ok, self()}
+      end,
       attach_logger: fn -> send(parent, :logger_attached) end,
       open_browser: fn url -> send(parent, {:browser, url}) end,
       render_qr: fn url -> "QR:#{url}" end,

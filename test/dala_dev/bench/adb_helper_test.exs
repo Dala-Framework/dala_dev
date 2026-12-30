@@ -5,6 +5,7 @@ defmodule DalaDev.Bench.ADBHelperTest do
 
   setup do
     prev = Application.get_env(:dala_dev, :adb_cmd)
+
     on_exit(fn ->
       if prev,
         do: Application.put_env(:dala_dev, :adb_cmd, prev),
@@ -31,7 +32,8 @@ defmodule DalaDev.Bench.ADBHelperTest do
       {"List of devices attached\n\n", 0}
     end)
 
-    assert {:error, "no Android device detected (adb devices returned empty)"} = ADBHelper.check_device(nil)
+    assert {:error, "no Android device detected (adb devices returned empty)"} =
+             ADBHelper.check_device(nil)
   end
 
   test "check_specific_device reports state" do
@@ -51,7 +53,17 @@ defmodule DalaDev.Bench.ADBHelperTest do
   end
 
   test "check_app_installed/2 detects package" do
-    Application.put_env(:dala_dev, :adb_cmd, fn "adb", ["-s", "S1", "shell", "pm", "list", "packages", "com.app"], _opts ->
+    Application.put_env(:dala_dev, :adb_cmd, fn "adb",
+                                                [
+                                                  "-s",
+                                                  "S1",
+                                                  "shell",
+                                                  "pm",
+                                                  "list",
+                                                  "packages",
+                                                  "com.app"
+                                                ],
+                                                _opts ->
       {"package:com.app\n", 0}
     end)
 
@@ -59,7 +71,17 @@ defmodule DalaDev.Bench.ADBHelperTest do
   end
 
   test "check_app_installed/2 reports missing package" do
-    Application.put_env(:dala_dev, :adb_cmd, fn "adb", ["-s", "S1", "shell", "pm", "list", "packages", "com.app"], _opts ->
+    Application.put_env(:dala_dev, :adb_cmd, fn "adb",
+                                                [
+                                                  "-s",
+                                                  "S1",
+                                                  "shell",
+                                                  "pm",
+                                                  "list",
+                                                  "packages",
+                                                  "com.app"
+                                                ],
+                                                _opts ->
       {"", 0}
     end)
 
@@ -68,7 +90,9 @@ defmodule DalaDev.Bench.ADBHelperTest do
   end
 
   test "battery_level/1 parses level" do
-    Application.put_env(:dala_dev, :adb_cmd, fn "adb", ["-s", "S1", "shell", "dumpsys", "battery"], _opts ->
+    Application.put_env(:dala_dev, :adb_cmd, fn "adb",
+                                                ["-s", "S1", "shell", "dumpsys", "battery"],
+                                                _opts ->
       {"level: 87\nscale: 100\n", 0}
     end)
 
@@ -76,21 +100,28 @@ defmodule DalaDev.Bench.ADBHelperTest do
   end
 
   test "battery_level/1 errors on missing level" do
-    Application.put_env(:dala_dev, :adb_cmd, fn "adb", ["-s", "S1", "shell", "dumpsys", "battery"], _opts ->
+    Application.put_env(:dala_dev, :adb_cmd, fn "adb",
+                                                ["-s", "S1", "shell", "dumpsys", "battery"],
+                                                _opts ->
       {"nope", 0}
     end)
 
-    assert {:error, "adb battery: no level field in dumpsys output"} = ADBHelper.battery_level("S1")
+    assert {:error, "adb battery: no level field in dumpsys output"} =
+             ADBHelper.battery_level("S1")
   end
 
   test "app_pid/2 returns pid and handles dead app" do
-    Application.put_env(:dala_dev, :adb_cmd, fn "adb", ["-s", "S1", "shell", "pidof", "com.app"], _opts ->
+    Application.put_env(:dala_dev, :adb_cmd, fn "adb",
+                                                ["-s", "S1", "shell", "pidof", "com.app"],
+                                                _opts ->
       {"1234\n", 0}
     end)
 
     assert {:ok, "1234"} = ADBHelper.app_pid("S1", "com.app")
 
-    Application.put_env(:dala_dev, :adb_cmd, fn "adb", ["-s", "S1", "shell", "pidof", "com.app"], _opts ->
+    Application.put_env(:dala_dev, :adb_cmd, fn "adb",
+                                                ["-s", "S1", "shell", "pidof", "com.app"],
+                                                _opts ->
       {"", 0}
     end)
 
@@ -99,9 +130,14 @@ defmodule DalaDev.Bench.ADBHelperTest do
 
   test "device_ok?/1 and wifi helpers" do
     Application.put_env(:dala_dev, :adb_cmd, fn
-      "adb", ["-s", "S1", "shell", "echo", "ok"], _opts -> {"ok", 0}
-      "adb", ["-s", "S1", "tcpip", "5555"], _opts -> {"restarting in TCP mode port: 5555", 0}
-      "adb", ["-s", "S1", "shell", "ip", "route", "get", "1.1.1.1"], _opts -> {"1.1.1.1 via 192.168.1.1 dev wlan0 src 192.168.1.55 uid 0\n", 0}
+      "adb", ["-s", "S1", "shell", "echo", "ok"], _opts ->
+        {"ok", 0}
+
+      "adb", ["-s", "S1", "tcpip", "5555"], _opts ->
+        {"restarting in TCP mode port: 5555", 0}
+
+      "adb", ["-s", "S1", "shell", "ip", "route", "get", "1.1.1.1"], _opts ->
+        {"1.1.1.1 via 192.168.1.1 dev wlan0 src 192.168.1.55 uid 0\n", 0}
     end)
 
     assert ADBHelper.device_ok?("S1")

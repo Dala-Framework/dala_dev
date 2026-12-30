@@ -56,7 +56,9 @@ defmodule DalaDev.Discovery.IOS.ControlTest do
     assert {"terminated\n", 0} =
              Control.terminate_app("UDID-2", "com.example.app", exec: exec)
 
-    assert [{ "xcrun", ["simctl", "terminate", "UDID-2", "com.example.app"], opts}] = collect_cmds()
+    assert [{"xcrun", ["simctl", "terminate", "UDID-2", "com.example.app"], opts}] =
+             collect_cmds()
+
     assert opts[:stderr_to_stdout] == true
   end
 
@@ -86,12 +88,17 @@ defmodule DalaDev.Discovery.IOS.ControlTest do
 
     cmds = collect_cmds()
     # first: process listing
-    assert [{"xcrun", ["devicectl", "device", "info", "processes", "--device", "DEV-1"], _} | rest] = cmds
+    assert [
+             {"xcrun", ["devicectl", "device", "info", "processes", "--device", "DEV-1"], _}
+             | rest
+           ] = cmds
 
     # should terminate pid 101 and 303 but not 202 (target)
     terminated_pids =
       rest
-      |> Enum.filter(fn {_, args, _} -> Enum.take(args, 4) == ["devicectl", "device", "process", "terminate"] end)
+      |> Enum.filter(fn {_, args, _} ->
+        Enum.take(args, 4) == ["devicectl", "device", "process", "terminate"]
+      end)
       |> Enum.map(fn {_, args, _} -> Enum.at(args, 7) end)
 
     assert Enum.sort(terminated_pids) == ["101", "303"]
@@ -119,7 +126,27 @@ defmodule DalaDev.Discovery.IOS.ControlTest do
     cmds = collect_cmds()
     assert length(cmds) == 2
 
-    assert {"xcrun", ["simctl", "spawn", "SIM-1", "defaults", "write", "com.apple.Accessibility", "VoiceOverTouchEnabled", "-bool", "YES"], _} = Enum.at(cmds, 0)
-    assert {"xcrun", ["simctl", "spawn", "SIM-1", "notifyutil", "-p", "com.apple.accessibility.voiceover.status.changed"], _} = Enum.at(cmds, 1)
+    assert {"xcrun",
+            [
+              "simctl",
+              "spawn",
+              "SIM-1",
+              "defaults",
+              "write",
+              "com.apple.Accessibility",
+              "VoiceOverTouchEnabled",
+              "-bool",
+              "YES"
+            ], _} = Enum.at(cmds, 0)
+
+    assert {"xcrun",
+            [
+              "simctl",
+              "spawn",
+              "SIM-1",
+              "notifyutil",
+              "-p",
+              "com.apple.accessibility.voiceover.status.changed"
+            ], _} = Enum.at(cmds, 1)
   end
 end

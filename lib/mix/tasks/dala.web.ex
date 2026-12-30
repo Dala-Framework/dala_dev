@@ -92,7 +92,7 @@ defmodule Mix.Tasks.Dala.Web do
 
     # Configure the endpoint
     configure_endpoint(port)
-    lan_ip = (Map.get(hooks, :lan_ip, &DalaDev.Network.lan_ip/0)).()
+    lan_ip = Map.get(hooks, :lan_ip, &DalaDev.Network.lan_ip/0).()
 
     # Start required applications
     ensure_deps = Map.get(hooks, :ensure_deps, &DalaDev.ServerDeps.ensure_available!/0)
@@ -114,7 +114,11 @@ defmodule Mix.Tasks.Dala.Web do
       {Task.Supervisor, name: DalaDev.Server.TaskSupervisor}
     ]
 
-    start_supervisor = Map.get(hooks, :start_supervisor, fn children, opts -> Supervisor.start_link(children, opts) end)
+    start_supervisor =
+      Map.get(hooks, :start_supervisor, fn children, opts ->
+        Supervisor.start_link(children, opts)
+      end)
+
     {:ok, sup} =
       start_supervisor.(children, strategy: :one_for_one, name: DalaDev.Server.Supervisor)
 
@@ -152,11 +156,13 @@ defmodule Mix.Tasks.Dala.Web do
 
     # Open browser if requested
     browser = Map.get(hooks, :open_browser, &open_browser/1)
+
     if open_browser? do
       browser.(local_url)
     end
 
     started? = Map.get(hooks, :iex_started?, &IEx.started?/0)
+
     if started?.() do
       Process.unlink(sup)
       DalaDev.Output.success("IEx ready.")

@@ -24,11 +24,29 @@ defmodule Mix.Tasks.Dala.DevicesTaskTest do
 
   test "prints android and ios devices and hints" do
     Process.put(:dala_devices_android_lister, fn ->
-      [%Device{serial: "emulator-5554", name: "Pixel", platform: :android, type: :emulator, status: :connected, version: "14"}]
+      [
+        %Device{
+          serial: "emulator-5554",
+          name: "Pixel",
+          platform: :android,
+          type: :emulator,
+          status: :connected,
+          version: "14"
+        }
+      ]
     end)
 
     Process.put(:dala_devices_ios_lister, fn ->
-      [%Device{serial: "UDID-1", name: "iPhone 16", platform: :ios, type: :simulator, status: :booted, version: "18.0"}]
+      [
+        %Device{
+          serial: "UDID-1",
+          name: "iPhone 16",
+          platform: :ios,
+          type: :simulator,
+          status: :booted,
+          version: "18.0"
+        }
+      ]
     end)
 
     output = capture_io(fn -> Mix.Tasks.Dala.Devices.run([]) end)
@@ -52,11 +70,28 @@ defmodule Mix.Tasks.Dala.DevicesTaskTest do
 
   test "prints bench hints for physical devices" do
     Process.put(:dala_devices_android_lister, fn ->
-      [%Device{serial: "ABC123", name: "Phone", platform: :android, type: :physical, status: :connected}]
+      [
+        %Device{
+          serial: "ABC123",
+          name: "Phone",
+          platform: :android,
+          type: :physical,
+          status: :connected
+        }
+      ]
     end)
 
     Process.put(:dala_devices_ios_lister, fn ->
-      [%Device{serial: "UDID-P", name: "iPhone", platform: :ios, type: :physical, status: :connected, host_ip: "192.168.1.10"}]
+      [
+        %Device{
+          serial: "UDID-P",
+          name: "iPhone",
+          platform: :ios,
+          type: :physical,
+          status: :connected,
+          host_ip: "192.168.1.10"
+        }
+      ]
     end)
 
     output = capture_io(fn -> Mix.Tasks.Dala.Devices.run([]) end)

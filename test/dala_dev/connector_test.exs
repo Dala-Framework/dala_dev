@@ -92,43 +92,58 @@ defmodule DalaDev.ConnectorTest do
     end
   end
 
-
   describe "connect_all/1" do
     test "returns empty when no devices discovered" do
       assert {[], []} = Connector.connect_all(discover: fn -> [] end)
     end
 
     test "connects discovered devices with injected hooks" do
-      device = %DalaDev.Device{serial: "S1", name: "Phone", platform: :android, type: :device, status: :connected}
+      device = %DalaDev.Device{
+        serial: "S1",
+        name: "Phone",
+        platform: :android,
+        type: :device,
+        status: :connected
+      }
+
       tunneled = %{device | dist_port: 9100, node: :"app@127.0.0.1"}
 
-      {connected, failed} = Connector.connect_all(
-        discover: fn -> [device] end,
-        setup_tunnels: fn [_] -> {[tunneled], []} end,
-        kill_stale_fn: fn _ -> :ok end,
-        restart_app: fn _ -> :ok end,
-        ensure_dist: fn _cookie -> :ok end,
-        enable_accessibility: fn _ -> :ok end,
-        wait_for_nodes: fn [_], _cookie -> {[tunneled], []} end
-      )
+      {connected, failed} =
+        Connector.connect_all(
+          discover: fn -> [device] end,
+          setup_tunnels: fn [_] -> {[tunneled], []} end,
+          kill_stale_fn: fn _ -> :ok end,
+          restart_app: fn _ -> :ok end,
+          ensure_dist: fn _cookie -> :ok end,
+          enable_accessibility: fn _ -> :ok end,
+          wait_for_nodes: fn [_], _cookie -> {[tunneled], []} end
+        )
 
       assert [^tunneled] = connected
       assert failed == []
     end
 
     test "reports failed tunnels and nodes" do
-      device = %DalaDev.Device{serial: "S2", name: "Bad", platform: :ios, type: :simulator, status: :connected}
+      device = %DalaDev.Device{
+        serial: "S2",
+        name: "Bad",
+        platform: :ios,
+        type: :simulator,
+        status: :connected
+      }
+
       failed_t = %{device | status: :error, error: "nope"}
 
-      {connected, failed} = Connector.connect_all(
-        discover: fn -> [device] end,
-        setup_tunnels: fn [_] -> {[], [failed_t]} end,
-        kill_stale_fn: fn _ -> :ok end,
-        restart_app: fn _ -> :ok end,
-        ensure_dist: fn _cookie -> :ok end,
-        enable_accessibility: fn _ -> :ok end,
-        wait_for_nodes: fn [], _cookie -> {[], []} end
-      )
+      {connected, failed} =
+        Connector.connect_all(
+          discover: fn -> [device] end,
+          setup_tunnels: fn [_] -> {[], [failed_t]} end,
+          kill_stale_fn: fn _ -> :ok end,
+          restart_app: fn _ -> :ok end,
+          ensure_dist: fn _cookie -> :ok end,
+          enable_accessibility: fn _ -> :ok end,
+          wait_for_nodes: fn [], _cookie -> {[], []} end
+        )
 
       assert connected == []
       assert [%{serial: "S2"}] = failed
@@ -159,17 +174,19 @@ defmodule DalaDev.ConnectorTest do
 
       Process.put(:dala_tunnel_adb, fn _args, _opts -> {:ok, ""} end)
       Process.put(:dala_android_discovery_adb, fn _args, _opts -> {:ok, ""} end)
+
       Process.put(:dala_connector_sys_cmd, fn
         "pgrep", _args, _opts -> {"", 1}
       end)
 
       tunneled = %{device | dist_port: 9100, status: :tunneled, node: :"app_android_x@127.0.0.1"}
 
-      {connected, failed} = Connector.connect_all(
-        discover: fn -> [device] end,
-        ensure_dist: fn _cookie -> :ok end,
-        wait_for_nodes: fn [_], _cookie -> {[tunneled], []} end
-      )
+      {connected, failed} =
+        Connector.connect_all(
+          discover: fn -> [device] end,
+          ensure_dist: fn _cookie -> :ok end,
+          wait_for_nodes: fn [_], _cookie -> {[tunneled], []} end
+        )
 
       assert [%{serial: "S1", dist_port: 9100}] = connected
       assert failed == []
@@ -200,7 +217,8 @@ defmodule DalaDev.ConnectorTest do
 
     Process.put(:dala_connector_sys_cmd, fn
       "pgrep", _args, _opts ->
-        {"123 /Library/Devices/AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA/data/App\n456 /Library/Devices/BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB/data/App\n", 0}
+        {"123 /Library/Devices/AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA/data/App\n456 /Library/Devices/BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB/data/App\n",
+         0}
 
       "kill", args, _opts ->
         send(parent, {:killed, args})
@@ -208,16 +226,17 @@ defmodule DalaDev.ConnectorTest do
     end)
 
     capture_io(fn ->
-      {connected, failed} = Connector.connect_all(
-        discover: fn -> [android_unauth, sim] end,
-        setup_tunnels: fn [_android, _sim] -> {[tunneled], [android_unauth]} end,
-        restart_app: fn _ -> :ok end,
-        ensure_dist: fn _ -> :ok end,
-        enable_accessibility: fn _ -> :ok end,
-        wait_for_nodes: fn [_], _ ->
-          {[], [%{tunneled | status: :error, error: "timed out waiting"}]}
-        end
-      )
+      {connected, failed} =
+        Connector.connect_all(
+          discover: fn -> [android_unauth, sim] end,
+          setup_tunnels: fn [_android, _sim] -> {[tunneled], [android_unauth]} end,
+          restart_app: fn _ -> :ok end,
+          ensure_dist: fn _ -> :ok end,
+          enable_accessibility: fn _ -> :ok end,
+          wait_for_nodes: fn [_], _ ->
+            {[], [%{tunneled | status: :error, error: "timed out waiting"}]}
+          end
+        )
 
       send(parent, {:result, connected, failed})
     end)

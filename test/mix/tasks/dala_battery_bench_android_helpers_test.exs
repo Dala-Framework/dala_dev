@@ -71,7 +71,6 @@ defmodule Mix.Tasks.Dala.BatteryBenchAndroidHelpersTest do
     end
   end
 
-
   describe "run/1 --dry-run" do
     import ExUnit.CaptureIO
 
@@ -92,7 +91,12 @@ defmodule Mix.Tasks.Dala.BatteryBenchAndroidHelpersTest do
       output =
         capture_io(fn ->
           assert catch_exit(
-                   Mix.Tasks.Dala.BatteryBenchAndroid.run(["--dry-run", "--preset", "sbwt", "--no-build"])
+                   Mix.Tasks.Dala.BatteryBenchAndroid.run([
+                     "--dry-run",
+                     "--preset",
+                     "sbwt",
+                     "--no-build"
+                   ])
                  ) == :normal
         end)
 
@@ -102,7 +106,9 @@ defmodule Mix.Tasks.Dala.BatteryBenchAndroidHelpersTest do
 
     test "bad preset raises during dry-run" do
       assert_raise Mix.Error, fn ->
-        capture_io(fn -> Mix.Tasks.Dala.BatteryBenchAndroid.run(["--dry-run", "--preset", "bogus"]) end)
+        capture_io(fn ->
+          Mix.Tasks.Dala.BatteryBenchAndroid.run(["--dry-run", "--preset", "bogus"])
+        end)
       end
     end
   end

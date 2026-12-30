@@ -36,14 +36,23 @@ defmodule DalaDev.Server.DevicePollerTest do
     Application.put_env(:dala_dev, :device_poller_macos?, fn -> true end)
 
     Application.put_env(:dala_dev, :device_poller_cmd, fn
-      "adb", ["-s", "A1", "shell", "dumpsys battery"], _ -> {"level: 55\n", 0}
-      "adb", ["-s", "A1", "shell", "pidof $(pm list packages -3 | head -1 | cut -d: -f2)"], _ -> {"999\n", 0}
+      "adb", ["-s", "A1", "shell", "dumpsys battery"], _ ->
+        {"level: 55\n", 0}
+
+      "adb", ["-s", "A1", "shell", "pidof $(pm list packages -3 | head -1 | cut -d: -f2)"], _ ->
+        {"999\n", 0}
     end)
 
     {:ok, state} = DevicePoller.init([])
-    assert [%{serial: "A1", battery: 55, beam_running: true}, %{serial: "I1", battery: nil, beam_running: nil}] = state.devices
 
-    assert {:reply, devices, ^state} = DevicePoller.handle_call(:get_devices, {self(), make_ref()}, state)
+    assert [
+             %{serial: "A1", battery: 55, beam_running: true},
+             %{serial: "I1", battery: nil, beam_running: nil}
+           ] = state.devices
+
+    assert {:reply, devices, ^state} =
+             DevicePoller.handle_call(:get_devices, {self(), make_ref()}, state)
+
     assert length(devices) == 2
   end
 

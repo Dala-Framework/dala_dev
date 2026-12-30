@@ -19,12 +19,16 @@ The TUI auto-discovers Android/iOS devices and connected Erlang nodes.
 | `j`/`k` or `↑`/`↓` | Move selection |
 | `h`/`l` or `←`/`→` | Focus nav/detail panel |
 | `Tab` / `1`-`4` | Switch tabs (Devices/Tasks/Output/Debug) |
-| `Enter` | Select item |
-| `r` | Refresh devices |
-| `d` / `s` | Deploy / stream logs (Devices tab) |
-| `i` | Inspect selected node (Debug tab) |
+| `Enter` | Select item / run task (prompts for args/confirmation when needed) |
+| `r` | Refresh devices/remotes (async) |
+| `d` | Deploy to selected device (confirmation) |
+| `s` | Start/stop device log stream |
+| `i` | Inspect selected node (async) |
+| `PgUp`/`PgDn` | Scroll output/logs |
+| `x` | Clear output view |
+| `Esc` | Close prompt/help or stop active stream/cancel action |
 | `?` | Help overlay |
-| `q` | Quit |
+| `q` / `Ctrl+C` | Quit |
 
 ## Panels / features
 

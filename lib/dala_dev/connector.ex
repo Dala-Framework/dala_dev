@@ -65,7 +65,9 @@ defmodule DalaDev.Connector do
       # Activate accessibility on iOS simulators so ui_tree() returns elements.
       # SwiftUI lazily populates its a11y tree; this one-time activation persists
       # for the simulator session (survives app restarts).
-      enable_ax = Keyword.get(opts, :enable_accessibility, fn d -> IOS.enable_accessibility(d.serial) end)
+      enable_ax =
+        Keyword.get(opts, :enable_accessibility, fn d -> IOS.enable_accessibility(d.serial) end)
+
       tunneled
       |> Enum.filter(&(&1.platform == :ios))
       |> Enum.each(enable_ax)

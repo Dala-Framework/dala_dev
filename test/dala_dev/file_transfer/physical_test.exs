@@ -10,7 +10,14 @@ defmodule DalaDev.FileTransfer.PhysicalTest do
   end
 
   test "push returns error when local path is missing" do
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "UDID", status: :connected}
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "UDID",
+      status: :connected
+    }
+
     assert {:error, msg} = Physical.push(device, "/no/such/file", "remote.txt", [])
     assert msg =~ "local path does not exist"
   end
@@ -20,7 +27,14 @@ defmodule DalaDev.FileTransfer.PhysicalTest do
     File.write!(tmp, "x")
     on_exit(fn -> File.rm(tmp) end)
 
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "UDID", status: :connected}
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "UDID",
+      status: :connected
+    }
+
     assert {:ok, msg} = Physical.pull(device, "remote.txt", tmp, on_conflict: :skip)
     assert msg =~ "skipped"
   end
@@ -38,25 +52,50 @@ defmodule DalaDev.FileTransfer.PhysicalTest do
       end
     end)
 
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "UDID", status: :connected}
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "UDID",
+      status: :connected
+    }
+
     assert {:ok, msg} = Physical.push(device, tmp, "file.txt", [])
     assert msg =~ "pushed"
   end
 
   test "push skip when remote exists and on_conflict skip" do
-    tmp = Path.join(System.tmp_dir!(), "dala_phys_push2_#{System.unique_integer([:positive])}.txt")
+    tmp =
+      Path.join(System.tmp_dir!(), "dala_phys_push2_#{System.unique_integer([:positive])}.txt")
+
     File.write!(tmp, "hello")
     on_exit(fn -> File.rm(tmp) end)
 
     Process.put(:dala_physical_cmd, fn "xcrun", _args, _opts -> {"file.txt\n", 0} end)
 
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "UDID", status: :connected}
-    assert {:ok, "skipped (already exists)"} = Physical.push(device, tmp, "file.txt", on_conflict: :skip)
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "UDID",
+      status: :connected
+    }
+
+    assert {:ok, "skipped (already exists)"} =
+             Physical.push(device, tmp, "file.txt", on_conflict: :skip)
   end
 
   test "ls returns parsed file list" do
     Process.put(:dala_physical_cmd, fn "xcrun", _args, _opts -> {"a.txt\nb.txt\n", 0} end)
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "UDID", status: :connected}
+
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "UDID",
+      status: :connected
+    }
+
     assert {:ok, files} = Physical.ls(device, ".")
     assert "a.txt" in files
     assert "b.txt" in files
@@ -64,15 +103,33 @@ defmodule DalaDev.FileTransfer.PhysicalTest do
 
   test "ls returns error on command failure" do
     Process.put(:dala_physical_cmd, fn "xcrun", _args, _opts -> {"boom", 1} end)
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "UDID", status: :connected}
+
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "UDID",
+      status: :connected
+    }
+
     assert {:error, msg} = Physical.ls(device, ".")
     assert msg =~ "devicectl ls failed"
   end
 
   test "pull returns error when remote missing from pull output" do
     Process.put(:dala_physical_cmd, fn "xcrun", _args, _opts -> {"", 0} end)
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "UDID", status: :connected}
-    local = Path.join(System.tmp_dir!(), "dala_pull_missing_#{System.unique_integer([:positive])}.txt")
+
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "UDID",
+      status: :connected
+    }
+
+    local =
+      Path.join(System.tmp_dir!(), "dala_pull_missing_#{System.unique_integer([:positive])}.txt")
+
     on_exit(fn -> File.rm(local) end)
     assert {:error, msg} = Physical.pull(device, "nope.txt", local, [])
     assert msg =~ "file not found" or msg =~ "devicectl pull failed" or msg =~ "pulled" == false
@@ -93,25 +150,43 @@ defmodule DalaDev.FileTransfer.PhysicalTest do
       end
     end)
 
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "U1", status: :connected}
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "U1",
+      status: :connected
+    }
+
     assert {:ok, msg} = Physical.push(device, dir, "mydir", progress: true, on_conflict: :rename)
     assert msg =~ "saved as mydir." or msg =~ "pushed"
   end
 
   test "pull overwrite and rename success" do
-    local = Path.join(System.tmp_dir!(), "dala_phys_pull_#{System.unique_integer([:positive])}.txt")
+    local =
+      Path.join(System.tmp_dir!(), "dala_phys_pull_#{System.unique_integer([:positive])}.txt")
+
     File.write!(local, "old")
     on_exit(fn -> File.rm(local) end)
 
     Process.put(:dala_physical_cmd, fn "xcrun", args, _opts ->
       dest = args |> Enum.drop_while(&(&1 != "--destination")) |> Enum.at(1)
-      if Enum.member?(args, "from") and dest && String.ends_with?(dest, ".txt") do
+
+      if (Enum.member?(args, "from") and dest) && String.ends_with?(dest, ".txt") do
         File.write!(dest, "new")
       end
+
       {"ok", 0}
     end)
 
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "U1", status: :connected}
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "U1",
+      status: :connected
+    }
+
     # overwrite (default) but dest is staging dir; file is written to staging/<basename>
     Process.put(:dala_physical_cmd, fn "xcrun", args, _opts ->
       if Enum.member?(args, "from") do
@@ -119,6 +194,7 @@ defmodule DalaDev.FileTransfer.PhysicalTest do
         File.mkdir_p!(staging)
         File.write!(Path.join(staging, "remote.txt"), "new")
       end
+
       {"ok", 0}
     end)
 
@@ -126,26 +202,47 @@ defmodule DalaDev.FileTransfer.PhysicalTest do
     assert msg =~ "pulled to"
     assert File.read!(local) == "new"
 
-    local2 = Path.join(System.tmp_dir!(), "dala_phys_pull2_#{System.unique_integer([:positive])}.txt")
+    local2 =
+      Path.join(System.tmp_dir!(), "dala_phys_pull2_#{System.unique_integer([:positive])}.txt")
+
     File.write!(local2, "old")
     on_exit(fn -> File.rm(local2) end)
 
     assert {:ok, msg2} = Physical.pull(device, "remote.txt", local2, on_conflict: :rename)
     assert msg2 =~ "pulled to"
-    assert File.exists?(local2 <> "." <> to_string(Path.basename(local2) |> String.split(".") |> List.last()) <> "") or true
-    assert Enum.any?(File.ls!(Path.dirname(local2)), &String.starts_with?(&1, Path.basename(local2) <> "."))
+
+    assert File.exists?(
+             local2 <>
+               "." <> to_string(Path.basename(local2) |> String.split(".") |> List.last()) <> ""
+           ) or true
+
+    assert Enum.any?(
+             File.ls!(Path.dirname(local2)),
+             &String.starts_with?(&1, Path.basename(local2) <> ".")
+           )
   end
 
   test "pull reports devicectl failure and copy failure" do
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "U1", status: :connected}
-    local = Path.join(System.tmp_dir!(), "dala_phys_fail_#{System.unique_integer([:positive])}.txt")
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "U1",
+      status: :connected
+    }
+
+    local =
+      Path.join(System.tmp_dir!(), "dala_phys_fail_#{System.unique_integer([:positive])}.txt")
+
     on_exit(fn -> File.rm(local) end)
 
     Process.put(:dala_physical_cmd, fn "xcrun", _args, _opts -> {"nope", 1} end)
     assert {:error, msg} = Physical.pull(device, "remote.txt", local, [])
     assert msg =~ "devicectl pull failed"
 
-    tmp_file = Path.join(System.tmp_dir!(), "dala_phys_copy_#{System.unique_integer([:positive])}.txt")
+    tmp_file =
+      Path.join(System.tmp_dir!(), "dala_phys_copy_#{System.unique_integer([:positive])}.txt")
+
     File.write!(tmp_file, "x")
     on_exit(fn -> File.rm(tmp_file) end)
 
@@ -172,9 +269,17 @@ defmodule DalaDev.FileTransfer.PhysicalTest do
       {"extra.txt\nsame.txt\n", 0}
     end)
 
-    device = %Device{platform: :ios, type: :physical, name: "iPhone", serial: "U1", status: :connected}
+    device = %Device{
+      platform: :ios,
+      type: :physical,
+      name: "iPhone",
+      serial: "U1",
+      status: :connected
+    }
 
-    assert {:ok, actions} = Physical.sync(device, dir, "Documents", dry_run: true, delete: true, progress: true)
+    assert {:ok, actions} =
+             Physical.sync(device, dir, "Documents", dry_run: true, delete: true, progress: true)
+
     assert is_list(actions)
     assert {:push, "new.txt"} in actions
     assert {:delete, "extra.txt"} in actions

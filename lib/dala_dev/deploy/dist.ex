@@ -22,13 +22,18 @@ defmodule DalaDev.Deploy.Dist do
   @spec ensure_local_dist() :: :ok | {:ok, pid()}
   def ensure_local_dist do
     unless Node.alive?() do
-      starter = Application.get_env(:dala_dev, :dist_node_starter, fn -> Node.start(:"dala_dev@127.0.0.1", :longnames) end)
+      starter =
+        Application.get_env(:dala_dev, :dist_node_starter, fn ->
+          Node.start(:"dala_dev@127.0.0.1", :longnames)
+        end)
+
       starter.()
       Node.set_cookie(@cookie)
     end
   end
 
-  @spec push_via_dist(atom(), DalaDev.Device.t()) :: {:ok, DalaDev.Device.t()} | {:error, String.t()}
+  @spec push_via_dist(atom(), DalaDev.Device.t()) ::
+          {:ok, DalaDev.Device.t()} | {:error, String.t()}
   def push_via_dist(node, device) do
     push_all = Application.get_env(:dala_dev, :dist_push_all, &HotPush.push_all/1)
     {_pushed, failed} = push_all.([node])

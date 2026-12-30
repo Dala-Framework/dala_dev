@@ -31,9 +31,7 @@ defmodule DalaDev.Release.Signing do
   defp resolve_dist_identity(identity) when is_binary(identity), do: {:ok, identity}
 
   defp resolve_dist_identity(_) do
-    case sys_cmd("security", ["find-identity", "-v", "-p", "codesigning"],
-           stderr_to_stdout: true
-         ) do
+    case sys_cmd("security", ["find-identity", "-v", "-p", "codesigning"], stderr_to_stdout: true) do
       {output, 0} ->
         identities =
           Regex.scan(@identity_line_pattern, output)

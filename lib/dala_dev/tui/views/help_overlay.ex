@@ -37,13 +37,16 @@ defmodule DalaDev.Tui.Views.HelpOverlay do
       help_row("Enter", "Run task / query node"),
       blank_line(),
       help_section("Other"),
-      help_row("?", "Toggle this help"),
-      help_row("q", "Quit"),
+      help_row("Esc", "Cancel/close prompt or stop active stream"),
+      help_row("PgUp/PgDn", "Scroll output"),
+      help_row("x", "Clear output"),
+      help_row("?", "Toggle help"),
+      help_row("q / Ctrl+C", "Quit"),
       blank_line(),
       %Line{
         spans: [
           %Span{
-            content: "  Press any key to close this help.",
+            content: "  Press Esc, ?, Enter, or any key to close this help.",
             style: Theme.dim_text_style()
           }
         ]

@@ -54,7 +54,10 @@ defmodule Mix.Tasks.Dala.Push do
       DalaDev.Output.warn("No running nodes found.")
       DalaDev.Output.hint("Start apps first: mix dala.connect")
     else
-      DalaDev.Output.info("Targets (#{length(nodes)}): #{Enum.map_join(nodes, ", ", &to_string/1)}")
+      DalaDev.Output.info(
+        "Targets (#{length(nodes)}): #{Enum.map_join(nodes, ", ", &to_string/1)}"
+      )
+
       DalaDev.Output.step("Pushing modules")
 
       {pushed, failed, modules} =
@@ -63,7 +66,9 @@ defmodule Mix.Tasks.Dala.Push do
           {pushed, failed} = push_all_fn.(nodes)
           {pushed, failed, []}
         else
-          push_changed = Map.get(hooks, :push_changed_detailed, &DalaDev.HotPush.push_changed_detailed/2)
+          push_changed =
+            Map.get(hooks, :push_changed_detailed, &DalaDev.HotPush.push_changed_detailed/2)
+
           push_changed.(nodes, snapshot)
         end
 
@@ -72,7 +77,10 @@ defmodule Mix.Tasks.Dala.Push do
       else
         if pushed > 0 do
           names = if modules == [], do: "", else: " (#{Enum.map_join(modules, ", ", &inspect/1)})"
-          DalaDev.Output.success("#{pushed} module(s) pushed to #{length(nodes)} target(s)#{names}")
+
+          DalaDev.Output.success(
+            "#{pushed} module(s) pushed to #{length(nodes)} target(s)#{names}"
+          )
         end
 
         Enum.each(failed, fn {mod, reason} ->

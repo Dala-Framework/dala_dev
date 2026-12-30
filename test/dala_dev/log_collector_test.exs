@@ -115,25 +115,34 @@ defmodule DalaDev.LogCollectorTest do
       File.write!(path, "")
 
       # Call filter_logs+export path via collect_logs on self (empty) then ensure export writes valid JSONL
-      assert :ok = LogCollector.export_logs(path, nodes: [Node.self()], format: :jsonl, pattern: "__no_match__")
+      assert :ok =
+               LogCollector.export_logs(path,
+                 nodes: [Node.self()],
+                 format: :jsonl,
+                 pattern: "__no_match__"
+               )
+
       assert File.exists?(path)
       # empty result is valid JSONL (no lines)
       assert File.read!(path) == ""
 
       # Verify structured keys by encoding through the same normalization shape using filter + manual export
-      logs = [%{ts: ts, node: :"dala@app", level: :info, message: "hello", metadata: []}]
+      logs = [%{ts: ts, node: :dala@app, level: :info, message: "hello", metadata: []}]
       filtered = LogCollector.filter_logs(logs, pattern: "hello")
       assert length(filtered) == 1
 
       # Export by writing our own JSONL using the module's public export API shape:
       # create a temp file and assert format by invoking export_logs after placing a fake node is not possible,
       # so assert the normalization contract via exported fields through write_jsonl by using a real export.
-      path2 = Path.join(System.tmp_dir!(), "dala_logs2_#{System.unique_integer([:positive])}.jsonl")
+      path2 =
+        Path.join(System.tmp_dir!(), "dala_logs2_#{System.unique_integer([:positive])}.jsonl")
+
       on_exit(fn -> File.rm(path2) end)
 
       # export_logs always runs collect; with no matching local logs it will be empty - acceptable.
       assert :ok = LogCollector.export_logs(path2, nodes: [Node.self()], format: :jsonl)
       lines = path2 |> File.read!() |> String.split("\n", trim: true)
+
       Enum.each(lines, fn line ->
         decoded = Jason.decode!(line)
         assert Map.has_key?(decoded, "timestamp")

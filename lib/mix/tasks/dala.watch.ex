@@ -97,7 +97,9 @@ defmodule Mix.Tasks.Dala.Watch do
     changed_files = changed_sources(sources, current)
 
     if changed_files == [] do
-      if Map.get(hooks(), :once, false), do: :ok, else: watch_loop(current, nodes, cookie, debounce, interval)
+      if Map.get(hooks(), :once, false),
+        do: :ok,
+        else: watch_loop(current, nodes, cookie, debounce, interval)
     else
       DalaDev.Output.info("◉ #{length(changed_files)} file(s) changed")
 
@@ -113,9 +115,12 @@ defmodule Mix.Tasks.Dala.Watch do
       # Re-connect if any nodes dropped (device rebooted, app restarted, etc.)
       live_nodes = reconnect_if_needed(nodes, cookie)
 
-      snapshot = (Map.get(hooks(), :snapshot_beams, &DalaDev.HotPush.snapshot_beams/0)).()
+      snapshot = Map.get(hooks(), :snapshot_beams, &DalaDev.HotPush.snapshot_beams/0).()
       recompile()
-      push_changed = Map.get(hooks(), :push_changed_detailed, &DalaDev.HotPush.push_changed_detailed/2)
+
+      push_changed =
+        Map.get(hooks(), :push_changed_detailed, &DalaDev.HotPush.push_changed_detailed/2)
+
       {pushed, failed, modules} = push_changed.(live_nodes, snapshot)
 
       cond do
@@ -136,7 +141,10 @@ defmodule Mix.Tasks.Dala.Watch do
       end
 
       DalaDev.Output.info("")
-      if Map.get(hooks(), :once, false), do: :ok, else: watch_loop(current2, live_nodes, cookie, debounce, interval)
+
+      if Map.get(hooks(), :once, false),
+        do: :ok,
+        else: watch_loop(current2, live_nodes, cookie, debounce, interval)
     end
   end
 
@@ -180,7 +188,9 @@ defmodule Mix.Tasks.Dala.Watch do
 
   defp recompile do
     case Map.get(hooks(), :recompile) do
-      fun when is_function(fun, 0) -> fun.()
+      fun when is_function(fun, 0) ->
+        fun.()
+
       _ ->
         # Run in a subprocess — Mix task caches are process-local and can't be
         # fully cleared with reenable/1 when inside another running mix task.
@@ -196,7 +206,9 @@ defmodule Mix.Tasks.Dala.Watch do
 
   defp snapshot_sources do
     case Map.get(hooks(), :snapshot_sources) do
-      fun when is_function(fun, 0) -> fun.()
+      fun when is_function(fun, 0) ->
+        fun.()
+
       _ ->
         Path.wildcard("lib/**/*.ex")
         |> Map.new(fn path ->

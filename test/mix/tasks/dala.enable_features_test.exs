@@ -26,6 +26,7 @@ defmodule Mix.Tasks.Dala.EnableFeaturesTest do
     """)
 
     File.mkdir_p!(Path.join(dir, "ios/MyApp"))
+
     File.write!(Path.join(dir, "ios/MyApp/Info.plist"), """
     <?xml version="1.0" encoding="UTF-8"?>
     <plist version="1.0">
@@ -37,6 +38,7 @@ defmodule Mix.Tasks.Dala.EnableFeaturesTest do
     """)
 
     File.mkdir_p!(Path.join(dir, "android/app/src/main"))
+
     File.write!(Path.join(dir, "android/app/src/main/AndroidManifest.xml"), """
     <manifest xmlns:android="http://schemas.android.com/apk/res/android">
         <application android:label="MyApp">
@@ -45,6 +47,7 @@ defmodule Mix.Tasks.Dala.EnableFeaturesTest do
     """)
 
     File.mkdir_p!(Path.join(dir, "assets/js"))
+
     File.write!(Path.join(dir, "assets/js/app.js"), """
     import "phoenix_html"
     import {Socket} from "phoenix"
@@ -53,6 +56,7 @@ defmodule Mix.Tasks.Dala.EnableFeaturesTest do
     """)
 
     File.mkdir_p!(Path.join(dir, "lib/my_app_web/components/layouts"))
+
     File.write!(Path.join(dir, "lib/my_app_web/components/layouts/root.html.heex"), """
     <html>
       <body>
@@ -93,7 +97,10 @@ defmodule Mix.Tasks.Dala.EnableFeaturesTest do
 
     manifest = File.read!(Path.join(File.cwd!(), "android/app/src/main/AndroidManifest.xml"))
     assert manifest =~ "FileProvider"
-    assert File.exists?(Path.join(File.cwd!(), "android/app/src/main/res/xml/file_provider_paths.xml"))
+
+    assert File.exists?(
+             Path.join(File.cwd!(), "android/app/src/main/res/xml/file_provider_paths.xml")
+           )
   end
 
   test "enables liveview (screen, hook, bridge, dala.exs, network config)" do
@@ -109,6 +116,9 @@ defmodule Mix.Tasks.Dala.EnableFeaturesTest do
     assert File.read!(Path.join(cwd, "dala.exs")) =~ "liveview_port"
     manifest = File.read!(Path.join(cwd, "android/app/src/main/AndroidManifest.xml"))
     assert manifest =~ "networkSecurityConfig"
-    assert File.exists?(Path.join(cwd, "android/app/src/main/res/xml/network_security_config.xml"))
+
+    assert File.exists?(
+             Path.join(cwd, "android/app/src/main/res/xml/network_security_config.xml")
+           )
   end
 end

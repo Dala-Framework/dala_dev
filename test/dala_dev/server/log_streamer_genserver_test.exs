@@ -46,18 +46,32 @@ defmodule DalaDev.Server.LogStreamerGenserverTest do
 
     # port not tracked by state -> broadcast_line finds no serial
     fake_port = self()
-    assert {:noreply, ^state} = LogStreamer.handle_info({fake_port, {:data, {:eol, "I/Tag(1): hi"}}}, state)
-    assert {:noreply, ^state} = LogStreamer.handle_info({fake_port, {:data, {:noeol, "partial"}}}, state)
+
+    assert {:noreply, ^state} =
+             LogStreamer.handle_info({fake_port, {:data, {:eol, "I/Tag(1): hi"}}}, state)
+
+    assert {:noreply, ^state} =
+             LogStreamer.handle_info({fake_port, {:data, {:noeol, "partial"}}}, state)
 
     # port tracked -> parses and pushes to LogBuffer
     tracked = %LogStreamer{ports: %{"S1" => fake_port}}
-    assert {:noreply, ^tracked} = LogStreamer.handle_info({fake_port, {:data, {:eol, "I/DalaBeam(1): hello"}}}, tracked)
+
+    assert {:noreply, ^tracked} =
+             LogStreamer.handle_info(
+               {fake_port, {:data, {:eol, "I/DalaBeam(1): hello"}}},
+               tracked
+             )
+
     assert Enum.any?(DalaDev.Server.LogBuffer.get(), &(&1.message == "hello"))
 
     # exit_status removes port and schedules reopen
-    assert {:noreply, %LogStreamer{ports: %{}}} = LogStreamer.handle_info({fake_port, {:exit_status, 1}}, tracked)
+    assert {:noreply, %LogStreamer{ports: %{}}} =
+             LogStreamer.handle_info({fake_port, {:exit_status, 1}}, tracked)
+
     # unknown port exit_status = no serial
-    assert {:noreply, ^tracked} = LogStreamer.handle_info({:untracked_port, {:exit_status, 1}}, tracked)
+    assert {:noreply, ^tracked} =
+             LogStreamer.handle_info({:untracked_port, {:exit_status, 1}}, tracked)
+
     Process.delete(:reopen_msg)
     # drain the reopen timer is 2s later; avoid waiting. Assert timer is not in mailbox yet
   end
@@ -77,7 +91,9 @@ defmodule DalaDev.Server.LogStreamerGenserverTest do
       %{platform: :other, serial: "X1"}
     ]
 
-    assert {:noreply, %LogStreamer{ports: ports}} = LogStreamer.handle_info({:devices_updated, devices}, state)
+    assert {:noreply, %LogStreamer{ports: ports}} =
+             LogStreamer.handle_info({:devices_updated, devices}, state)
+
     assert Map.has_key?(ports, "A1")
     assert Map.has_key?(ports, "I1")
     refute Map.has_key?(ports, "X1")
@@ -101,14 +117,26 @@ defmodule DalaDev.Server.LogStreamerGenserverTest do
     parent = self()
 
     :sys.replace_state(DalaDev.Server.DevicePoller, fn st ->
-      %{st | devices: [%DalaDev.Device{serial: "S9", platform: :android, name: "Phone", status: :connected}]}
+      %{
+        st
+        | devices: [
+            %DalaDev.Device{serial: "S9", platform: :android, name: "Phone", status: :connected}
+          ]
+      }
     end)
 
     Process.put(:dala_log_streamer_find_exe, fn _ -> "/usr/bin/fake" end)
-    Process.put(:dala_log_streamer_open_port, fn _exe, _args -> send(parent, :opened); :new_port end)
+
+    Process.put(:dala_log_streamer_open_port, fn _exe, _args ->
+      send(parent, :opened)
+      :new_port
+    end)
 
     state = %LogStreamer{ports: %{}}
-    assert {:noreply, %LogStreamer{ports: ports}} = LogStreamer.handle_info({:reopen, "S9"}, state)
+
+    assert {:noreply, %LogStreamer{ports: ports}} =
+             LogStreamer.handle_info({:reopen, "S9"}, state)
+
     assert Map.has_key?(ports, "S9")
     assert_received :opened
   end

@@ -26,7 +26,6 @@ defmodule DalaDev.Deployer do
   alias DalaDev.Discovery.{Android, IOS}
   alias DalaDev.{Device, Tunnel}
 
-
   @doc """
   Discovers devices, pushes BEAMs, and optionally restarts apps.
   Returns `{deployed, failed}` lists of `%Device{}`.
@@ -169,5 +168,4 @@ defmodule DalaDev.Deployer do
   @doc false
   @spec generate_crypto_shim() :: {:ok, String.t()} | {:error, term()}
   defdelegate generate_crypto_shim(), to: DalaDev.Deploy.Beams
-
 end

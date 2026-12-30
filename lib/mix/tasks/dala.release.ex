@@ -46,7 +46,7 @@ defmodule Mix.Tasks.Dala.Release do
     DalaDev.Output.configure([])
     hooks = Application.get_env(:dala_dev, :release_task_hooks, %{})
 
-    case (Map.get(hooks, :os_type, &:os.type/0)).() do
+    case Map.get(hooks, :os_type, &:os.type/0).() do
       {:unix, :darwin} ->
         :ok
 

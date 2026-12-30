@@ -259,9 +259,7 @@ defmodule DalaDev.Discovery.Android do
   def device_node_suffix(adb_id) when is_binary(adb_id) do
     runner = Process.get(:dala_android_discovery_sys_cmd, &System.cmd/3)
 
-    case runner.("adb", ["-s", adb_id, "shell", "getprop", "ro.serialno"],
-           stderr_to_stdout: true
-         ) do
+    case runner.("adb", ["-s", adb_id, "shell", "getprop", "ro.serialno"], stderr_to_stdout: true) do
       {output, 0} ->
         hardware_serial = String.trim(output)
 

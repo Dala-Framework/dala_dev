@@ -44,12 +44,14 @@ defmodule Mix.Tasks.Dala.Publish do
     {opts, args, _} = DalaDev.CLI.parse(argv, strict: @switches)
 
     hooks = Application.get_env(:dala_dev, :publish_task_hooks, %{})
-    case (Map.get(hooks, :os_type, &:os.type/0)).() do
+
+    case Map.get(hooks, :os_type, &:os.type/0).() do
       {:unix, :darwin} -> :ok
       _ -> Mix.raise("mix dala.publish is only supported on macOS (xcrun altool is required).")
     end
 
     find_executable = Map.get(hooks, :find_executable, &System.find_executable/1)
+
     unless find_executable.("xcrun") do
       Mix.raise("xcrun not found — install Xcode and run `xcode-select --install`.")
     end
@@ -90,6 +92,7 @@ defmodule Mix.Tasks.Dala.Publish do
     altool_args = if opts[:verbose], do: altool_args ++ ["--verbose"], else: altool_args
 
     cmd = Map.get(hooks, :cmd, &System.cmd/3)
+
     case cmd.("xcrun", altool_args, stderr_to_stdout: true, into: IO.stream()) do
       {_, 0} ->
         DalaDev.Output.info("")

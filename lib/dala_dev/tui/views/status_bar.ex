@@ -29,11 +29,19 @@ defmodule DalaDev.Tui.Views.StatusBar do
     ]
   end
 
-  defp status_line(%State{status_message: msg}) when is_binary(msg) do
+  defp status_line(%State{status_message: msg} = state) when is_binary(msg) do
+    extra =
+      cond do
+        state.active_stream -> " | stream: active (Esc to stop)"
+        state.active_job -> " | job: running"
+        state.refreshing -> " | refreshing"
+        true -> ""
+      end
+
     %Line{
       spans: [
         %Span{content: " ", style: %Style{}},
-        %Span{content: msg, style: Theme.gold_style()},
+        %Span{content: msg <> extra, style: Theme.gold_style()},
         %Span{content: " ", style: %Style{}}
       ]
     }

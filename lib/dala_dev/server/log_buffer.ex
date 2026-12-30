@@ -31,12 +31,18 @@ defmodule DalaDev.Server.LogBuffer do
   def init(_), do: {:ok, []}
 
   @impl GenServer
-  @spec handle_call(:get | {:get, keyword()}, GenServer.from(), [map()]) :: {:reply, [map()], [map()]}
+  @spec handle_call(:get | {:get, keyword()}, GenServer.from(), [map()]) ::
+          {:reply, [map()], [map()]}
   def handle_call(:get, _from, lines), do: {:reply, lines, lines}
 
   def handle_call({:get, opts}, _from, lines) do
     serial = Keyword.get(opts, :serial)
-    filtered = if serial, do: Enum.filter(lines, &(&1[:serial] == serial or &1["serial"] == serial)), else: lines
+
+    filtered =
+      if serial,
+        do: Enum.filter(lines, &(&1[:serial] == serial or &1["serial"] == serial)),
+        else: lines
+
     {:reply, filtered, lines}
   end
 

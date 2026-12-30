@@ -60,6 +60,12 @@ defmodule DalaDev.Tui.TasksTest do
         assert function_exported?(task.module, :run, 1)
         assert task.category in category_keys
         assert Enum.all?(task.args, &is_binary/1)
+        assert task.mode in [:inline, :shell_hint]
+        assert is_list(task.args_spec)
+        assert is_boolean(task.confirm)
+
+        if task.mode == :shell_hint,
+          do: assert(is_binary(task.shell_hint) and task.shell_hint != "")
       end)
     end
 

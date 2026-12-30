@@ -45,9 +45,24 @@ defmodule DalaDev.Discovery.IOS.DevicesTest do
 
   test "devicectl_ipv4_addresses parses json output" do
     Process.put(:dala_ios_devices_find_exe, fn _ -> "/usr/bin/xcrun" end)
+
     Process.put(:dala_ios_devices_cmd, fn "xcrun", args, _opts ->
       tmp = Enum.at(args, 4)
-      json = Jason.encode!(%{"result" => %{"devices" => [%{"connectionProperties" => %{"tunnelIPAddress" => "192.168.1.20", "localHostnames" => []}}]}})
+
+      json =
+        Jason.encode!(%{
+          "result" => %{
+            "devices" => [
+              %{
+                "connectionProperties" => %{
+                  "tunnelIPAddress" => "192.168.1.20",
+                  "localHostnames" => []
+                }
+              }
+            ]
+          }
+        })
+
       File.write!(tmp, json)
       {"", 0}
     end)
@@ -99,11 +114,21 @@ defmodule DalaDev.Discovery.IOS.DevicesTest do
     end)
 
     devices = Devices.list_physical()
-    assert [%DalaDev.Device{platform: :ios, type: :physical, serial: "HW-UDID-1", name: "Test iPhone"}] = devices
+
+    assert [
+             %DalaDev.Device{
+               platform: :ios,
+               type: :physical,
+               serial: "HW-UDID-1",
+               name: "Test iPhone"
+             }
+           ] = devices
   end
 
   test "list_devices combines simulators and physical" do
-    Process.put(:dala_ios_devices_find_exe, fn n -> if n == "xcrun", do: "/usr/bin/xcrun", else: nil end)
+    Process.put(:dala_ios_devices_find_exe, fn n ->
+      if n == "xcrun", do: "/usr/bin/xcrun", else: nil
+    end)
 
     json =
       Jason.encode!(%{

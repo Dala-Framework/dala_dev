@@ -216,9 +216,7 @@ defmodule DalaDev.Discovery.IOS.Devices do
   end
 
   defp do_list_simulators do
-    case cmd("xcrun", ["simctl", "list", "devices", "booted", "--json"],
-           stderr_to_stdout: true
-         ) do
+    case cmd("xcrun", ["simctl", "list", "devices", "booted", "--json"], stderr_to_stdout: true) do
       {output, 0} -> DalaDev.Discovery.IOS.Parsing.parse_simctl_json(output)
       _ -> []
     end
@@ -227,16 +225,12 @@ defmodule DalaDev.Discovery.IOS.Devices do
     _ -> list_simulators_text()
   end
 
-
   defp list_simulators_text do
     case cmd("xcrun", ["simctl", "list", "devices", "booted"], stderr_to_stdout: true) do
       {output, 0} -> DalaDev.Discovery.IOS.Parsing.parse_simctl_text(output)
       _ -> []
     end
   end
-
-
-
 
   defp do_list_physical do
     case cmd("ideviceinfo", ["-k", "UniqueDeviceID"], stderr_to_stdout: true) do

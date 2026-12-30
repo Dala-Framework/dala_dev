@@ -33,7 +33,6 @@ defmodule DalaDev.FileTransferDispatchTest do
     end
   end
 
-
   describe "dispatch with mocked devices" do
     setup do
       on_exit(fn ->
@@ -47,7 +46,9 @@ defmodule DalaDev.FileTransferDispatchTest do
     end
 
     test "push dispatches to Android" do
-      tmp = Path.join(System.tmp_dir!(), "dala_dispatch_#{System.unique_integer([:positive])}.txt")
+      tmp =
+        Path.join(System.tmp_dir!(), "dala_dispatch_#{System.unique_integer([:positive])}.txt")
+
       File.write!(tmp, "hi")
       on_exit(fn -> File.rm(tmp) end)
 
@@ -63,12 +64,25 @@ defmodule DalaDev.FileTransferDispatchTest do
     end
 
     test "push dispatches to iOS physical" do
-      tmp = Path.join(System.tmp_dir!(), "dala_dispatch_ios_#{System.unique_integer([:positive])}.txt")
+      tmp =
+        Path.join(
+          System.tmp_dir!(),
+          "dala_dispatch_ios_#{System.unique_integer([:positive])}.txt"
+        )
+
       File.write!(tmp, "hi")
       on_exit(fn -> File.rm(tmp) end)
 
       Process.put(:dala_file_transfer_discover, fn ->
-        [%DalaDev.Device{platform: :ios, type: :physical, serial: "U1", name: "iPhone", status: :connected}]
+        [
+          %DalaDev.Device{
+            platform: :ios,
+            type: :physical,
+            serial: "U1",
+            name: "iPhone",
+            status: :connected
+          }
+        ]
       end)
 
       Process.put(:dala_physical_cmd, fn "xcrun", args, _opts ->
@@ -84,14 +98,18 @@ defmodule DalaDev.FileTransferDispatchTest do
         [%DalaDev.Device{platform: :android, serial: "S1", name: "Phone", status: :connected}]
       end)
 
-      Process.put(:dala_android_transfer_adb, fn "adb", ["-s", "S1" | _args], _opts -> {:ok, "a.txt\nb.txt\n"} end)
+      Process.put(:dala_android_transfer_adb, fn "adb", ["-s", "S1" | _args], _opts ->
+        {:ok, "a.txt\nb.txt\n"}
+      end)
 
       assert {:ok, files} = FileTransfer.ls(".")
       assert "a.txt" in files
     end
 
     test "sync android dry-run returns actions" do
-      dir = Path.join(System.tmp_dir!(), "dala_sync_dispatch_#{System.unique_integer([:positive])}")
+      dir =
+        Path.join(System.tmp_dir!(), "dala_sync_dispatch_#{System.unique_integer([:positive])}")
+
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "new.txt"), "hello")
       on_exit(fn -> File.rm_rf!(dir) end)

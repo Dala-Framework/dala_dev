@@ -33,13 +33,17 @@ defmodule DalaDev.Build.ConfigTest do
   end
 
   test "read_sdk_dir/1 returns error when missing" do
-    dir = Path.join(System.tmp_dir!(), "dala_build_cfg_missing_#{System.unique_integer([:positive])}")
+    dir =
+      Path.join(System.tmp_dir!(), "dala_build_cfg_missing_#{System.unique_integer([:positive])}")
+
     File.mkdir_p!(dir)
     assert :error = Config.read_sdk_dir(dir)
   end
 
   test "load_config/1 reads dala.exs and normalizes keys" do
-    dir = Path.join(System.tmp_dir!(), "dala_build_cfg_load_#{System.unique_integer([:positive])}")
+    dir =
+      Path.join(System.tmp_dir!(), "dala_build_cfg_load_#{System.unique_integer([:positive])}")
+
     File.mkdir_p!(dir)
 
     File.write!(Path.join(dir, "dala.exs"), """
@@ -55,7 +59,9 @@ defmodule DalaDev.Build.ConfigTest do
   end
 
   test "load_config/1 raises when dala.exs is missing" do
-    dir = Path.join(System.tmp_dir!(), "dala_build_cfg_none_#{System.unique_integer([:positive])}")
+    dir =
+      Path.join(System.tmp_dir!(), "dala_build_cfg_none_#{System.unique_integer([:positive])}")
+
     File.mkdir_p!(dir)
 
     assert_raise Mix.Error, ~r/dala.exs not found/, fn ->

@@ -8,7 +8,10 @@ defmodule DalaDev.Server.LiveViewSmokeTest do
 
   defmodule FakeDevicePoller do
     use GenServer
-    def start_link(devices), do: GenServer.start_link(__MODULE__, devices, name: DalaDev.Server.DevicePoller)
+
+    def start_link(devices),
+      do: GenServer.start_link(__MODULE__, devices, name: DalaDev.Server.DevicePoller)
+
     @impl GenServer
     def init(devices), do: {:ok, devices}
     @impl GenServer

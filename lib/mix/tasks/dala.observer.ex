@@ -63,7 +63,9 @@ defmodule Mix.Tasks.Dala.Observer do
     {:ok, _} = ensure_started.(:phoenix_live_view)
     {:ok, _} = ensure_started.(:bandit)
 
-    start_endpoint = Map.get(hooks, :start_endpoint, fn -> DalaDev.Server.Endpoint.start_link() end)
+    start_endpoint =
+      Map.get(hooks, :start_endpoint, fn -> DalaDev.Server.Endpoint.start_link() end)
+
     start_endpoint.()
 
     sleep = Map.get(hooks, :sleep, fn -> :timer.sleep(:infinity) end)

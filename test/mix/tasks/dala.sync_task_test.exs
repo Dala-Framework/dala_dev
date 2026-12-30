@@ -5,9 +5,13 @@ defmodule Mix.Tasks.Dala.SyncTaskTest do
 
   setup do
     prev = Application.get_env(:dala_dev, :sync_task_hooks)
+
     on_exit(fn ->
-      if prev, do: Application.put_env(:dala_dev, :sync_task_hooks, prev), else: Application.delete_env(:dala_dev, :sync_task_hooks)
+      if prev,
+        do: Application.put_env(:dala_dev, :sync_task_hooks, prev),
+        else: Application.delete_env(:dala_dev, :sync_task_hooks)
     end)
+
     :ok
   end
 
@@ -17,10 +21,25 @@ defmodule Mix.Tasks.Dala.SyncTaskTest do
     parent = self()
 
     Application.put_env(:dala_dev, :sync_task_hooks, %{
-      sync: fn local, remote, opts -> send(parent, {:sync, local, remote, opts}); [{:ok, []}] end
+      sync: fn local, remote, opts ->
+        send(parent, {:sync, local, remote, opts})
+        [{:ok, []}]
+      end
     })
 
-    output = capture_io(fn -> Mix.Tasks.Dala.Sync.run([dir, "remote", "--device", "D1", "--delete", "--dry-run", "--progress"]) end)
+    output =
+      capture_io(fn ->
+        Mix.Tasks.Dala.Sync.run([
+          dir,
+          "remote",
+          "--device",
+          "D1",
+          "--delete",
+          "--dry-run",
+          "--progress"
+        ])
+      end)
+
     assert output =~ "Synced 1 device(s)"
     assert_receive {:sync, ^dir, "remote", opts}
     assert opts[:device] == "D1"

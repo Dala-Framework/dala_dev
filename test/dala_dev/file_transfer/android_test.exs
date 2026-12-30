@@ -9,6 +9,7 @@ defmodule DalaDev.FileTransfer.AndroidTest do
       Process.delete(:dala_android_transfer_adb)
       Process.delete(:dala_android_transfer_sys_cmd)
     end)
+
     :ok
   end
 
@@ -24,8 +25,10 @@ defmodule DalaDev.FileTransfer.AndroidTest do
     on_exit(fn -> File.rm(tmp) end)
 
     Process.put(:dala_android_transfer_sys_cmd, fn _cmd, _args, _opts -> {"", 0} end)
+
     Process.put(:dala_android_transfer_adb, fn "adb", ["-s", "S1" | args], _opts ->
       cmd = Enum.join(args, " ")
+
       cond do
         String.contains?(cmd, "which su") -> {:ok, ""}
         String.contains?(cmd, "ls ") -> {:ok, ""}
@@ -55,6 +58,7 @@ defmodule DalaDev.FileTransfer.AndroidTest do
     on_exit(fn -> File.rm_rf(dir) end)
 
     Process.put(:dala_android_transfer_sys_cmd, fn "tar", _args, _opts -> {"", 0} end)
+
     Process.put(:dala_android_transfer_adb, fn "adb", ["-s", "S1" | args], _opts ->
       _ = args
       {:ok, ""}
@@ -66,12 +70,15 @@ defmodule DalaDev.FileTransfer.AndroidTest do
   end
 
   test "pull skips when local exists and on_conflict skip" do
-    local = Path.join(System.tmp_dir!(), "dala_and_pull_#{System.unique_integer([:positive])}.txt")
+    local =
+      Path.join(System.tmp_dir!(), "dala_and_pull_#{System.unique_integer([:positive])}.txt")
+
     File.write!(local, "x")
     on_exit(fn -> File.rm(local) end)
 
     Process.put(:dala_android_transfer_adb, fn "adb", ["-s", "S1" | args], _opts ->
       cmd = Enum.join(args, " ")
+
       cond do
         String.contains?(cmd, "which su") -> {:ok, ""}
         String.contains?(cmd, "test -d") -> {:error, "not dir"}
@@ -92,9 +99,11 @@ defmodule DalaDev.FileTransfer.AndroidTest do
     Process.put(:dala_android_transfer_adb, fn _cmd, _args, _opts -> {:ok, ""} end)
     device = %Device{platform: :android, name: "A", serial: "S1", status: :connected}
 
-    assert {:ok, "skipped (already exists)"} = Android.push(device, tmp, "remote.txt", on_conflict: :skip)
+    assert {:ok, "skipped (already exists)"} =
+             Android.push(device, tmp, "remote.txt", on_conflict: :skip)
 
-    assert {:ok, "saved as remote.txt." <> _} = Android.push(device, tmp, "remote.txt", on_conflict: :rename)
+    assert {:ok, "saved as remote.txt." <> _} =
+             Android.push(device, tmp, "remote.txt", on_conflict: :rename)
   end
 
   test "push dir with skip skips existing files" do
@@ -126,13 +135,16 @@ defmodule DalaDev.FileTransfer.AndroidTest do
   end
 
   test "pull file success and failure paths" do
-    local = Path.join(System.tmp_dir!(), "dala_and_pull_ok_#{System.unique_integer([:positive])}.txt")
+    local =
+      Path.join(System.tmp_dir!(), "dala_and_pull_ok_#{System.unique_integer([:positive])}.txt")
+
     on_exit(fn -> File.rm(local) end)
     device = %Device{platform: :android, name: "A", serial: "S1", status: :connected}
 
     # dir_exists? must be false (error), then copy + pull succeed
     Process.put(:dala_android_transfer_adb, fn "adb", ["-s", "S1" | args], _opts ->
       cmd = Enum.join(args, " ")
+
       cond do
         String.contains?(cmd, "test -d") -> {:error, "no"}
         true -> {:ok, ""}
@@ -145,6 +157,7 @@ defmodule DalaDev.FileTransfer.AndroidTest do
     # copy fails -> file not found error
     Process.put(:dala_android_transfer_adb, fn "adb", ["-s", "S1" | args], _opts ->
       cmd = Enum.join(args, " ")
+
       cond do
         String.contains?(cmd, "test -d") -> {:error, "no"}
         String.contains?(cmd, "cp ") -> {:error, "no such file"}
@@ -157,7 +170,9 @@ defmodule DalaDev.FileTransfer.AndroidTest do
   end
 
   test "pull directory path with missing tar returns error" do
-    local_dir = Path.join(System.tmp_dir!(), "dala_and_pulldir_#{System.unique_integer([:positive])}")
+    local_dir =
+      Path.join(System.tmp_dir!(), "dala_and_pulldir_#{System.unique_integer([:positive])}")
+
     on_exit(fn -> File.rm_rf(local_dir) end)
     device = %Device{platform: :android, name: "A", serial: "S1", status: :connected}
 

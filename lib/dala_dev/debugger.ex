@@ -322,7 +322,12 @@ defmodule DalaDev.Debugger do
   end
 
   defp normalize_rpc_result({:badrpc, reason}, node) do
-    {:error, %{target: node, reason: {:badrpc, reason}, message: "RPC failed for #{inspect(node)}: #{inspect(reason)}"}}
+    {:error,
+     %{
+       target: node,
+       reason: {:badrpc, reason},
+       message: "RPC failed for #{inspect(node)}: #{inspect(reason)}"
+     }}
   end
 
   defp normalize_rpc_result(result, _node), do: result
@@ -333,9 +338,17 @@ defmodule DalaDev.Debugger do
   @spec resolve_target(node_ref()) :: {:ok, node()} | {:error, String.t()}
   def resolve_target(node) when is_atom(node) and not is_nil(node), do: {:ok, node}
   def resolve_target(%Device{node: node}) when is_atom(node) and not is_nil(node), do: {:ok, node}
-  def resolve_target(%Device{} = device), do: {:error, "Device #{inspect(device.serial || device.name)} has no connected node. Connect the device first."}
+
+  def resolve_target(%Device{} = device),
+    do:
+      {:error,
+       "Device #{inspect(device.serial || device.name)} has no connected node. Connect the device first."}
+
   def resolve_target(str) when is_binary(str) and str != "", do: {:ok, String.to_atom(str)}
-  def resolve_target(nil), do: {:error, "No debug target selected. Pass a node name or connected device."}
+
+  def resolve_target(nil),
+    do: {:error, "No debug target selected. Pass a node name or connected device."}
+
   def resolve_target(other), do: {:error, "Unsupported debug target: #{inspect(other)}"}
 
   defp resolve_node(node) when is_atom(node), do: node

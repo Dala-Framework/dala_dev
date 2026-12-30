@@ -20,7 +20,12 @@ defmodule Mix.Tasks.Dala.EnableTaskTest do
   test "run/1 enables requested features" do
     dir = Path.join(System.tmp_dir!(), "dala_enable_#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
-    File.write!(Path.join(dir, "mix.exs"), "defmodule MyApp.MixProject do\n  def project, do: [app: :my_app]\nend\n")
+
+    File.write!(
+      Path.join(dir, "mix.exs"),
+      "defmodule MyApp.MixProject do\n  def project, do: [app: :my_app]\nend\n"
+    )
+
     File.cd!(dir)
     parent = self()
 
@@ -37,7 +42,12 @@ defmodule Mix.Tasks.Dala.EnableTaskTest do
   test "run/1 rejects unknown feature" do
     dir = Path.join(System.tmp_dir!(), "dala_enable_bad_#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
-    File.write!(Path.join(dir, "mix.exs"), "defmodule MyApp.MixProject do\n  def project, do: [app: :my_app]\nend\n")
+
+    File.write!(
+      Path.join(dir, "mix.exs"),
+      "defmodule MyApp.MixProject do\n  def project, do: [app: :my_app]\nend\n"
+    )
+
     File.cd!(dir)
 
     assert_raise Mix.Error, ~r/Unknown feature/, fn -> Mix.Tasks.Dala.Enable.run(["nope"]) end

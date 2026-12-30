@@ -3,11 +3,13 @@ defmodule Mix.Tasks.Dala.PublishTaskTest do
 
   setup do
     prev = Application.get_env(:dala_dev, :publish_task_hooks)
+
     on_exit(fn ->
       if prev,
         do: Application.put_env(:dala_dev, :publish_task_hooks, prev),
         else: Application.delete_env(:dala_dev, :publish_task_hooks)
     end)
+
     :ok
   end
 
@@ -17,13 +19,23 @@ defmodule Mix.Tasks.Dala.PublishTaskTest do
   end
 
   test "run/1 raises when xcrun is missing" do
-    Application.put_env(:dala_dev, :publish_task_hooks, %{os_type: fn -> {:unix, :darwin} end, find_executable: fn _ -> nil end})
+    Application.put_env(:dala_dev, :publish_task_hooks, %{
+      os_type: fn -> {:unix, :darwin} end,
+      find_executable: fn _ -> nil end
+    })
+
     assert_raise Mix.Error, ~r/xcrun not found/, fn -> Mix.Tasks.Dala.Publish.run([]) end
   end
 
   test "run/1 raises when ipa path does not exist" do
-    Application.put_env(:dala_dev, :publish_task_hooks, %{os_type: fn -> {:unix, :darwin} end, find_executable: fn _ -> "/usr/bin/xcrun" end})
-    assert_raise Mix.Error, ~r/IPA not found/, fn -> Mix.Tasks.Dala.Publish.run(["/tmp/nope.ipa"]) end
+    Application.put_env(:dala_dev, :publish_task_hooks, %{
+      os_type: fn -> {:unix, :darwin} end,
+      find_executable: fn _ -> "/usr/bin/xcrun" end
+    })
+
+    assert_raise Mix.Error, ~r/IPA not found/, fn ->
+      Mix.Tasks.Dala.Publish.run(["/tmp/nope.ipa"])
+    end
   end
 
   describe "full publish path" do
@@ -59,6 +71,7 @@ defmodule Mix.Tasks.Dala.PublishTaskTest do
       import Config
       config :dala_dev, app_store_connect: [key_id: "KID", issuer_id: "ISS", key_path: "key.p8"]
       """)
+
       File.write!(Path.join(dir, "key.p8"), "key")
       ipa = Path.join(dir, "App.ipa")
       File.write!(ipa, "ipa")
@@ -81,6 +94,7 @@ defmodule Mix.Tasks.Dala.PublishTaskTest do
       import Config
       config :dala_dev, app_store_connect: [key_id: "KID", issuer_id: "ISS", key_path: "key.p8"]
       """)
+
       File.write!(Path.join(dir, "key.p8"), "key")
       ipa = Path.join(dir, "App.ipa")
       File.write!(ipa, "ipa")
@@ -127,7 +141,11 @@ defmodule Mix.Tasks.Dala.PublishTaskTest do
     end
 
     test "missing app_store_connect raises", %{dir: dir} do
-      File.write!(Path.join(dir, "dala.exs"), "import Config\nconfig :dala_dev, dala_dir: \"/x\"\n")
+      File.write!(
+        Path.join(dir, "dala.exs"),
+        "import Config\nconfig :dala_dev, dala_dir: \"/x\"\n"
+      )
+
       ipa = Path.join(dir, "App.ipa")
       File.write!(ipa, "ipa")
 
@@ -137,7 +155,11 @@ defmodule Mix.Tasks.Dala.PublishTaskTest do
     end
 
     test "missing key_id raises", %{dir: dir} do
-      File.write!(Path.join(dir, "dala.exs"), "import Config\nconfig :dala_dev, app_store_connect: [issuer_id: \"I\", key_path: \"k\"]\n")
+      File.write!(
+        Path.join(dir, "dala.exs"),
+        "import Config\nconfig :dala_dev, app_store_connect: [issuer_id: \"I\", key_path: \"k\"]\n"
+      )
+
       ipa = Path.join(dir, "App.ipa")
       File.write!(ipa, "ipa")
 
@@ -147,7 +169,10 @@ defmodule Mix.Tasks.Dala.PublishTaskTest do
     end
 
     test "no ipa found raises and auto-discovers single ipa", %{dir: dir} do
-      File.write!(Path.join(dir, "dala.exs"), "import Config\nconfig :dala_dev, app_store_connect: [key_id: \"K\", issuer_id: \"I\", key_path: \"k\"]\n")
+      File.write!(
+        Path.join(dir, "dala.exs"),
+        "import Config\nconfig :dala_dev, app_store_connect: [key_id: \"K\", issuer_id: \"I\", key_path: \"k\"]\n"
+      )
 
       assert_raise Mix.Error, ~r/No .ipa found/, fn ->
         capture_io(fn -> Mix.Tasks.Dala.Publish.run([]) end)
