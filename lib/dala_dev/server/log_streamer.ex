@@ -8,6 +8,8 @@ defmodule DalaDev.Server.LogStreamer do
   """
   use GenServer
 
+  @compile {:no_warn_undefined, Phoenix.PubSub}
+
   @topic "logs"
 
   # serial => port

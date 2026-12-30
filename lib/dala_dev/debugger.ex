@@ -283,13 +283,6 @@ defmodule DalaDev.Debugger do
     end
   end
 
-  defp resolve_pid_safe(mod) when is_atom(mod) do
-    case Process.whereis(mod) do
-      nil -> nil
-      pid -> pid
-    end
-  end
-
   @doc false
   @spec trace_messages_local(process_ref(), non_neg_integer()) :: {:ok, [map()]}
   def trace_messages_local(process_ref, duration) do
@@ -370,13 +363,6 @@ defmodule DalaDev.Debugger do
   end
 
   defp resolve_pid({mod, fun}) when is_atom(mod) and is_atom(fun) do
-    case Process.whereis(mod) do
-      nil -> raise "Module not found: #{inspect(mod)}"
-      pid -> pid
-    end
-  end
-
-  defp resolve_pid(mod) when is_atom(mod) do
     case Process.whereis(mod) do
       nil -> raise "Module not found: #{inspect(mod)}"
       pid -> pid

@@ -64,7 +64,7 @@ defmodule Mix.Tasks.Dala.Observer do
     {:ok, _} = ensure_started.(:bandit)
 
     start_endpoint =
-      Map.get(hooks, :start_endpoint, fn -> DalaDev.Server.Endpoint.start_link() end)
+      Map.get(hooks, :start_endpoint, fn -> apply(DalaDev.Server.Endpoint, :start_link, []) end)
 
     start_endpoint.()
 

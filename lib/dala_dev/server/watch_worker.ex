@@ -15,6 +15,8 @@ defmodule DalaDev.Server.WatchWorker do
   use GenServer
   require Logger
 
+  @compile {:no_warn_undefined, Phoenix.PubSub}
+
   alias DalaDev.HotPush
 
   @pubsub DalaDev.PubSub

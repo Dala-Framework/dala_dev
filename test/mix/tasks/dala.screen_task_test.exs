@@ -26,10 +26,14 @@ defmodule Mix.Tasks.Dala.ScreenTaskTest do
 
   test "run/1 --capture saves screenshot" do
     Application.put_env(:dala_dev, :screen_task_hooks, %{
-      capture: fn _device, _opts -> {:ok, "/tmp/s.png"} end
+      capture: fn _device, opts -> {:ok, Keyword.fetch!(opts, :save_as)} end
     })
 
-    output = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--capture", "--node", "emu-1"]) end)
+    output =
+      capture_io(fn ->
+        Mix.Tasks.Dala.Screen.run(["--capture", "--node", "emu-1", "--save-as", "/tmp/s.png"])
+      end)
+
     assert output =~ "Screenshot saved to: /tmp/s.png"
   end
 
@@ -142,14 +146,19 @@ defmodule Mix.Tasks.Dala.ScreenTaskTest do
     })
 
     out = capture_io(fn -> Mix.Tasks.Dala.Screen.run(["--capture", "--node", "emu-1"]) end)
-    assert out =~ "Screenshot saved to"
+    assert out =~ "Screenshot captured (7 bytes)"
+    assert out =~ "Use --save-as to save to file"
+
+    Application.put_env(:dala_dev, :screen_task_hooks, %{
+      capture: fn _dev, opts -> {:ok, Keyword.get(opts, :save_as, "PNGDATA")} end
+    })
 
     out2 =
       capture_io(fn ->
         Mix.Tasks.Dala.Screen.run(["--capture", "--node", "emu-1", "--save-as", tmp])
       end)
 
-    assert out2 =~ "Screenshot saved to"
+    assert out2 =~ "Screenshot saved to: #{tmp}"
 
     Application.put_env(:dala_dev, :screen_task_hooks, %{
       capture: fn _dev, _opts -> {:error, :adb_error} end

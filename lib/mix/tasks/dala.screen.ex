@@ -165,15 +165,11 @@ defmodule Mix.Tasks.Dala.Screen do
     capture = Map.get(hooks, :capture, &ScreenCapture.capture/2)
 
     case capture.(device_ref, capture_opts) do
-      {:ok, path} when is_binary(path) ->
-        DalaDev.Output.info("Screenshot saved to: #{path}")
-
-      {:ok, png_data} when is_binary(png_data) ->
+      {:ok, result} when is_binary(result) ->
         if save_as do
-          File.write!(save_as, png_data)
-          DalaDev.Output.info("Screenshot saved to: #{save_as}")
+          DalaDev.Output.info("Screenshot saved to: #{result}")
         else
-          DalaDev.Output.info("Screenshot captured (#{byte_size(png_data)} bytes)")
+          DalaDev.Output.info("Screenshot captured (#{byte_size(result)} bytes)")
           DalaDev.Output.info("Use --save-as to save to file")
         end
 

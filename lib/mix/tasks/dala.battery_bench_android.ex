@@ -357,14 +357,16 @@ defmodule Mix.Tasks.Dala.BatteryBenchAndroid do
             log_acc,
             recon_acc,
             obs_acc,
-            node: active_node,
-            host: "127.0.0.1",
-            adb_serial: device,
-            bundle_id: pkg,
-            expected_screen: :off,
-            start_time: start_time,
-            start_mah: start_mah,
-            total_min: total_min
+            %{
+              node: active_node,
+              host: "127.0.0.1",
+              adb_serial: device,
+              bundle_id: pkg,
+              expected_screen: :off,
+              start_time: start_time,
+              start_mah: start_mah,
+              total_min: total_min
+            }
           )
         else
           {log_acc, recon_acc, DeviceObserver.consume_messages(obs_acc)}
@@ -471,7 +473,7 @@ defmodule Mix.Tasks.Dala.BatteryBenchAndroid do
     DalaDev.Output.step("Dala Battery Benchmark (Android) — Dry Run")
     DalaDev.Output.info("")
     DalaDev.Output.info("Device:   #{opts[:device] || "(auto-detect at run time)"}")
-    DalaDev.Output.info("Package:  #{pkg || "(NOT SET)"}")
+    DalaDev.Output.info("Package:  #{pkg}")
     DalaDev.Output.info("Duration: #{duration}s (#{div(duration, 60)} min)")
     DalaDev.Output.info("Mode:     #{describe_mode(opts)}")
 

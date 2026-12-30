@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1]
+
+### Fixed
+
+- Fixed `DalaDev.Benchmark.resolve_node(:all_nodes)` to resolve to the local node instead of returning the `:all_nodes` atom.
+- Fixed Android/iOS battery benchmark polling to pass tick options as a map matching `DalaDev.Bench.Session.tick/6`, avoiding option-shape/type mismatches.
+- Fixed `mix dala.screen --capture` output to report the saved file path when `--save-as` is used and the captured byte count when no output path is requested.
+- Removed redundant clauses/guards and unused aliases across debugger, remote, benchmark, battery-summary, emulator, and TUI code paths to eliminate compiler/type warnings.
+- Suppressed undefined-module compile warnings for optional runtime dependencies (`Phoenix.PubSub`, `DalaDev.Server.Endpoint`, `IEx`) in server and task modules while preserving runtime behavior.
+
 ## [0.7.0] - 2026-12-30
 
 ### Added

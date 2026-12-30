@@ -115,8 +115,6 @@ defmodule DalaDev.Bench.Summary do
 
   # ── State duration breakdown ─────────────────────────────────────────────
 
-  defp state_durations([]), do: %{}
-
   defp state_durations(rows) do
     # For each row, the duration is the gap until the next row (or 0 for the
     # last row). We attribute that duration to the row's reachability state.
@@ -128,8 +126,6 @@ defmodule DalaDev.Bench.Summary do
     end)
     |> Map.new(fn {k, v} -> {k, Float.round(v, 2)} end)
   end
-
-  defp screen_duration([], _state), do: 0.0
 
   defp screen_duration(rows, target_state) do
     rows

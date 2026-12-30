@@ -4,6 +4,8 @@ defmodule DalaDev.Server.DevicePoller do
   """
   use GenServer
 
+  @compile {:no_warn_undefined, Phoenix.PubSub}
+
   alias DalaDev.Discovery.{Android, IOS}
 
   @poll_ms 2_000

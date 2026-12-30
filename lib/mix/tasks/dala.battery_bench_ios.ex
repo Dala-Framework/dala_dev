@@ -411,16 +411,18 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
             log_acc,
             recon_acc,
             obs_acc,
-            node: node,
-            wifi_ip: opts[:wifi_ip],
-            hw_udid: hw_udid,
-            device_id: device_id,
-            app_pid: pid,
-            expected_screen: expected_screen,
-            start_time: start_time,
-            start_val: start_val,
-            unit: unit,
-            total_min: total_min
+            %{
+              node: node,
+              wifi_ip: opts[:wifi_ip],
+              hw_udid: hw_udid,
+              device_id: device_id,
+              app_pid: pid,
+              expected_screen: expected_screen,
+              start_time: start_time,
+              start_val: start_val,
+              unit: unit,
+              total_min: total_min
+            }
           )
         else
           # Even on non-poll iterations, drain device events into the observer.
@@ -656,7 +658,7 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
     DalaDev.Output.step("Dala Battery Benchmark (iOS) — Dry Run")
     DalaDev.Output.info("")
     DalaDev.Output.info("Device:   #{opts[:device] || "(auto-detect at run time)"}")
-    DalaDev.Output.info("Bundle:   #{pkg || "(NOT SET)"}")
+    DalaDev.Output.info("Bundle:   #{pkg}")
     DalaDev.Output.info("Scheme:   #{scheme}")
     DalaDev.Output.info("Duration: #{duration}s (#{div(duration, 60)} min)")
     DalaDev.Output.info("Mode:     #{describe_mode(opts)}")

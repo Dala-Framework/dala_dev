@@ -24,8 +24,6 @@ defmodule DalaDev.Bench.DeviceObserver do
   state.
   """
 
-  require Logger
-
   defstruct [
     :node,
     :subscribed?,

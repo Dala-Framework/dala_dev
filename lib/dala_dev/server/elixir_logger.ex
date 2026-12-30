@@ -11,6 +11,8 @@ defmodule DalaDev.Server.ElixirLogger do
   and OTP system messages are excluded.
   """
 
+  @compile {:no_warn_undefined, Phoenix.PubSub}
+
   @handler_id :dala_dev_elixir_logger
   @topic "elixir_logs"
 

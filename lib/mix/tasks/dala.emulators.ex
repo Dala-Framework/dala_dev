@@ -77,8 +77,9 @@ defmodule Mix.Tasks.Dala.Emulators do
     # Both shown if neither flag specified, otherwise only the requested one(s).
     android? = Keyword.get(opts, :android, false)
     ios? = Keyword.get(opts, :ios, false)
-    show_android = android? or (not android? and not ios?)
-    show_ios = ios? or (not android? and not ios?)
+    show_all = not android? and not ios?
+    show_android = android? or show_all
+    show_ios = ios? or show_all
 
     DalaDev.Output.info("")
 
@@ -294,8 +295,9 @@ defmodule Mix.Tasks.Dala.Emulators do
     # Both shown if neither flag specified, otherwise only the requested one(s).
     android? = Keyword.get(opts, :android, false)
     ios? = Keyword.get(opts, :ios, false)
-    show_android = android? or (not android? and not ios?)
-    show_ios = ios? or (not android? and not ios?)
+    show_all = not android? and not ios?
+    show_android = android? or show_all
+    show_ios = ios? or show_all
 
     running =
       []

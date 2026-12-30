@@ -267,12 +267,6 @@ defmodule DalaDev.Remote do
             nil -> raise "Module not found: #{inspect(mod)}"
             pid -> pid
           end
-
-        mod when is_atom(mod) ->
-          case Process.whereis(mod) do
-            nil -> raise "Module not found: #{inspect(mod)}"
-            pid -> pid
-          end
       end
     end
 

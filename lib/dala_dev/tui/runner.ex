@@ -21,21 +21,16 @@ defmodule DalaDev.Tui.Runner do
   def start(spec, owner \\ self()) do
     ref = make_ref()
 
-    case Task.start(fn -> run_job(ref, spec, owner) end) do
-      {:ok, pid} ->
-        Process.monitor(pid)
+    {:ok, pid} = Task.start(fn -> run_job(ref, spec, owner) end)
+    Process.monitor(pid)
 
-        send(
-          owner,
-          {:tui_job, ref, :started,
-           %{kind: spec[:kind], target: spec[:target], meta: spec[:meta] || %{}}}
-        )
+    send(
+      owner,
+      {:tui_job, ref, :started,
+       %{kind: spec[:kind], target: spec[:target], meta: spec[:meta] || %{}}}
+    )
 
-        {:ok, ref, pid}
-
-      {:error, reason} ->
-        {:error, reason}
-    end
+    {:ok, ref, pid}
   end
 
   @spec cancel(reference(), pid() | nil) :: :ok

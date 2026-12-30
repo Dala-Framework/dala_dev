@@ -161,7 +161,7 @@ defmodule Mix.Tasks.Dala.Connect do
     end)
 
     # Hand off to IEx in this process — tunnels stay alive via adb daemon.
-    iex_start = Map.get(hooks, :iex_start, &IEx.start/0)
+    iex_start = Map.get(hooks, :iex_start, fn -> apply(IEx, :start, []) end)
     iex_start.()
   end
 end

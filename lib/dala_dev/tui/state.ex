@@ -294,7 +294,7 @@ defmodule DalaDev.Tui.State do
         {%{state | status_message: "No remote node selected"}, []}
 
       remote ->
-        if state.loading and state.inspect_seq != 0 and state.selected_remote != nil and
+        if state.loading and state.inspect_seq != 0 and
              state.selected_remote.node == remote.node do
           {state, []}
         else

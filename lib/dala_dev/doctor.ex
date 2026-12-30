@@ -615,27 +615,9 @@ defmodule DalaDev.Doctor do
       is_nil(dala_version) ->
         {:ok, "Version alignment", "dala not loaded (standalone dala_dev dev)", nil}
 
-      version_drift?(dala_version, dala_dev_version) ->
-        {:warn, "Version alignment",
-         "dala #{dala_version} vs dala_dev #{dala_dev_version} — minor versions differ",
-         "Check all three repos (dala, dala_dev, dala_new) batch together when bumping versions " <>
-           "to avoid ghost regressions (see AGENTS.md gotcha #15)"}
-
       true ->
         {:ok, "Version alignment", "dala #{dala_version} / dala_dev #{dala_dev_version}", nil}
     end
-  end
-
-  # Warn when the minor version segments differ (e.g. 0.8.x vs 0.9.x).
-  # Patch-level drift is normal and expected.
-  defp version_drift?(a, b) do
-    parse_minor(a) != parse_minor(b)
-  end
-
-  defp parse_minor(version) do
-    version
-    |> String.split(".")
-    |> Enum.take(2)
   end
 
   defp loaded_app_version(app) do

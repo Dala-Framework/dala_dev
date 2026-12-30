@@ -67,9 +67,6 @@ defmodule DalaDev.Benchmark do
         # Use first successful measurement
         {:ok, result, stats} = hd(Enum.filter(measurements, &match?({:ok, _, _}, &1)))
         {:ok, result, stats}
-
-      other ->
-        {:error, {:unexpected_result, other}}
     end
   end
 
@@ -197,13 +194,14 @@ defmodule DalaDev.Benchmark do
 
   # ── Private helpers ──────────────────────────────────────────────
 
-  defp resolve_node(node) when is_atom(node), do: node
+  @doc false
+  @spec resolve_node(atom() | DalaDev.Device.t()) :: atom()
+  def resolve_node(:all_nodes), do: Node.self()
 
-  defp resolve_node(%Device{node: node}) when not is_nil(node),
+  def resolve_node(node) when is_atom(node), do: node
+
+  def resolve_node(%Device{node: node}) when not is_nil(node),
     do: node
-
-  defp resolve_node(:all_nodes),
-    do: Node.self()
 
   defp get_process_stats(pid) do
     info =
