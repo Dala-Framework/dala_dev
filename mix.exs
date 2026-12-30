@@ -7,7 +7,7 @@ defmodule DalaDev.MixProject do
       version: "0.7.0",
       elixir: "~> 1.18",
       description: "Development tooling for the Dala framework",
-      source_url: "https://github.com/ohhi-vn/dala_dev",
+      source_url: "https://github.com/Dala-Framework/dala_dev",
       deps: deps(),
       package: package(),
       docs: docs(),
