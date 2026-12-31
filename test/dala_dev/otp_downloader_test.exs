@@ -115,4 +115,100 @@ defmodule DalaDev.OtpDownloaderTest do
       refute OtpDownloader.valid_otp_dir?("/nonexistent/path", "otp-ios-device-73ba6e0f")
     end
   end
+
+  describe "resolve_scripts_dir/1" do
+    test "uses explicit scripts_dir when it exists" do
+      dir = tmp_scripts_dir!("explicit")
+
+      assert {:ok, ^dir} = OtpDownloader.resolve_scripts_dir(scripts_dir: dir)
+    end
+
+    test "returns actionable error when explicit scripts_dir is missing" do
+      missing = Path.join(System.tmp_dir!(), "no-such-dala-scripts-#{System.unique_integer([:positive])}")
+
+      assert {:error, message} = OtpDownloader.resolve_scripts_dir(scripts_dir: missing)
+      assert message =~ "local OTP build scripts dir not found"
+      assert message =~ missing
+    end
+
+    test "finds scripts from source checkout cwd fallback" do
+      cwd = tmp_project_with_scripts!("checkout")
+
+      assert {:ok, dir} =
+               OtpDownloader.resolve_scripts_dir(
+                 app_dir: tmp_empty!("app"),
+                 cwd: cwd,
+                 deps_paths: %{}
+               )
+
+      assert dir == Path.join(cwd, "scripts/release")
+    end
+
+    test "finds scripts from dependency path when app/cwd candidates are missing" do
+      dep = tmp_project_with_scripts!("dep")
+
+      assert {:ok, dir} =
+               OtpDownloader.resolve_scripts_dir(
+                 app_dir: tmp_empty!("app"),
+                 cwd: tmp_empty!("cwd"),
+                 deps_paths: %{dala_dev: dep}
+               )
+
+      assert dir == Path.join(dep, "scripts/release")
+    end
+
+    test "finds scripts from deps/dala_dev under cwd when other candidates are missing" do
+      cwd = tmp_empty!("consumer")
+      dep_scripts = Path.join([cwd, "deps", "dala_dev", "scripts", "release"])
+      File.mkdir_p!(dep_scripts)
+
+      assert {:ok, dir} =
+               OtpDownloader.resolve_scripts_dir(
+                 app_dir: tmp_empty!("app"),
+                 cwd: cwd,
+                 deps_paths: %{}
+               )
+
+      assert dir == dep_scripts
+    end
+
+    test "reports searched locations and remediation when scripts are unavailable" do
+      app_dir = tmp_empty!("app")
+      cwd = tmp_empty!("cwd")
+      dep = tmp_empty!("dep")
+
+      assert {:error, message} =
+               OtpDownloader.resolve_scripts_dir(
+                 app_dir: app_dir,
+                 cwd: cwd,
+                 deps_paths: %{dala_dev: dep}
+               )
+
+      assert message =~ "local OTP build scripts not found. Searched:"
+      assert message =~ Path.join(app_dir, "scripts/release")
+      assert message =~ Path.join(cwd, "scripts/release")
+      assert message =~ Path.join(dep, "scripts/release")
+      assert message =~ Path.join(cwd, "deps/dala_dev/scripts/release")
+      assert message =~ "--scripts-dir PATH"
+      assert message =~ "DALA_OTP_LOCAL_TARBALL_DIR"
+    end
+  end
+
+  defp tmp_project_with_scripts!(prefix) do
+    root = tmp_empty!(prefix)
+    File.mkdir_p!(Path.join(root, "scripts/release"))
+    root
+  end
+
+  defp tmp_scripts_dir!(prefix) do
+    dir = Path.join(System.tmp_dir!(), "dala-#{prefix}-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    dir
+  end
+
+  defp tmp_empty!(prefix) do
+    dir = Path.join(System.tmp_dir!(), "dala-#{prefix}-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    dir
+  end
 end

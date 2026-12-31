@@ -4,7 +4,7 @@ defmodule DalaDev.MixProject do
   def project do
     [
       app: :dala_dev,
-      version: "0.10.0",
+      version: "0.10.1",
       elixir: "~> 1.18",
       description: "Development tooling for the Dala framework",
       source_url: "https://github.com/Dala-Framework/dala_dev",
@@ -70,8 +70,26 @@ defmodule DalaDev.MixProject do
 
   defp package do
     [
+      files: package_files(),
       licenses: ["MIT", "Apache-2.0"],
       links: %{"GitHub" => "https://github.com/ohhi-vn/dala_dev"}
     ]
+  end
+
+  defp package_files do
+    ~w(lib priv .formatter.exs mix.exs README.md LICENSE LICENSE-APACHE-2.0 NOTICE CHANGELOG.md) ++
+      release_script_files()
+  end
+
+  defp release_script_files do
+    "scripts/release/**/*"
+    |> Path.wildcard()
+    |> Enum.filter(&File.regular?/1)
+    |> Enum.reject(fn path ->
+      String.contains?(path, "__pycache__") or
+        String.ends_with?(path, ".pyc") or
+        String.ends_with?(path, ".pyo")
+    end)
+    |> Enum.sort()
   end
 end

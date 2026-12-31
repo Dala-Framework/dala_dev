@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.1] - 2026-12-31
+
+### Fixed
+
+- Fixed `mix dala.otp build` local script resolution when `dala_dev` is used as a dependency: packaged `scripts/release` assets are now shipped with the Hex package and script lookup also searches dependency/source checkout locations (while keeping explicit `--scripts-dir` precedence).
+- Improved missing local OTP build script errors to list searched locations and actionable remediation (`--scripts-dir`, `DALA_OTP_LOCAL_TARBALL_DIR`, source/dependency checkout).
+
 ## [0.10.0] - 2026-12-31
 
 ### Added

@@ -582,30 +582,68 @@ defmodule DalaDev.OtpDownloader do
     end
   end
 
-  defp resolve_scripts_dir(opts) do
+  @doc false
+  def resolve_scripts_dir(opts \\ []) do
     cond do
       is_binary(Keyword.get(opts, :scripts_dir)) ->
         dir = Keyword.get(opts, :scripts_dir)
-        if File.dir?(dir), do: {:ok, dir}, else: {:error, "local OTP build scripts dir not found: #{dir}"}
+
+        if File.dir?(dir),
+          do: {:ok, dir},
+          else: {:error, "local OTP build scripts dir not found: #{dir}"}
 
       true ->
-        app_dir = Application.app_dir(:dala_dev)
-        dir = Path.join(app_dir, "scripts/release")
+        candidates = scripts_dir_candidates(opts)
 
-        if File.dir?(dir) do
-          {:ok, dir}
-        else
-          # Dev/source checkout fallback
-          cwd_dir = Path.join(File.cwd!(), "scripts/release")
-          if File.dir?(cwd_dir), do: {:ok, cwd_dir}, else: {:error, missing_scripts_message(dir)}
+        case Enum.find(candidates, &File.dir?/1) do
+          nil -> {:error, missing_scripts_message(candidates)}
+          dir -> {:ok, dir}
         end
     end
   end
 
-  defp missing_scripts_message(dir) do
-    "local OTP build scripts not found (expected #{dir}). " <>
-      "Set DALA_OTP_LOCAL_TARBALL_DIR to a directory containing the prebuilt tarball, " <>
-      "or run the release scripts from a dala_dev source checkout."
+  @doc false
+  def scripts_dir_candidates(opts \\ []) do
+    cwd = Keyword.get(opts, :cwd, File.cwd!())
+    app_dir = Keyword.get(opts, :app_dir, Application.app_dir(:dala_dev))
+    deps_paths = Keyword.get_lazy(opts, :deps_paths, fn -> mix_deps_paths() end)
+    dala_dep_path = Keyword.get(opts, :dala_dep_path, Map.get(deps_paths || %{}, :dala_dev))
+
+    [
+      Path.join(app_dir, "scripts/release"),
+      Path.join(cwd, "scripts/release"),
+      (is_binary(dala_dep_path) && Path.join(dala_dep_path, "scripts/release")) || nil,
+      Path.join(cwd, "deps/dala_dev/scripts/release")
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+  end
+
+  defp mix_deps_paths do
+    if Code.ensure_loaded?(Mix.Project) and function_exported?(Mix.Project, :deps_paths, 0) do
+      try do
+        Mix.Project.deps_paths()
+      rescue
+        _ -> %{}
+      end
+    else
+      %{}
+    end
+  end
+
+  defp missing_scripts_message(candidates) when is_list(candidates) do
+    searched =
+      candidates
+      |> Enum.map_join("\n  - ", & &1)
+
+    "local OTP build scripts not found. Searched:\n  - #{searched}\n" <>
+      "Provide --scripts-dir PATH (or scripts_dir option), " <>
+      "set DALA_OTP_LOCAL_TARBALL_DIR to a directory containing a prebuilt tarball, " <>
+      "or run from a dala_dev source/dependency checkout that includes scripts/release."
+  end
+
+  defp missing_scripts_message(dir) when is_binary(dir) do
+    missing_scripts_message([dir])
   end
 
   defp ensure_local_source(otp_source) do
