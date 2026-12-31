@@ -20,3 +20,8 @@ erl_crash.dump
 *.ez
 .dexter.db*
 .DS_Store
+
+# Python bytecode/cache (e.g. scripts/release helpers).
+__pycache__/
+*.py[cod]
+
