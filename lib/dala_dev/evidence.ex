@@ -45,7 +45,7 @@ defmodule DalaDev.Evidence do
   @doc "Runs a command and returns an evidence result (never raises for tool failures)."
   @spec run(String.t(), [String.t()], keyword()) :: Result.t()
   def run(cmd, args, opts \\ []) when is_binary(cmd) and is_list(args) do
-    log_dir = Keyword.get(opts, :log_dir, default_log_dir())
+    log_dir = Keyword.get(opts, :log_dir) || default_log_dir()
     retention = Keyword.get(opts, :retention, @default_retention)
     max_lines = Keyword.get(opts, :max_lines, @default_max_lines)
     max_bytes = Keyword.get(opts, :max_bytes, @default_max_bytes)
@@ -163,8 +163,12 @@ defmodule DalaDev.Evidence do
   def default_log_dir, do: Path.join(File.cwd!(), ".dala/logs")
 
   @doc "Prunes old `.log` artifacts in `log_dir`, keeping the newest `retention`."
-  @spec prune_logs(String.t(), non_neg_integer()) :: :ok
-  def prune_logs(log_dir, retention \\ @default_retention) do
+  @spec prune_logs(term(), non_neg_integer()) :: :ok
+  def prune_logs(log_dir, retention \\ @default_retention)
+
+  def prune_logs(log_dir, _retention) when not is_binary(log_dir), do: :ok
+
+  def prune_logs(log_dir, retention) do
     files =
       log_dir
       |> Path.join("*.log")

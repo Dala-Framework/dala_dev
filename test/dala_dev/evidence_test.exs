@@ -131,5 +131,34 @@ defmodule DalaDev.EvidenceTest do
       assert length(remaining) == 3
       assert length(Enum.uniq(paths)) == 6
     end
+
+    test "nil log_dir falls back to default log dir instead of crashing" do
+      label = "nil-log-dir-#{System.unique_integer([:positive])}"
+
+      result =
+        Evidence.run("tool", ["ok"],
+          log_dir: nil,
+          label: label,
+          exec: fn "tool", ["ok"], _opts -> {"ok\n", 0} end
+        )
+
+      try do
+        assert result.ok
+        assert is_binary(result.log_path)
+        assert String.starts_with?(result.log_path, Evidence.default_log_dir())
+        assert File.exists?(result.log_path)
+        assert File.read!(result.log_path) =~ "ok"
+      after
+        # Clean up the artifact written to the real default log dir.
+        if is_binary(result.log_path), do: File.rm(result.log_path)
+      end
+    end
+  end
+
+  describe "prune_logs/2" do
+    test "nil log_dir is a no-op" do
+      assert :ok == Evidence.prune_logs(nil)
+      assert :ok == Evidence.prune_logs(nil, 5)
+    end
   end
 end
