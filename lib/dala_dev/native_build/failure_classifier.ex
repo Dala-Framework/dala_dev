@@ -29,9 +29,9 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
 
       sdk_problem?(down, output) ->
         %{
-          summary: android_summary(stage, context, "Android SDK configuration is missing or invalid"),
-          remediation:
-            sdk_remediation(output),
+          summary:
+            android_summary(stage, context, "Android SDK configuration is missing or invalid"),
+          remediation: sdk_remediation(output),
           detail: nil,
           data: %{cause: "android_sdk"}
         }
@@ -40,12 +40,20 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
         %{
           summary: android_summary(stage, context, "Java/JDK is missing or incompatible"),
           remediation: [
-            "Install a supported JDK (17+ recommended for current Android Gradle Plugin).",
+            "Install a supported OpenJDK (17 or 21 LTS recommended for current Android Gradle Plugin).",
             "Set JAVA_HOME to that JDK and rerun `mix dala.deploy --native`.",
             "Run `mix dala.doctor --section Tools` to confirm Java is detected."
           ],
           detail: nil,
           data: %{cause: "java"}
+        }
+
+      rust_android_problem?(down, output) ->
+        %{
+          summary: android_summary(stage, context, rust_android_summary(down, output)),
+          remediation: rust_android_remediation(down, output, result, context),
+          detail: rust_android_detail(output),
+          data: %{cause: "rust_android"}
         }
 
       gradle_problem?(stage, down) ->
@@ -91,7 +99,8 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
           {label, snippet, hint} ->
             %{
               summary: ios_summary(stage, context, label),
-              remediation: hint |> String.split("\n") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == "")),
+              remediation:
+                hint |> String.split("\n") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == "")),
               detail: snippet,
               data: %{cause: "xcodebuild", label: label}
             }
@@ -100,7 +109,12 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
             cond do
               xcode_missing?(down) ->
                 %{
-                  summary: ios_summary(stage, context, "Xcode command-line tools are missing or unavailable"),
+                  summary:
+                    ios_summary(
+                      stage,
+                      context,
+                      "Xcode command-line tools are missing or unavailable"
+                    ),
                   remediation: [
                     "Install Xcode / command-line tools (`xcode-select --install`).",
                     "Run `mix dala.doctor --section Tools` to verify xcodebuild/xcrun."
@@ -130,11 +144,15 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
 
   defp missing_tool(platform, _stage, result, context) do
     cmd = result.command || "command"
+
     {summary, remediation} =
       case {platform, cmd} do
         {"android", "adb"} ->
           {"`adb` was not found on PATH",
-           ["Install Android platform-tools and ensure `adb` is on PATH.", "Run `mix dala.doctor --section Tools`."]}
+           [
+             "Install Android platform-tools and ensure `adb` is on PATH.",
+             "Run `mix dala.doctor --section Tools`."
+           ]}
 
         {"android", "bash"} ->
           {"`bash` was not found while running the Android build",
@@ -146,19 +164,27 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
 
         {"ios", "xcrun"} ->
           {"`xcrun` was not found",
-           ["Install Xcode command-line tools (`xcode-select --install`).", "Run `mix dala.doctor --section Tools`."]}
+           [
+             "Install Xcode command-line tools (`xcode-select --install`).",
+             "Run `mix dala.doctor --section Tools`."
+           ]}
 
         _ ->
           {"Required command `#{cmd}` was not found",
            ["Install `#{cmd}` and ensure it is on PATH.", rerun_command(result, context)]}
       end
 
-    %{summary: summary, remediation: remediation, detail: nil, data: %{cause: "missing_executable", command: cmd}}
+    %{
+      summary: summary,
+      remediation: remediation,
+      detail: nil,
+      data: %{cause: "missing_executable", command: cmd}
+    }
   end
 
   defp sdk_problem?(down, output) do
     String.contains?(down, "sdk location not found") or
-      String.contains?(down, "android sdk") and String.contains?(down, "not found") or
+      (String.contains?(down, "android sdk") and String.contains?(down, "not found")) or
       String.contains?(down, "sdk.dir") or
       String.contains?(down, "local.properties") or
       String.contains?(output, "ANDROID_HOME") or
@@ -176,7 +202,10 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
 
     cond do
       String.contains?(down, "local.properties") ->
-        ["Create/fix `android/local.properties` (for example `sdk.dir=/path/to/Android/sdk`)." | base]
+        [
+          "Create/fix `android/local.properties` (for example `sdk.dir=/path/to/Android/sdk`)."
+          | base
+        ]
 
       String.contains?(down, "android_home") or String.contains?(output, "ANDROID_HOME") ->
         ["Export ANDROID_HOME to your Android SDK path." | base]
@@ -189,10 +218,98 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
   defp java_problem?(down) do
     String.contains?(down, "unsupported class file major version") or
       String.contains?(down, "could not determine java version") or
-      String.contains?(down, "java_home") and String.contains?(down, "not") or
+      (String.contains?(down, "java_home") and String.contains?(down, "not")) or
       String.contains?(down, "no java runtime") or
       String.contains?(down, "requires java") or
       (String.contains?(down, "gradle") and String.contains?(down, "jvm"))
+  end
+
+  defp rust_android_problem?(down, output) do
+    String.contains?(down, "libdala_beam.a") or
+      String.contains?(down, "libdala_nif.a") or
+      (String.contains?(down, "failed to build dala_") and String.contains?(down, "android")) or
+      (String.contains?(down, "rustup target add") and String.contains?(down, "android")) or
+      (String.contains?(output, "Dala Android build:") and
+         (String.contains?(down, "cargo") or String.contains?(down, "ndk linker")))
+  end
+
+  defp rust_android_summary(down, _output) do
+    cond do
+      String.contains?(down, "libdala_beam.a") and String.contains?(down, "missing") ->
+        "Rust Android native library libdala_beam.a is missing"
+
+      String.contains?(down, "libdala_nif.a") and String.contains?(down, "missing") ->
+        "Rust Android native library libdala_nif.a is missing"
+
+      String.contains?(down, "ndk linker not found") ->
+        "Android NDK linker/toolchain is missing"
+
+      String.contains?(down, "cargo not found") ->
+        "Rust cargo toolchain is missing"
+
+      String.contains?(down, "failed to build dala_beam") ->
+        "Rust build failed for dala_beam (Android)"
+
+      String.contains?(down, "failed to build dala_nif") ->
+        "Rust build failed for dala_nif (Android)"
+
+      true ->
+        "Rust Android cross-compilation failed"
+    end
+  end
+
+  defp rust_android_remediation(down, _output, result, context) do
+    base = [
+      "Install Rust targets: `rustup target add aarch64-linux-android armv7-linux-androideabi`.",
+      "Ensure Android NDK is installed and visible to Gradle/CMake (ANDROID_NDK_HOME or SDK Manager).",
+      "Ensure cargo is on PATH (install via https://rustup.rs).",
+      rerun_command(result, context)
+    ]
+
+    cond do
+      String.contains?(down, "rustup target add") ->
+        [extract_rustup_hint(down) | base]
+
+      String.contains?(down, "ndk linker not found") ->
+        [
+          "Install Android NDK via Android SDK Manager and rerun (CMake could not find the NDK clang linker)."
+          | base
+        ]
+
+      String.contains?(down, "cargo not found") ->
+        ["Install Rust (https://rustup.rs) and ensure `cargo` is on PATH." | base]
+
+      true ->
+        base
+    end
+    |> Enum.uniq()
+  end
+
+  defp rust_android_detail(output) do
+    output
+    |> String.split("\n")
+    |> Enum.find(fn line ->
+      down = String.downcase(line || "")
+
+      String.contains?(down, "libdala_beam.a") or String.contains?(down, "libdala_nif.a") or
+        String.contains?(down, "failed to build dala_") or
+        String.contains?(down, "rustup target add") or
+        String.contains?(down, "ndk linker not found")
+    end)
+    |> case do
+      nil -> nil
+      line -> String.trim(line)
+    end
+  end
+
+  defp extract_rustup_hint(down) do
+    down
+    |> String.split("\n")
+    |> Enum.find(&String.contains?(&1, "rustup target add"))
+    |> case do
+      nil -> "Install the missing Rust Android target with `rustup target add <target>`. "
+      line -> "Install the missing Rust Android target: `#{String.trim(line)}`"
+    end
   end
 
   defp gradle_problem?(stage, down) do
@@ -265,6 +382,8 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
     end
   end
 
-  defp stage_label(stage) when is_atom(stage), do: stage |> Atom.to_string() |> String.replace("_", " ")
+  defp stage_label(stage) when is_atom(stage),
+    do: stage |> Atom.to_string() |> String.replace("_", " ")
+
   defp stage_label(stage), do: to_string(stage)
 end

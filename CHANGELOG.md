@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-31
+
+### Added
+
+- Added `scripts/release/check_android_16kb.py` to verify Android ELF binaries (by ELF magic, including extensionless ERTS executables such as `erl_child_setup`, `epmd`, and `inet_gethost`) meet Android 16 KB PT_LOAD alignment requirements.
+- Added Android OTP cross-compile scripts `scripts/release/xcompile_android.sh` (arm64) and `scripts/release/xcompile_android_arm32.sh` (arm32) that export 16 KB ELF linker flags and run the alignment check against built ERTS binaries.
+- Added Android native-build failure classification for Rust cross-compilation issues (missing `libdala_beam.a`/`libdala_nif.a`, missing Rust Android target, missing `cargo`, or missing NDK linker) with actionable remediation.
+
+### Changed
+
+- Updated `build_release.md` with Android 16 KB ELF alignment requirements and verification commands for OTP runtime release builds.
+- Refined Android native-build Java/JDK remediation to recommend OpenJDK 17/21 LTS.
+
 ## [0.9.0] - 2026-12-31
 
 ### Added

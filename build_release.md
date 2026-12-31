@@ -199,6 +199,32 @@ where the previous build left it).
 know its version path. Default app persistence uses CubDB (pure Elixir), so no
 native data-layer NIF needs to be bundled into the runtime tarball.
 
+### Android 16 KB ELF alignment (required)
+
+Android 15+ / Google Play 16 KB page-size compatibility requires every packaged
+`.so` to have ELF PT_LOAD alignment >= 16384. When cross-compiling OTP for
+Android, pass 16 KB link flags so `erl_child_setup`, `epmd`, `inet_gethost`, and
+any OTP NIF `.so`s are aligned:
+
+```bash
+export LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
+# Apply the same flag in the NDK/OTP cross-compile environment (CFLAGS/LDFLAGS
+# or the OTP configure/xcomp settings used for the target).
+```
+
+After building, verify before tarballing (scan the whole `erts-*/bin` directory,
+not just `*.so`, because OTP ERTS executables like `erl_child_setup`, `epmd`,
+`inet_gethost`, `erlexec`, and `beam.smp` have no `.so` suffix but are packaged
+as `lib*.so` in Android `jniLibs/`):
+
+```bash
+python3 scripts/release/check_android_16kb.py /tmp/otp-android/erts-*/bin
+python3 scripts/release/check_android_16kb.py /tmp/otp-android-arm32/erts-*/bin
+```
+
+The `scripts/release/xcompile_android.sh` and `xcompile_android_arm32.sh`
+scripts set these flags and run the same directory scan automatically.
+
 ### arm64
 
 ```bash
