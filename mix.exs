@@ -4,7 +4,7 @@ defmodule DalaDev.MixProject do
   def project do
     [
       app: :dala_dev,
-      version: "0.10.1",
+      version: "0.11.0",
       elixir: "~> 1.18",
       description: "Development tooling for the Dala framework",
       source_url: "https://github.com/Dala-Framework/dala_dev",
@@ -54,7 +54,8 @@ defmodule DalaDev.MixProject do
         "guides/release_and_packaging.md": [title: "Release and Packaging"],
         "guides/architecture.md": [title: "Architecture"],
         "guides/dala_commands.md": [title: "Dala Commands"],
-        "guides/tui.md": [title: "Terminal UI (TUI)"]
+        "guides/tui.md": [title: "Terminal UI (TUI)"],
+        "guides/mcp.md": [title: "MCP Server for AI Agents"]
       ],
       groups_for_extras: [
         Guides: ~r/guides\/.*/

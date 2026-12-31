@@ -38,6 +38,7 @@ if Code.ensure_loaded?(Phoenix.LiveView) do
       signing_salt: "dala_dev"
     )
 
+    plug(DalaDev.Server.MCPPlug)
     plug(DalaDev.Server.Router)
   end
 end

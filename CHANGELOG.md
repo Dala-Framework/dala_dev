@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-31
+
+### Added
+
+- Added `mix dala.mcp` stdio MCP server for AI agents, exposing DalaDev capabilities over JSON-RPC MCP (`initialize`, `tools/list`, `tools/call`).
+- Added `DalaDev.MCP.*` core (tool registry/catalog, dispatcher, protocol, in-memory job manager, result/error normalization) with 1:1 MCP tool coverage for existing `mix dala.*` command capabilities plus runtime node/test tools (`dala_node_*`, `dala_test_*`) and job management tools (`dala_job_*`).
+- Added HTTP/SSE MCP endpoint (`/mcp`, `/mcp/sse`) mounted on the optional Dala dev server/web endpoint for local agent integrations.
+- Added MCP guide and README/docs entry for agent setup, tool groups, job model, and confirmation rules.
+
+### Changed
+
+- Destructive MCP actions now require explicit `confirm: true` (publish uploads, reset data wipe, cache/OTP clear, provisioning side effects), while dry-run capable commands pass through dry-run.
+
 ## [0.10.1] - 2026-12-31
 
 ### Fixed

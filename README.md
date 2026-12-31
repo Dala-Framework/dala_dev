@@ -54,6 +54,7 @@ mix dala.install   # downloads OTP runtime, generates icons, writes dala.exs
 | `mix dala.routes` | Validate navigation destinations |
 | `mix dala.gen.live_screen` | Generate a LiveView + Dala.Screen pair |
 | `mix dala.battery_bench_android` / `mix dala.battery_bench_ios` | Battery benchmarking |
+| `mix dala.mcp` | MCP server for AI agents (stdio; HTTP/SSE at `/mcp` on `dala.server`) |
 
 Run `mix help dala.<task>` for options. Full reference: [Dala Commands Guide](guides/dala_commands.md).
 

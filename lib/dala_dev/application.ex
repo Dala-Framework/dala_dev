@@ -6,7 +6,8 @@ defmodule DalaDev.Application do
   @impl true
   def start(_type, _args) do
     children = [
-      DalaDev.Remote
+      DalaDev.Remote,
+      DalaDev.MCP.Jobs
     ]
 
     opts = [strategy: :one_for_one, name: DalaDev.Supervisor]
