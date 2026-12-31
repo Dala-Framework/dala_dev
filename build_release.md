@@ -1,7 +1,7 @@
 # Building and Publishing OTP Release Tarballs
 
 `DalaDev.OtpDownloader` pulls pre-built OTP runtimes from a GitHub release on
-`manhvu/dala`. This file documents how to build and publish those tarballs
+`Dala-Framework/dala`. This file documents how to build and publish those tarballs
 when upgrading OTP.
 
 > **TL;DR — runnable form:** every step below is also implemented as a script
@@ -463,12 +463,15 @@ tar tzf "/tmp/otp-ios-device-$HASH.tar.gz" | grep "lib/elixir/ebin/elixir.app"
 
 Tag format: `otp-<hash>` (e.g. `otp-73ba6e0f`).
 
+Canonical client download location: `Dala-Framework/dala` (must match `DalaDev.OtpDownloader.@base_url`).
+
 ```bash
 HASH=<hash>
+REPO=Dala-Framework/dala
 
 # Create the release (or use an existing one)
 gh release create "otp-$HASH" \
-    --repo manhvu/dala \
+    --repo "$REPO" \
     --title "OTP pre-built runtime $HASH" \
     --notes "Pre-built OTP for Android (aarch64 + arm32), iOS simulator (aarch64-apple-iossimulator), and iOS device (aarch64-apple-ios). OTP source commit: $HASH."
 
@@ -478,17 +481,24 @@ gh release upload "otp-$HASH" \
     "/tmp/otp-android-arm32-$HASH.tar.gz" \
     "/tmp/otp-ios-sim-$HASH.tar.gz" \
     "/tmp/otp-ios-device-$HASH.tar.gz" \
-    --repo manhvu/dala
+    --repo "$REPO"
 
-# Verify
-gh release view "otp-$HASH" --repo manhvu/dala --json assets \
+# Verify release assets
+gh release view "otp-$HASH" --repo "$REPO" --json assets \
     -q '.assets[] | "\(.name) \(.size)"'
+
+# Verify public download URLs (must be 200/302 for every target)
+for a in otp-android-$HASH.tar.gz otp-android-arm32-$HASH.tar.gz otp-ios-sim-$HASH.tar.gz otp-ios-device-$HASH.tar.gz; do
+  curl -sIL -o /dev/null -w "%{http_code} %{url_effective}\n" \
+    "https://github.com/$REPO/releases/download/otp-$HASH/$a"
+done
 ```
 
 To replace a bad asset:
 ```bash
-gh release delete-asset "otp-$HASH" otp-ios-sim-$HASH.tar.gz --repo manhvu/dala --yes
-gh release upload "otp-$HASH" /tmp/otp-ios-sim-$HASH.tar.gz --repo manhvu/dala
+gh release delete-asset "otp-$HASH" otp-ios-sim-$HASH.tar.gz --repo "$REPO" --yes
+gh release upload "otp-$HASH" /tmp/otp-ios-sim-$HASH.tar.gz --repo "$REPO"
+# Re-run the public URL verification loop above after replacement.
 ```
 
 ### Re-uploading without bumping the hash (schema-bump pattern)

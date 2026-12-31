@@ -33,6 +33,13 @@ defmodule Mix.Tasks.Dala.Cache do
       mix dala.cache --clear --yes                   # skip the confirmation prompt
       mix dala.cache --dry-run                       # explicit "list only" (alias for default)
 
+  For per-target OTP runtime package management (status/import/build/clear), use:
+
+      mix dala.otp status
+      mix dala.otp import --target android-arm64 --tarball /path/to/otp.tar.gz
+      mix dala.otp build --target ios-device --source ~/code/otp
+      mix dala.otp clear --target ios-sim --yes
+
   ## Where the caches live
 
   **Dala's own cache** — pre-built OTP runtimes (iOS sim, iOS device, Android
@@ -73,13 +80,14 @@ defmodule Mix.Tasks.Dala.Cache do
 
     print_header()
     print_targets(targets)
+    print_otp_targets()
 
     cond do
       opts[:clear] != true ->
         DalaDev.Output.info("")
 
         DalaDev.Output.hint(
-          "(read-only — pass --clear to delete; add --include-transitive to widen)"
+          "(read-only — pass --clear to delete; add --include-transitive to widen; use `mix dala.otp` for OTP package import/build/clear)"
         )
 
       opts[:dry_run] == true ->
@@ -214,6 +222,32 @@ defmodule Mix.Tasks.Dala.Cache do
       DalaDev.Output.info("note: #{t.hint}")
       DalaDev.Output.info("")
     end)
+  end
+
+  defp print_otp_targets do
+    DalaDev.Output.step("OTP runtime packages")
+    DalaDev.Output.info("")
+
+    case DalaDev.OtpDownloader.status(:all) do
+      {:ok, entries} ->
+        Enum.each(entries, fn e ->
+          icon =
+            case e.status do
+              :valid -> "●"
+              :invalid -> "!"
+              :missing -> "○"
+            end
+
+          DalaDev.Output.info("  #{icon} #{e.id} (#{e.status})")
+          DalaDev.Output.info("    cache: #{e.cache_dir}")
+        end)
+
+        DalaDev.Output.info("")
+        DalaDev.Output.hint("Manage OTP packages with `mix dala.otp status|import|build|clear`.")
+
+      _ ->
+        :ok
+    end
   end
 
   @doc false

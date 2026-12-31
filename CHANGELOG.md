@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-31
+
+### Added
+
+- Added `mix dala.otp` for OTP runtime package management across supported targets (`android-arm64`, `android-arm32`, `ios-sim`, `ios-device`): `status`, `import --target --tarball`, `build --target --source`, and `clear --target [--yes]`.
+- Added OTP runtime package APIs in `DalaDev.OtpDownloader` for target metadata/status, local tarball import/validation, explicit build-from-source packaging, and target-scoped cache clearing.
+- Added explicit local OTP source options to provisioning flows (`mix dala.install --otp-tarball/--otp-tarball-dir/--otp-source` and native build OTP option passthrough).
+
+### Changed
+
+- `mix dala.cache` now shows per-target OTP runtime package status and points to `mix dala.otp` for OTP package management.
+- OTP provisioning failure guidance in install/native-build flows now points to `mix dala.otp status/import/build` while preserving existing environment-variable fallback controls.
+
 ## [0.8.2] - 2026-12-31
 
 ### Added

@@ -20,16 +20,20 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
     old_fallback = System.get_env("DALA_OTP_LOCAL_BUILD_FALLBACK")
     old_source = System.get_env("DALA_OTP_SOURCE")
     old_tar_dir = System.get_env("DALA_OTP_LOCAL_TARBALL_DIR")
+    old_archive_ext = System.get_env("DALA_OTP_ARCHIVE_EXT")
     System.put_env("DALA_CACHE_DIR", cache)
     System.delete_env("DALA_OTP_LOCAL_BUILD_FALLBACK")
     System.delete_env("DALA_OTP_SOURCE")
     System.delete_env("DALA_OTP_LOCAL_TARBALL_DIR")
+    # Keep fixture tarballs simple; archive format is configurable.
+    System.put_env("DALA_OTP_ARCHIVE_EXT", "tar.gz")
 
     on_exit(fn ->
       restore_env("DALA_CACHE_DIR", old_cache)
       restore_env("DALA_OTP_LOCAL_BUILD_FALLBACK", old_fallback)
       restore_env("DALA_OTP_SOURCE", old_source)
       restore_env("DALA_OTP_LOCAL_TARBALL_DIR", old_tar_dir)
+      restore_env("DALA_OTP_ARCHIVE_EXT", old_archive_ext)
       File.rm_rf!(tmp)
     end)
 

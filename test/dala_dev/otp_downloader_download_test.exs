@@ -44,12 +44,16 @@ defmodule DalaDev.OtpDownloaderDownloadTest do
 
     old_path = System.get_env("PATH")
     old_cache = System.get_env("DALA_CACHE_DIR")
+    old_archive_ext = System.get_env("DALA_OTP_ARCHIVE_EXT")
     System.put_env("PATH", bin <> ":" <> (old_path || ""))
     System.put_env("DALA_CACHE_DIR", cache)
+    # Keep test hermetic; extraction command follows extension.
+    System.put_env("DALA_OTP_ARCHIVE_EXT", "tar.gz")
 
     on_exit(fn ->
       restore_env("PATH", old_path)
       restore_env("DALA_CACHE_DIR", old_cache)
+      restore_env("DALA_OTP_ARCHIVE_EXT", old_archive_ext)
       File.rm_rf!(tmp)
     end)
 

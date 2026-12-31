@@ -11,7 +11,7 @@
 #   OUT_DIR      — output directory (default: /tmp)
 #
 # Output:
-#   $OUT_DIR/otp-ios-device-$HASH.tar.gz
+#   $OUT_DIR/otp-ios-device-$HASH.$OTP_ARCHIVE_EXT
 
 set -euo pipefail
 
@@ -76,16 +76,16 @@ cp -r "$OTP_SRC/erts/include/"*          "$STAGE/erts/include/"
 cp -r "$OTP_SRC/erts/include/internal/"* "$STAGE/erts/include/internal/"
 
 # Tar it up.
-TARBALL="$OUT_DIR/otp-ios-device-$HASH.tar.gz"
+TARBALL="$OUT_DIR/otp-ios-device-$HASH.$OTP_ARCHIVE_EXT"
 BASE=$(basename "$STAGE")
 log "creating $TARBALL..."
-tar czf "$TARBALL" -C "$(dirname "$STAGE")" "$BASE"
+tar_create "$TARBALL" -C "$(dirname "$STAGE")" "$BASE"
 
 # Verify the schema requirements: erts-*/ install, EPMD source files,
 # iOS-arm64 config.h, Elixir stdlib.
 log "verifying $TARBALL contents..."
 verify_present() {
-    tar tzf "$TARBALL" | grep -q "$1" \
+    tar_list "$TARBALL" | grep -q "$1" \
         || fail "verify failed — tarball missing $1"
 }
 verify_present "erts-$ERTS_VSN"

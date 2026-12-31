@@ -151,4 +151,23 @@ defmodule Mix.Tasks.Dala.CacheTest do
       assert {true, "0 B"} = Cache.path_status(tmp)
     end
   end
+
+  describe "run/1" do
+    test "lists OTP runtime package targets" do
+      old = System.get_env("DALA_CACHE_DIR")
+      tmp = Path.join(System.tmp_dir!(), "dala_cache_run_#{System.unique_integer([:positive])}")
+      System.put_env("DALA_CACHE_DIR", tmp)
+
+      on_exit(fn ->
+        if old, do: System.put_env("DALA_CACHE_DIR", old), else: System.delete_env("DALA_CACHE_DIR")
+        File.rm_rf(tmp)
+      end)
+
+      out = ExUnit.CaptureIO.capture_io(fn -> Cache.run([]) end)
+      assert out =~ "OTP runtime packages"
+      assert out =~ "android-arm64"
+      assert out =~ "ios-device"
+      assert out =~ "mix dala.otp"
+    end
+  end
 end

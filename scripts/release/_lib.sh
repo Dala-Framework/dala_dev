@@ -8,9 +8,30 @@ set -euo pipefail
 : "${OTP_SRC:=$HOME/code/otp}"
 : "${OUT_DIR:=/tmp}"
 : "${HASH:=}"
+# Archive format/extension for OTP runtime tarballs.
+# Default: tar.lz (GNU tarlz). Override with DALA_OTP_ARCHIVE_EXT=tar.gz for gzip.
+: "${OTP_ARCHIVE_EXT:=${DALA_OTP_ARCHIVE_EXT:-tar.lz}}"
+
+tar_create() {
+    local out="$1"; shift
+    case "$OTP_ARCHIVE_EXT" in
+        tar.lz) tarlz -cf "$out" "$@" ;;
+        tar.gz|tgz) tar czf "$out" "$@" ;;
+        *) fail "unsupported OTP_ARCHIVE_EXT=$OTP_ARCHIVE_EXT (supported: tar.lz, tar.gz)" ;;
+    esac
+}
+
+tar_list() {
+    local arc="$1"
+    case "$OTP_ARCHIVE_EXT" in
+        tar.lz) tarlz -tf "$arc" ;;
+        tar.gz|tgz) tar tzf "$arc" ;;
+        *) fail "unsupported OTP_ARCHIVE_EXT=$OTP_ARCHIVE_EXT (supported: tar.lz, tar.gz)" ;;
+    esac
+}
 
 # Auto-detect HASH from the OTP source tree if not set. Force 8 chars so the
-# tag (`otp-<hash>`), tarball filename (`otp-...-<hash>.tar.gz`), and the
+# tag (`otp-<hash>`), tarball filename (`otp-...-<hash>.<ext>`), and the
 # `@otp_hash` constant in `otp_downloader.ex` all stay in lockstep. Git's
 # default `--short` length grows over time (collision avoidance) so without
 # pinning we'd silently produce 10-char tarball names that don't match.
@@ -57,4 +78,4 @@ bundle_elixir_stdlib() {
     log "bundled Elixir $(elixir --version | grep Elixir | awk '{print $2}')"
 }
 
-export OTP_SRC OUT_DIR HASH ERTS_VSN ELIXIR_LIB
+export OTP_SRC OUT_DIR HASH ERTS_VSN ELIXIR_LIB OTP_ARCHIVE_EXT

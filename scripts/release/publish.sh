@@ -6,7 +6,7 @@
 # Inputs (env or default):
 #   HASH    — release tag hash (auto-detected from $OTP_SRC git)
 #   OUT_DIR — where the tarballs were written (default: /tmp)
-#   REPO    — GitHub repo (default: GenericJam/mob)
+#   REPO    — GitHub repo (default: Dala-Framework/dala; canonical client download source)
 #   ASSETS  — space-separated list of tarball basenames to upload. Defaults
 #             to all four if all exist; otherwise only the ones present.
 #
@@ -15,22 +15,23 @@
 #   - For each asset that's already on the release, deletes it first
 #     (`gh release upload` won't replace by default).
 #   - Uploads everything in one `gh release upload` call.
+#   - Verifies public download URLs resolve after upload.
 
 set -euo pipefail
 
 cd "$(dirname "$0")"
 source ./_lib.sh
 
-: "${REPO:=GenericJam/mob}"
+: "${REPO:=Dala-Framework/dala}"
 TAG="otp-$HASH"
 
 # Build default ASSETS list from whatever's in OUT_DIR for this hash.
 if [ -z "${ASSETS:-}" ]; then
     candidates=(
-        "otp-android-$HASH.tar.gz"
-        "otp-android-arm32-$HASH.tar.gz"
-        "otp-ios-sim-$HASH.tar.gz"
-        "otp-ios-device-$HASH.tar.gz"
+        "otp-android-$HASH.$OTP_ARCHIVE_EXT"
+        "otp-android-arm32-$HASH.$OTP_ARCHIVE_EXT"
+        "otp-ios-sim-$HASH.$OTP_ARCHIVE_EXT"
+        "otp-ios-device-$HASH.$OTP_ARCHIVE_EXT"
     )
     ASSETS=""
     for a in "${candidates[@]}"; do
@@ -73,5 +74,17 @@ done
 log "uploading $upload_paths..."
 gh release upload "$TAG" $upload_paths --repo "$REPO"
 
-log "done. Verifying..."
+log "done. Verifying release assets..."
 gh release view "$TAG" --repo "$REPO" --json assets -q '.assets[] | "\(.name) \(.size)"'
+
+log "verifying public download URLs..."
+failed=0
+for a in $ASSETS; do
+    url="https://github.com/$REPO/releases/download/$TAG/$a"
+    code=$(curl -sIL -o /dev/null -w "%{http_code}" "$url" || true)
+    case "$code" in
+        200|302) log "  OK $code $a" ;;
+        *) log "  FAIL $code $a ($url)"; failed=1 ;;
+    esac
+done
+[ "$failed" -eq 0 ] || fail "one or more public download URLs did not resolve; release is incomplete"

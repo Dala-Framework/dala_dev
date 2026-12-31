@@ -13,11 +13,182 @@ defmodule DalaDev.OtpDownloader do
   @otp_hash "73ba6e0f"
   @release_tag "otp-#{@otp_hash}"
   @base_url "https://github.com/Dala-Framework/dala/releases/download/#{@release_tag}"
+  @default_archive_ext "tar.lz"
 
   @android_name "otp-android-#{@otp_hash}"
   @android_arm32_name "otp-android-arm32-#{@otp_hash}"
   @ios_sim_name "otp-ios-sim-#{@otp_hash}"
   @ios_device_name "otp-ios-device-#{@otp_hash}"
+
+  @targets %{
+    "android-arm64" => %{id: "android-arm64", name: @android_name, platform: :android, abi: "arm64-v8a"},
+    "android-arm32" => %{id: "android-arm32", name: @android_arm32_name, platform: :android, abi: "armeabi-v7a"},
+    "ios-sim" => %{id: "ios-sim", name: @ios_sim_name, platform: :ios},
+    "ios-device" => %{id: "ios-device", name: @ios_device_name, platform: :ios}
+  }
+  @target_order ["android-arm64", "android-arm32", "ios-sim", "ios-device"]
+
+  @type target_id :: String.t()
+
+  @doc "Returns supported OTP runtime target ids in canonical order."
+  @spec targets() :: [target_id()]
+  def targets, do: @target_order
+
+  @doc "Returns metadata for a supported OTP runtime target."
+  @spec target_info(target_id() | atom()) :: {:ok, map()} | {:error, String.t()}
+  def target_info(target) do
+    with {:ok, id} <- normalize_target(target) do
+      entry = Map.fetch!(@targets, id)
+      dir = cache_dir(entry.name)
+
+      {:ok,
+       Map.merge(entry, %{
+         tarball: tarball_name(entry.name),
+         cache_dir: dir,
+         cache_base: cache_base_dir()
+       })}
+    end
+  end
+
+  @doc "Returns cache status for one target or all targets."
+  @spec status(target_id() | atom() | :all) :: {:ok, map() | [map()]} | {:error, String.t()}
+  def status(:all) do
+    {:ok, Enum.map(@target_order, fn id -> {:ok, info} = status(id); info end)}
+  end
+
+  def status(target) do
+    with {:ok, info} <- target_info(target) do
+      state =
+        cond do
+          not File.exists?(info.cache_dir) -> :missing
+          valid_otp_dir?(info.cache_dir, info.name) -> :valid
+          File.dir?(info.cache_dir) -> :invalid
+          true -> :missing
+        end
+
+      {:ok,
+       Map.merge(info, %{
+         status: state,
+         present?: state != :missing,
+         valid?: state == :valid
+       })}
+    end
+  end
+
+  @doc "Clears cached OTP runtime for one target or all supported OTP targets."
+  @spec clear_cache(target_id() | atom() | :all) :: :ok | {:ok, [map()]} | {:error, String.t()}
+  def clear_cache(:all) do
+    results =
+      Enum.map(@target_order, fn id ->
+        with :ok <- clear_cache(id), {:ok, info} <- target_info(id) do
+          {:ok, Map.put(info, :cleared?, true)}
+        end
+      end)
+
+    case Enum.find(results, &match?({:error, _}, &1)) do
+      nil -> {:ok, Enum.map(results, fn {:ok, m} -> m end)}
+      {:error, _} = err -> err
+    end
+  end
+
+  def clear_cache(target) do
+    with {:ok, info} <- target_info(target) do
+      if File.exists?(info.cache_dir), do: File.rm_rf!(info.cache_dir)
+      :ok
+    end
+  end
+
+  @doc """
+  Imports a local OTP runtime tarball into the normal cache location for `target`.
+
+  The tarball is extracted and validated for the selected target. On failure, any
+  partial cache entry is removed.
+  """
+  @spec import_tarball(target_id() | atom(), String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
+  def import_tarball(target, tarball_path, _opts \\ []) do
+    target_label = if is_binary(target), do: target, else: inspect(target)
+
+    with {:ok, info} <- target_info(target),
+         :ok <- validate_import_source(tarball_path),
+         {:ok, _dir} <- extract_local_tarball(tarball_path, info.cache_dir, info.name) do
+      {:ok, info.cache_dir}
+    else
+      {:error, reason} ->
+        # extract_local_tarball already cleans up dest_dir on its own failures.
+        {:error, "OTP import failed for #{target_label}: #{format_reason(reason)}"}
+    end
+  end
+
+  @doc """
+  Builds and packages an OTP runtime for `target` from local source, then stores it
+  in the normal Dala OTP cache location.
+  """
+  @spec build(target_id() | atom(), keyword()) :: {:ok, map()} | {:error, term()}
+  def build(target, opts \\ []) do
+    target_label = if is_binary(target), do: target, else: inspect(target)
+
+    with {:ok, info} <- target_info(target),
+         {:ok, plan} <- local_build_plan(info.name, info.tarball, opts),
+         {:ok, tarball_path} <- run_local_build_plan(plan, opts),
+         {:ok, _dir} <- extract_local_tarball(tarball_path, info.cache_dir, info.name) do
+      {:ok,
+       %{
+         target: info.id,
+         cache_dir: info.cache_dir,
+         tarball: tarball_path
+       }}
+    else
+      {:error, reason} ->
+        {:error, "OTP build failed for #{target_label}: #{format_reason(reason)}"}
+    end
+  end
+
+  defp validate_import_source(tarball_path) when is_binary(tarball_path) do
+    cond do
+      not File.exists?(tarball_path) ->
+        {:error, "OTP tarball not found: #{tarball_path}"}
+
+      not File.regular?(tarball_path) ->
+        {:error, "OTP tarball path is not a file: #{tarball_path}"}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_import_source(_), do: {:error, "OTP tarball path must be a string"}
+
+  defp normalize_target(target) when is_atom(target), do: normalize_target(Atom.to_string(target))
+
+  defp normalize_target(target) when is_binary(target) do
+    case target do
+      "all" -> {:error, "target \"all\" is only valid for status/clear commands"}
+      "android-arm64" -> {:ok, target}
+      "arm64-v8a" -> {:ok, "android-arm64"}
+      "android" -> {:ok, "android-arm64"}
+      "android-arm32" -> {:ok, target}
+      "armeabi-v7a" -> {:ok, "android-arm32"}
+      "ios-sim" -> {:ok, target}
+      "ios_sim" -> {:ok, "ios-sim"}
+      "ios-device" -> {:ok, target}
+      "ios_device" -> {:ok, "ios-device"}
+      other ->
+        if Map.has_key?(@targets, other) do
+          {:ok, other}
+        else
+          {:error,
+           "unknown OTP target #{inspect(other)}. Supported targets: #{Enum.join(@target_order, ", ")}"}
+        end
+    end
+  end
+
+  defp normalize_target(other), do: {:error, "invalid OTP target: #{inspect(other)}"}
+
+  defp archive_ext do
+    System.get_env("DALA_OTP_ARCHIVE_EXT") || @default_archive_ext
+  end
+
+  defp tarball_name(base), do: "#{base}.#{archive_ext()}"
 
   @fallback_env "DALA_OTP_LOCAL_BUILD_FALLBACK"
 
@@ -33,8 +204,8 @@ defmodule DalaDev.OtpDownloader do
   @spec ensure_android(String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
   def ensure_android(abi \\ "arm64-v8a", opts \\ []) do
     case abi do
-      "armeabi-v7a" -> ensure(@android_arm32_name, "#{@android_arm32_name}.tar.gz", opts)
-      _ -> ensure(@android_name, "#{@android_name}.tar.gz", opts)
+      "armeabi-v7a" -> ensure(@android_arm32_name, tarball_name(@android_arm32_name), opts)
+      _ -> ensure(@android_name, tarball_name(@android_name), opts)
     end
   end
 
@@ -45,7 +216,7 @@ defmodule DalaDev.OtpDownloader do
   """
   @spec ensure_ios_sim(keyword()) :: {:ok, String.t()} | {:error, term()}
   def ensure_ios_sim(opts \\ []) do
-    ensure(@ios_sim_name, "#{@ios_sim_name}.tar.gz", opts)
+    ensure(@ios_sim_name, tarball_name(@ios_sim_name), opts)
   end
 
   @doc """
@@ -55,7 +226,7 @@ defmodule DalaDev.OtpDownloader do
   """
   @spec ensure_ios_device(keyword()) :: {:ok, String.t()} | {:error, term()}
   def ensure_ios_device(opts \\ []) do
-    ensure(@ios_device_name, "#{@ios_device_name}.tar.gz", opts)
+    ensure(@ios_device_name, tarball_name(@ios_device_name), opts)
   end
 
   @doc "Returns the cached Android OTP directory path (may not exist yet)."
@@ -216,11 +387,24 @@ defmodule DalaDev.OtpDownloader do
   defp extract(tarball, dest_dir) do
     File.mkdir_p!(dest_dir)
     # The tarball extracts into a single top-level directory; strip it with --strip-components=1.
-    case System.cmd("tar", ["xzf", tarball, "-C", dest_dir, "--strip-components=1"],
-           stderr_to_stdout: true
-         ) do
+    {cmd, args} = extract_command(tarball, dest_dir)
+
+    case System.cmd(cmd, args, stderr_to_stdout: true) do
       {_, 0} -> :ok
-      {out, rc} -> {:error, "tar failed (exit #{rc}): #{String.trim(out)}"}
+      {out, rc} -> {:error, "#{cmd} extract failed (exit #{rc}): #{String.trim(out)}"}
+    end
+  end
+
+  defp extract_command(tarball, dest_dir) do
+    cond do
+      String.ends_with?(tarball, ".tar.lz") ->
+        {"tarlz", ["-xf", tarball, "-C", dest_dir, "--strip-components=1"]}
+
+      String.ends_with?(tarball, ".tar.gz") or String.ends_with?(tarball, ".tgz") ->
+        {"tar", ["xzf", tarball, "-C", dest_dir, "--strip-components=1"]}
+
+      true ->
+        {"tar", ["xf", tarball, "-C", dest_dir, "--strip-components=1"]}
     end
   end
 
@@ -261,7 +445,7 @@ defmodule DalaDev.OtpDownloader do
     DalaDev.Output.warn("  Download failed; attempting local OTP build fallback for #{name}...")
 
     with {:ok, source} <- find_or_build_local_tarball(name, tarball, opts) do
-      extract_local_tarball(source, dest_dir)
+      extract_local_tarball(source, dest_dir, name)
     else
       {:error, reason} -> {:error, reason}
     end
@@ -271,21 +455,29 @@ defmodule DalaDev.OtpDownloader do
     end
   end
 
-  defp extract_local_tarball(tarball_path, dest_dir) do
+  defp extract_local_tarball(tarball_path, dest_dir, name) do
     File.mkdir_p!(Path.dirname(dest_dir))
     File.rm_rf(dest_dir)
     File.mkdir_p!(dest_dir)
 
     case extract(tarball_path, dest_dir) do
       :ok ->
-        case verify_erts(dest_dir) do
-          :ok ->
-            DalaDev.Output.success("  Cached local OTP runtime at #{dest_dir}")
-            {:ok, dest_dir}
+        valid? =
+          if is_binary(name), do: valid_otp_dir?(dest_dir, name), else: match?(:ok, verify_erts(dest_dir))
 
-          {:error, _} = err ->
-            File.rm_rf(dest_dir)
-            err
+        if valid? do
+          DalaDev.Output.success("  Cached local OTP runtime at #{dest_dir}")
+          {:ok, dest_dir}
+        else
+          File.rm_rf(dest_dir)
+
+          if is_binary(name) do
+            {:error,
+             "OTP extraction produced a runtime that is not valid for #{name} in #{dest_dir}. " <>
+               "The tarball may be for a different target or missing required files."}
+          else
+            verify_erts(dest_dir)
+          end
         end
 
       {:error, _} = err ->
@@ -318,25 +510,43 @@ defmodule DalaDev.OtpDownloader do
 
       :not_found ->
         build_local_tarball(name, tarball, opts)
+
+      {:error, _} = err ->
+        err
     end
   end
 
   defp find_local_tarball(tarball, opts) do
-    dirs =
-      [
-        Keyword.get(opts, :local_tarball_dir),
-        System.get_env("DALA_OTP_LOCAL_TARBALL_DIR"),
-        System.get_env("DALA_OTP_LOCAL_OUT_DIR"),
-        "/tmp",
-        cache_base_dir()
-      ]
-      |> Enum.filter(&(is_binary(&1) and &1 != ""))
-      |> Enum.uniq()
+    explicit_tarball =
+      Keyword.get(opts, :local_tarball) ||
+        Keyword.get(opts, :tarball) ||
+        Keyword.get(opts, :local_tarball_path)
 
-    Enum.find_value(dirs, :not_found, fn dir ->
-      path = Path.join(dir, tarball)
-      if File.regular?(path), do: {:ok, path}, else: nil
-    end)
+    cond do
+      is_binary(explicit_tarball) and explicit_tarball != "" ->
+        if File.regular?(explicit_tarball) do
+          {:ok, explicit_tarball}
+        else
+          {:error, "explicit OTP tarball not found: #{explicit_tarball}"}
+        end
+
+      true ->
+        dirs =
+          [
+            Keyword.get(opts, :local_tarball_dir),
+            System.get_env("DALA_OTP_LOCAL_TARBALL_DIR"),
+            System.get_env("DALA_OTP_LOCAL_OUT_DIR"),
+            "/tmp",
+            cache_base_dir()
+          ]
+          |> Enum.filter(&(is_binary(&1) and &1 != ""))
+          |> Enum.uniq()
+
+        Enum.find_value(dirs, :not_found, fn dir ->
+          path = Path.join(dir, tarball)
+          if File.regular?(path), do: {:ok, path}, else: nil
+        end)
+    end
   end
 
   defp cache_base_dir do

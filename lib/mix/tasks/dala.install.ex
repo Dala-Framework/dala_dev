@@ -19,7 +19,10 @@ defmodule Mix.Tasks.Dala.Install do
 
   ## Options
 
-    * `--icon PATH`    — use a custom image instead of the Dala logo placeholder
+    * `--icon PATH`            — use a custom image instead of the Dala logo placeholder
+    * `--otp-tarball PATH`     — use a local OTP runtime tarball (explicit source)
+    * `--otp-tarball-dir DIR`  — directory containing local OTP runtime tarballs
+    * `--otp-source DIR`       — OTP source checkout for local build fallback/build workflow
 
   ## Icon output
 
@@ -45,14 +48,19 @@ defmodule Mix.Tasks.Dala.Install do
   **2. OTP download** — fetches pre-built ERTS tarballs from GitHub Releases:
 
       # Roughly equivalent to:
-      curl -L https://github.com/ohhi-vn/dala/releases/download/<tag>/otp-android-arm64.tar.gz \
+      curl -L https://github.com/Dala-Framework/dala/releases/download/<tag>/otp-android-arm64.tar.gz \
            -o ~/.dala/cache/otp-android-arm64/
 
   **3. Placeholder icon** — writes the Dala logo to all platform icon sizes (pre-built PNGs,
   no system tools required). Run `mix dala.icon` afterwards to replace it with a custom icon.
   """
 
-  @switches [icon: :string]
+  @switches [
+    icon: :string,
+    otp_tarball: :string,
+    otp_tarball_dir: :string,
+    otp_source: :string
+  ]
 
   @impl Mix.Task
   def run(argv) do
@@ -66,8 +74,9 @@ defmodule Mix.Tasks.Dala.Install do
       Mix.raise("No mix.exs found. Run mix dala.install from your project root.")
     end
 
+    otp_opts = otp_opts(opts)
     configure_paths(project_dir)
-    download_otp()
+    download_otp(otp_opts)
     setup_icon(project_dir, opts[:icon])
 
     DalaDev.Output.info("""
@@ -85,33 +94,37 @@ defmodule Mix.Tasks.Dala.Install do
 
   # ── OTP download ─────────────────────────────────────────────────────────────
 
-  defp download_otp do
+  defp download_otp(otp_opts) do
     DalaDev.Output.step("Ensuring OTP releases are cached")
 
     if has_android_project?() do
-      case DalaDev.OtpDownloader.ensure_android("arm64-v8a") do
+      case DalaDev.OtpDownloader.ensure_android("arm64-v8a", otp_opts) do
         {:ok, path} ->
           DalaDev.Output.success("Android arm64 OTP: #{path}")
 
         {:error, reason} ->
           DalaDev.Output.error("Android arm64 OTP download failed: #{reason}")
+          print_otp_help()
       end
 
-      case DalaDev.OtpDownloader.ensure_android("armeabi-v7a") do
+      case DalaDev.OtpDownloader.ensure_android("armeabi-v7a", otp_opts) do
         {:ok, path} ->
           DalaDev.Output.success("Android arm32 OTP: #{path}")
 
         {:error, reason} ->
           DalaDev.Output.error("Android arm32 OTP download failed: #{reason}")
+          print_otp_help()
       end
     else
       DalaDev.Output.warn("Android OTP skipped — no android/ in project")
     end
 
     if has_ios_project?() and match?({:unix, :darwin}, :os.type()) do
-      case DalaDev.OtpDownloader.ensure_ios_sim() do
+      case DalaDev.OtpDownloader.ensure_ios_sim(otp_opts) do
         {:ok, path} -> DalaDev.Output.success("iOS OTP: #{path}")
-        {:error, reason} -> DalaDev.Output.error("iOS OTP download failed: #{reason}")
+        {:error, reason} ->
+          DalaDev.Output.error("iOS OTP download failed: #{reason}")
+          print_otp_help()
       end
     else
       cond do
@@ -126,6 +139,23 @@ defmodule Mix.Tasks.Dala.Install do
       end
     end
   end
+
+  defp print_otp_help do
+    DalaDev.Output.hint(
+      "Use `mix dala.otp status` to inspect OTP runtimes, `mix dala.otp import --target <target> --tarball <path>` to use a local tarball, or `mix dala.otp build --target <target> --source <otp-source>` to build locally. Existing env vars (DALA_OTP_LOCAL_TARBALL_DIR, DALA_OTP_SOURCE) still work."
+    )
+  end
+
+  defp otp_opts(opts) do
+    []
+    |> maybe_put_opt(:local_tarball, opts[:otp_tarball])
+    |> maybe_put_opt(:local_tarball_dir, opts[:otp_tarball_dir])
+    |> maybe_put_opt(:otp_source, opts[:otp_source])
+  end
+
+  defp maybe_put_opt(opts, _k, nil), do: opts
+  defp maybe_put_opt(opts, _k, ""), do: opts
+  defp maybe_put_opt(opts, k, v), do: Keyword.put(opts, k, v)
 
   # Project layout detection — same predicates the doctor uses.
   defp has_android_project?, do: File.dir?(Path.join(File.cwd!(), "android"))

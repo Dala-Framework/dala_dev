@@ -9,7 +9,7 @@
 #   HASH, OUT_DIR — see _lib.sh
 #
 # Output:
-#   $OUT_DIR/otp-android-$HASH.tar.gz
+#   $OUT_DIR/otp-android-$HASH.$OTP_ARCHIVE_EXT
 
 set -euo pipefail
 
@@ -45,14 +45,14 @@ cp "$OTP_SRC/erts/include/erl_fixed_size_int_types.h"                           
 
 bundle_elixir_stdlib "$STAGE"
 
-TARBALL="$OUT_DIR/otp-android-$HASH.tar.gz"
+TARBALL="$OUT_DIR/otp-android-$HASH.$OTP_ARCHIVE_EXT"
 BASE=$(basename "$STAGE")
 log "creating $TARBALL..."
-tar czf "$TARBALL" -C "$(dirname "$STAGE")" "$BASE"
+tar_create "$TARBALL" -C "$(dirname "$STAGE")" "$BASE"
 
 log "verifying contents..."
 verify_present() {
-    tar tzf "$TARBALL" | grep -q "$1" || fail "missing $1"
+    tar_list "$TARBALL" | grep -q "$1" || fail "missing $1"
 }
 verify_present "erts-$ERTS_VSN"
 verify_present "lib/elixir/ebin/elixir.app"

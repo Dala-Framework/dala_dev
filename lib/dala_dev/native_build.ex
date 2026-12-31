@@ -1446,12 +1446,25 @@ defmodule DalaDev.NativeBuild do
 
   # ── OTP / commands ───────────────────────────────────────────────────────────
 
+  defp otp_opts(opts) do
+    []
+    |> maybe_put_opt(:local_tarball, opts[:otp_tarball] || opts[:local_tarball])
+    |> maybe_put_opt(:local_tarball_dir, opts[:otp_tarball_dir] || opts[:local_tarball_dir])
+    |> maybe_put_opt(:otp_source, opts[:otp_source])
+  end
+
+  defp maybe_put_opt(opts, _k, nil), do: opts
+  defp maybe_put_opt(opts, _k, ""), do: opts
+  defp maybe_put_opt(opts, k, v), do: Keyword.put(opts, k, v)
+
   defp ensure_otp(ctx, kind, abi) do
+    otp_opts = otp_opts(ctx.opts)
+
     result =
       case {kind, abi} do
-        {:android, abi} -> ctx.otp.ensure_android(abi)
-        {:ios_sim, _} -> ctx.otp.ensure_ios_sim()
-        {:ios_device, _} -> ctx.otp.ensure_ios_device()
+        {:android, abi} -> ctx.otp.ensure_android(abi, otp_opts)
+        {:ios_sim, _} -> ctx.otp.ensure_ios_sim(otp_opts)
+        {:ios_device, _} -> ctx.otp.ensure_ios_device(otp_opts)
       end
 
     case result do
@@ -1467,13 +1480,14 @@ defmodule DalaDev.NativeBuild do
           if fallback_failed? do
             [
               "Check network access to GitHub releases (prebuilt download failed).",
-              "If using local fallback, set DALA_OTP_SOURCE to your OTP checkout (default ~/code/otp) and ensure target build prerequisites exist (see build_release.md / scripts/release/README.md).",
-              "Or place a matching OTP tarball in DALA_OTP_LOCAL_TARBALL_DIR / ~/.dala/cache.",
+              "Use explicit OTP package workflow: `mix dala.otp status`, `mix dala.otp import --target <target> --tarball <path>`, or `mix dala.otp build --target <target> --source <otp-source>`.",
+              "Or use local fallback env vars: DALA_OTP_SOURCE (default ~/code/otp), DALA_OTP_LOCAL_TARBALL_DIR / ~/.dala/cache.",
               "To skip local fallback, set DALA_OTP_LOCAL_BUILD_FALLBACK=0 and retry after fixing download access."
             ]
           else
             [
               "Check network access to GitHub releases.",
+              "Use `mix dala.otp status` to inspect cached OTP runtimes, or `mix dala.otp import/build` to provision locally.",
               "Run `mix dala.doctor --section \"OTP Cache\"`.",
               "Retry the build after the download issue is fixed."
             ]

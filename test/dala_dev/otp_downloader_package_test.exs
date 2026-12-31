@@ -1,0 +1,300 @@
+defmodule DalaDev.OtpDownloaderPackageTest do
+  use ExUnit.Case, async: false
+
+  alias DalaDev.OtpDownloader
+
+  setup do
+    tmp = Path.join(System.tmp_dir!(), "dala_otp_pkg_#{System.unique_integer([:positive])}")
+    cache = Path.join(tmp, "cache")
+    File.mkdir_p!(cache)
+
+    old_cache = System.get_env("DALA_CACHE_DIR")
+    old_archive_ext = System.get_env("DALA_OTP_ARCHIVE_EXT")
+    System.put_env("DALA_CACHE_DIR", cache)
+    System.put_env("DALA_OTP_ARCHIVE_EXT", "tar.gz")
+
+    on_exit(fn ->
+      if old_cache, do: System.put_env("DALA_CACHE_DIR", old_cache), else: System.delete_env("DALA_CACHE_DIR")
+      if old_archive_ext, do: System.put_env("DALA_OTP_ARCHIVE_EXT", old_archive_ext), else: System.delete_env("DALA_OTP_ARCHIVE_EXT")
+      File.rm_rf!(tmp)
+    end)
+
+    {:ok, cache: cache}
+  end
+
+  test "targets/0 returns canonical supported targets in order" do
+    assert OtpDownloader.targets() == ["android-arm64", "android-arm32", "ios-sim", "ios-device"]
+  end
+
+  test "target_info/1 returns cache metadata for each supported target", %{cache: cache} do
+    for {id, expected_name} <- [
+          {"android-arm64", "otp-android-73ba6e0f"},
+          {"android-arm32", "otp-android-arm32-73ba6e0f"},
+          {"ios-sim", "otp-ios-sim-73ba6e0f"},
+          {"ios-device", "otp-ios-device-73ba6e0f"}
+        ] do
+      assert {:ok, info} = OtpDownloader.target_info(id)
+      assert info.id == id
+      assert info.name == expected_name
+      assert info.cache_dir == Path.join(cache, expected_name)
+      assert info.tarball =~ expected_name
+      assert info.cache_base == cache
+    end
+  end
+
+  test "target_info/1 accepts legacy aliases" do
+    assert {:ok, %{id: "android-arm64"}} = OtpDownloader.target_info("arm64-v8a")
+    assert {:ok, %{id: "android-arm32"}} = OtpDownloader.target_info("armeabi-v7a")
+    assert {:ok, %{id: "ios-sim"}} = OtpDownloader.target_info("ios_sim")
+    assert {:ok, %{id: "ios-device"}} = OtpDownloader.target_info("ios_device")
+  end
+
+  test "target_info/1 rejects unknown target" do
+    assert {:error, reason} = OtpDownloader.target_info("wat")
+    assert reason =~ "unknown OTP target"
+    assert reason =~ "android-arm64"
+  end
+
+  describe "status/1" do
+    test "reports missing target", %{cache: _cache} do
+      assert {:ok, info} = OtpDownloader.status("android-arm64")
+      assert info.status == :missing
+      assert info.present? == false
+      assert info.valid? == false
+    end
+
+    test "reports valid target when cache dir has expected contents", %{cache: cache} do
+      dir = Path.join(cache, "otp-android-73ba6e0f")
+      File.mkdir_p!(Path.join(dir, "erts-16.1"))
+
+      assert {:ok, info} = OtpDownloader.status("android-arm64")
+      assert info.status == :valid
+      assert info.valid?
+    end
+
+    test "reports invalid target when directory exists but runtime is unusable", %{cache: cache} do
+      dir = Path.join(cache, "otp-ios-device-73ba6e0f")
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "junk.txt"), "x")
+
+      assert {:ok, info} = OtpDownloader.status("ios-device")
+      assert info.status == :invalid
+      assert info.present?
+      refute info.valid?
+    end
+
+    test "reports all targets" do
+      assert {:ok, statuses} = OtpDownloader.status(:all)
+      assert length(statuses) == 4
+      assert Enum.map(statuses, & &1.id) == OtpDownloader.targets()
+      assert Enum.all?(statuses, &(&1.status == :missing))
+    end
+  end
+
+  describe "clear_cache/1" do
+    test "clears a single target cache", %{cache: cache} do
+      arm64 = Path.join(cache, "otp-android-73ba6e0f")
+      arm32 = Path.join(cache, "otp-android-arm32-73ba6e0f")
+      File.mkdir_p!(Path.join(arm64, "erts-16.1"))
+      File.mkdir_p!(Path.join(arm32, "erts-16.1"))
+
+      assert :ok = OtpDownloader.clear_cache("android-arm64")
+      refute File.exists?(arm64)
+      assert File.dir?(arm32)
+    end
+
+    test "clears all OTP target caches but leaves unrelated cache entries", %{cache: cache} do
+      for name <- ["otp-android-73ba6e0f", "otp-android-arm32-73ba6e0f", "otp-ios-sim-73ba6e0f", "otp-ios-device-73ba6e0f"] do
+        File.mkdir_p!(Path.join([cache, name, "erts-16.1"]))
+      end
+
+      unrelated = Path.join(cache, "elixir_make")
+      File.mkdir_p!(unrelated)
+      File.write!(Path.join(unrelated, "keep.txt"), "ok")
+
+      assert {:ok, cleared} = OtpDownloader.clear_cache(:all)
+      assert length(cleared) == 4
+
+      for name <- ["otp-android-73ba6e0f", "otp-android-arm32-73ba6e0f", "otp-ios-sim-73ba6e0f", "otp-ios-device-73ba6e0f"] do
+        refute File.exists?(Path.join(cache, name))
+      end
+
+      assert File.exists?(Path.join(unrelated, "keep.txt"))
+    end
+
+    test "clearing missing target is ok" do
+      assert :ok = OtpDownloader.clear_cache("ios-sim")
+    end
+  end
+
+  describe "import_tarball/3" do
+    test "imports a valid tarball into target cache", %{cache: cache} do
+      tar = make_tarball(cache, "import-android.tar.gz", ["erts-16.1/bin/beam.smp"])
+
+      assert {:ok, dir} = OtpDownloader.import_tarball("android-arm64", tar)
+      assert dir == Path.join(cache, "otp-android-73ba6e0f")
+      assert File.dir?(Path.join(dir, "erts-16.1"))
+    end
+
+    test "rejects missing tarball" do
+      assert {:error, reason} = OtpDownloader.import_tarball("android-arm64", "/nope/missing.tar.gz")
+      assert reason =~ "not found"
+    end
+
+    test "rejects invalid tarball and leaves no broken cache entry", %{cache: cache} do
+      tar = make_tarball(cache, "bad.tar.gz", ["bin/not-erts.txt"])
+
+      assert {:error, reason} = OtpDownloader.import_tarball("android-arm64", tar)
+      assert reason =~ "not valid" or reason =~ "erts"
+
+      refute File.exists?(Path.join(cache, "otp-android-73ba6e0f"))
+    end
+
+    test "rejects ios-device tarball missing required extras and cleans up", %{cache: cache} do
+      tar = make_tarball(cache, "ios-device-bad.tar.gz", ["erts-16.1/bin/beam.smp"])
+
+      assert {:error, reason} = OtpDownloader.import_tarball("ios-device", tar)
+      assert reason =~ "not valid"
+      refute File.exists?(Path.join(cache, "otp-ios-device-73ba6e0f"))
+    end
+  end
+
+  defp make_tarball(dir, name, files) do
+    root = Path.join(dir, "build-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(root)
+
+    Enum.each(files, fn rel ->
+      path = Path.join(root, rel)
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, "ok")
+    end)
+
+    tar = Path.join(dir, name)
+    {_, 0} = System.cmd("tar", ["czf", tar, "-C", root, "."])
+    File.rm_rf!(root)
+    tar
+  end
+
+  defp write_script(dir, name, content) do
+    path = Path.join(dir, name)
+    File.write!(path, content)
+    File.chmod!(path, 0o755)
+    path
+  end
+
+  test "explicit local tarball path is used before remote download fallback", %{cache: cache} do
+    tar = make_tarball(cache, "explicit.tar.gz", ["erts-16.1/bin/beam.smp"])
+    exec = fn "curl", _args, _opts -> {:ok, {"curl: (22) 404", 22}} end
+
+    out = ExUnit.CaptureIO.capture_io(fn ->
+      assert {:ok, dir} = OtpDownloader.ensure_android("arm64-v8a", exec: exec, local_tarball: tar)
+      assert dir == Path.join(cache, "otp-android-73ba6e0f")
+    end)
+
+    assert out =~ "Using local OTP tarball"
+  end
+
+  test "explicit local tarball path takes precedence over env tarball dir", %{cache: cache} do
+    env_dir = Path.join(cache, "env")
+    File.mkdir_p!(env_dir)
+    _env_tar = make_tarball(env_dir, "otp-android-73ba6e0f.tar.gz", ["erts-16.1/bin/beam.smp"])
+    explicit = make_tarball(cache, "explicit.tar.gz", ["erts-16.1/bin/beam.smp"])
+    System.put_env("DALA_OTP_LOCAL_TARBALL_DIR", env_dir)
+
+    exec = fn "curl", _args, _opts -> {:ok, {"curl: (22) 404", 22}} end
+
+    ExUnit.CaptureIO.capture_io(fn ->
+      assert {:ok, dir} = OtpDownloader.ensure_android("arm64-v8a", exec: exec, local_tarball: explicit)
+      assert dir == Path.join(cache, "otp-android-73ba6e0f")
+    end)
+  after
+    System.delete_env("DALA_OTP_LOCAL_TARBALL_DIR")
+  end
+
+  describe "build/2" do
+    test "builds target via release script and caches runtime", %{cache: cache} do
+      tmp = Path.join(cache, "tmp")
+      scripts = Path.join(tmp, "scripts")
+      otp_source = Path.join(tmp, "otp")
+      out_dir = Path.join(tmp, "out")
+      release_dir = Path.join(tmp, "otp-android")
+      File.mkdir_p!(scripts)
+      File.mkdir_p!(otp_source)
+      File.mkdir_p!(out_dir)
+      File.mkdir_p!(release_dir)
+
+      write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\nexit 0\n")
+
+      tar = make_tarball(out_dir, "otp-android-73ba6e0f.tar.gz", ["erts-16.1/bin/beam.smp"])
+      assert File.exists?(tar)
+
+      out = ExUnit.CaptureIO.capture_io(fn ->
+        assert {:ok, result} =
+                 OtpDownloader.build("android-arm64",
+                   scripts_dir: scripts,
+                   otp_source: otp_source,
+                   local_out_dir: out_dir,
+                   android_release_dir: release_dir
+                 )
+
+        assert result.target == "android-arm64"
+        assert result.cache_dir == Path.join(cache, "otp-android-73ba6e0f")
+        assert File.dir?(Path.join(result.cache_dir, "erts-16.1"))
+      end)
+
+      assert out =~ "Running local OTP build script"
+    end
+
+    test "reports missing prerequisite", %{cache: cache} do
+      tmp = Path.join(cache, "tmp")
+      scripts = Path.join(tmp, "scripts")
+      otp_source = Path.join(tmp, "otp")
+      out_dir = Path.join(tmp, "out")
+      File.mkdir_p!(scripts)
+      File.mkdir_p!(otp_source)
+      File.mkdir_p!(out_dir)
+
+      write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\nexit 0\n")
+
+      ExUnit.CaptureIO.capture_io(fn ->
+        assert {:error, reason} =
+                 OtpDownloader.build("android-arm64",
+                   scripts_dir: scripts,
+                   otp_source: otp_source,
+                   local_out_dir: out_dir,
+                   android_release_dir: "/nope/release"
+                 )
+
+        assert reason =~ "missing prerequisite directory"
+        assert reason =~ "tarball_android_arm64.sh"
+      end)
+    end
+
+    test "reports build failure with actionable detail", %{cache: cache} do
+      tmp = Path.join(cache, "tmp")
+      scripts = Path.join(tmp, "scripts")
+      otp_source = Path.join(tmp, "otp")
+      out_dir = Path.join(tmp, "out")
+      release_dir = Path.join(tmp, "otp-android")
+      File.mkdir_p!(scripts)
+      File.mkdir_p!(otp_source)
+      File.mkdir_p!(out_dir)
+      File.mkdir_p!(release_dir)
+
+      write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\necho boom >&2\nexit 7\n")
+
+      ExUnit.CaptureIO.capture_io(fn ->
+        assert {:error, reason} =
+                 OtpDownloader.build("android-arm64",
+                   scripts_dir: scripts,
+                   otp_source: otp_source,
+                   local_out_dir: out_dir,
+                   android_release_dir: release_dir
+                 )
+
+        assert reason =~ "tarball_android_arm64.sh failed (exit 7)"
+        assert reason =~ "boom"
+      end)
+    end
+  end
+end

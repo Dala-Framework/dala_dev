@@ -10,7 +10,7 @@
 #   OUT_DIR      — output directory (default: /tmp)
 #
 # Output:
-#   $OUT_DIR/otp-ios-sim-$HASH.tar.gz
+#   $OUT_DIR/otp-ios-sim-$HASH.$OTP_ARCHIVE_EXT
 
 set -euo pipefail
 
@@ -49,10 +49,10 @@ cp "$OTP_SRC/erts/include/erl_fixed_size_int_types.h"                           
 bundle_elixir_stdlib "$STAGE"
 
 # Tar it up — exclude any stray app build dirs left in OTP_RELEASE.
-TARBALL="$OUT_DIR/otp-ios-sim-$HASH.tar.gz"
+TARBALL="$OUT_DIR/otp-ios-sim-$HASH.$OTP_ARCHIVE_EXT"
 BASE=$(basename "$STAGE")
 log "creating $TARBALL..."
-tar czf "$TARBALL" \
+tar_create "$TARBALL" \
     --exclude="$BASE/beamhello" \
     --exclude="$BASE/test_app" \
     --exclude="$BASE/test_app0" \
@@ -60,7 +60,7 @@ tar czf "$TARBALL" \
 
 log "verifying contents..."
 verify_present() {
-    tar tzf "$TARBALL" | grep -q "$1" || fail "missing $1"
+    tar_list "$TARBALL" | grep -q "$1" || fail "missing $1"
 }
 verify_present "erts-$ERTS_VSN"
 verify_present "lib/elixir/ebin/elixir.app"
