@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.2] - 2026-12-31
+
+### Added
+
+- Added local OTP runtime build fallback when prebuilt GitHub runtime download fails (enabled by default, disable with `DALA_OTP_LOCAL_BUILD_FALLBACK=0`). Supports all prebuilt targets (`android-arm64`, `android-arm32`, `ios-sim`, `ios-device`), can reuse local tarballs or run repo `scripts/release/*` provisioning, caches results in the normal `~/.dala/cache/` location, and reports actionable diagnostics combining download and local-build failures.
+
 ## [0.8.1] - 2026-12-31
 
 ### Fixed

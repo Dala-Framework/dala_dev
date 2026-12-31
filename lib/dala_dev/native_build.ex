@@ -1461,11 +1461,28 @@ defmodule DalaDev.NativeBuild do
       {:error, reason} ->
         {platform, target} = otp_target(kind)
         message = if is_binary(reason), do: reason, else: inspect(reason)
+        fallback_failed? = String.contains?(message, "Local OTP build fallback")
+
+        remediation =
+          if fallback_failed? do
+            [
+              "Check network access to GitHub releases (prebuilt download failed).",
+              "If using local fallback, set DALA_OTP_SOURCE to your OTP checkout (default ~/code/otp) and ensure target build prerequisites exist (see build_release.md / scripts/release/README.md).",
+              "Or place a matching OTP tarball in DALA_OTP_LOCAL_TARBALL_DIR / ~/.dala/cache.",
+              "To skip local fallback, set DALA_OTP_LOCAL_BUILD_FALLBACK=0 and retry after fixing download access."
+            ]
+          else
+            [
+              "Check network access to GitHub releases.",
+              "Run `mix dala.doctor --section \"OTP Cache\"`.",
+              "Retry the build after the download issue is fixed."
+            ]
+          end
 
         {:error,
          error_result(platform, target, :otp, "build.#{platform}.otp", "Failed to prepare OTP runtime",
            detail: message,
-           remediation: ["Check network access to GitHub releases.", "Run `mix dala.doctor --section \"OTP Cache\"`.", "Retry the build after the download issue is fixed."]
+           remediation: remediation
          )}
     end
   end

@@ -17,6 +17,23 @@ defmodule DalaDev.NativeBuildReportTest do
     def ensure_ios_device, do: {:error, "network down"}
   end
 
+  defmodule FallbackFailOtp do
+    def ensure_android(_abi),
+      do:
+        {:error,
+         "curl failed (exit 22): 404\n\nLocal OTP build fallback also failed:\nlocal OTP source not found at /nope"}
+
+    def ensure_ios_sim,
+      do:
+        {:error,
+         "curl failed (exit 22): 404\n\nLocal OTP build fallback also failed:\nlocal OTP source not found at /nope"}
+
+    def ensure_ios_device,
+      do:
+        {:error,
+         "curl failed (exit 22): 404\n\nLocal OTP build fallback also failed:\nlocal OTP source not found at /nope"}
+  end
+
   setup do
     tmp = Path.join(System.tmp_dir!(), "dala_nb_report_#{System.unique_integer([:positive])}")
     File.mkdir_p!(tmp)
@@ -347,6 +364,29 @@ defmodule DalaDev.NativeBuildReportTest do
       assert c.data.cause == "unknown"
       assert Enum.any?(c.remediation, &(&1 =~ "Rerun"))
       assert Enum.any?(c.remediation, &(&1 =~ "log" or &1 =~ "Inspect"))
+    end
+  end
+
+  describe "OTP fallback diagnostics" do
+    test "includes local fallback context and remediation when fallback fails", %{tmp: tmp} do
+      report =
+        NativeBuild.build_all_report(
+          project_dir: tmp,
+          config: base_cfg(tmp),
+          platforms: [:android],
+          explicit_platforms: [:android],
+          otp_downloader: FallbackFailOtp,
+          android_toolchain_available?: true,
+          exec: fn "bash", [_gradlew, "assembleDebug", "--no-daemon"], _opts -> {"ok", 0} end
+        )
+
+      refute report.ok
+      [result] = report.results
+      assert result.stage == :otp
+      [diag] = result.diagnostics
+      assert diag.detail =~ "Local OTP build fallback also failed"
+      assert Enum.any?(diag.remediation, &(&1 =~ "DALA_OTP_SOURCE"))
+      assert Enum.any?(diag.remediation, &(&1 =~ "DALA_OTP_LOCAL_BUILD_FALLBACK=0"))
     end
   end
 
