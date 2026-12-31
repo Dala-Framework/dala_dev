@@ -68,18 +68,15 @@ defmodule Mix.Tasks.Dala.Reset do
     end
 
     if json? do
-      json =
-        JSON.encode!(%{
-          results:
-            Enum.map(results, fn {label, result} ->
-              case result do
-                {:ok, msg} -> %{device: label, ok: true, detail: msg}
-                {:error, reason} -> %{device: label, ok: false, error: reason}
-              end
-            end)
-        })
-
-      DalaDev.Output.info(json)
+      DalaDev.Output.json(%{
+        results:
+          Enum.map(results, fn {label, result} ->
+            case result do
+              {:ok, msg} -> %{device: label, ok: true, detail: msg}
+              {:error, reason} -> %{device: label, ok: false, error: reason}
+            end
+          end)
+      })
     end
 
     :ok

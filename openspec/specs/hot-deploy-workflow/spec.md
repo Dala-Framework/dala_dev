@@ -7,15 +7,34 @@ Make remote deploy and hot-update workflows understandable and safe by showing t
 ## Requirements
 
 ### Requirement: Deploy and hot-update targets are visible before execution
-The system SHALL show the resolved device or node targets before performing a deploy or hot-update action.
+The system SHALL show the resolved device or node targets, including skipped or unavailable targets with their reasons, before performing a deploy or hot-update action.
 
 #### Scenario: Multiple targets are available
-- **WHEN** a developer starts a deploy or hot-update action and more than one target is available
+- **WHEN** a developer starts a deploy or hot-update action and more than one usable target is available
 - **THEN** the system shows the resolved target set and requires an explicit target choice or explicit all-target confirmation
 
 #### Scenario: A single target is resolved
 - **WHEN** only one target matches the request
 - **THEN** the system shows the selected target before execution continues
+
+#### Scenario: Unavailable target is listed as skipped
+- **WHEN** a discovered device cannot be targeted, for example because Android USB debugging is unauthorized or the target app is missing
+- **THEN** the system lists the device as skipped with the reason and remediation before continuing with usable targets
+
+### Requirement: Deploy failures include recovery guidance
+The system SHALL report each failed target's platform, failing stage, underlying error detail, and a concrete recovery action when a deploy or hot-update action fails.
+
+#### Scenario: Target connection is lost during update
+- **WHEN** a deploy or hot-update action fails due to an unreachable target or disconnected node
+- **THEN** the system reports the failed target and suggests a recovery action such as reconnecting, redeploying, or retrying the update
+
+#### Scenario: Native build or install fails
+- **WHEN** a native build fails or an APK/app install fails for a target device
+- **THEN** the system reports the affected platform or device, the failing stage, the underlying error excerpt, and remediation, does not continue with a misleading BEAM push for that failed target, and exits non-zero
+
+#### Scenario: Required external tool is missing
+- **WHEN** a deploy path requires an executable such as `adb`, `rsync`, `xcrun`, or `devicectl` that is unavailable
+- **THEN** the system reports a structured error naming the missing tool and how to install or configure it instead of crashing
 
 ### Requirement: Hot-update results report changed modules and failures
 The system SHALL report which modules were updated, which targets succeeded, and which targets failed during a hot update.
@@ -34,3 +53,47 @@ The system SHALL provide actionable recovery guidance when a deploy or hot-updat
 #### Scenario: Target connection is lost during update
 - **WHEN** a deploy or hot-update action fails due to an unreachable target or disconnected node
 - **THEN** the system reports the failed target and suggests a recovery action such as reconnecting, redeploying, or retrying the update
+
+### Requirement: Deploy dry-run is side-effect free and complete
+The system SHALL make `--dry-run` perform no dependency fetching, compilation, configuration writes, build commands, or device mutations, and SHALL display the resolved targets, skipped devices, native build plan, and beam flag plan.
+
+#### Scenario: Dry run with native build
+- **WHEN** a developer runs `mix dala.deploy --native --dry-run`
+- **THEN** no dependency fetching, compilation, native build, or device command runs and the output shows which platform builds and targets would be used
+
+#### Scenario: Dry run with beam flags
+- **WHEN** a developer runs a dry run with `--schedulers` or `--beam-flags`
+- **THEN** the output shows the flags that would be saved and `dala.exs` is left unchanged
+
+### Requirement: Deploy emits a structured JSON summary
+When `--json` is used, deploy SHALL emit a single valid JSON document containing resolved targets, skipped targets, native build results, and per-device deploy results with status, stage, transport, error, remediation, and log paths, without human progress corrupting standard output.
+
+#### Scenario: JSON summary with partial failure
+- **WHEN** a deploy completes with at least one successful and one failed or skipped target under `--json`
+- **THEN** standard output parses as a single JSON document containing both outcomes with failure details, and the process exits non-zero
+
+#### Scenario: JSON summary on success
+- **WHEN** all targeted devices deploy successfully under `--json`
+- **THEN** standard output parses as a single JSON document listing the deployed targets and the process exits zero
+
+### Requirement: Deploy reports skipped and unavailable targets
+The system SHALL not silently discard discovered but unusable targets; it SHALL list them with a reason and remediation while continuing to deploy to usable targets, and SHALL fail when no usable target remains.
+
+#### Scenario: Unauthorized Android device is not silently dropped
+- **WHEN** the only connected Android device is visible to adb but unauthorized
+- **THEN** deploy reports the device as skipped with guidance to accept the USB debugging prompt and exits non-zero rather than reporting no devices found
+
+#### Scenario: Missing app on a device is explained
+- **WHEN** the target package is not installed on an Android device
+- **THEN** the device failure states that the package is missing and recommends a native deploy instead of only a generic failure message
+
+### Requirement: Deploy validates prerequisites before mutation
+Deploy SHALL run the relevant preflight checks before native builds or device mutations and abort with actionable diagnostics when required tools, configuration, or toolchains are missing.
+
+#### Scenario: Native deploy missing a build toolchain
+- **WHEN** a developer starts `mix dala.deploy --native` while a required build prerequisite such as the Android SDK or Xcode is missing
+- **THEN** deploy reports the failing preflight diagnostic with remediation and a pointer to `mix dala.doctor`, and does not start the native build or modify devices
+
+#### Scenario: Device deploy missing adb
+- **WHEN** a developer starts an Android deploy while `adb` is unavailable
+- **THEN** deploy reports the missing tool with installation guidance and exits non-zero before attempting any device operation

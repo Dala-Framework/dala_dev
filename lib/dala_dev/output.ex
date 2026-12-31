@@ -6,8 +6,10 @@ defmodule DalaDev.Output do
   `IO.puts`/`Mix.shell().info` so that:
 
   - ANSI styling is consistent (and disabled automatically when not a TTY)
-  - `--quiet` suppresses non-essential output
-  - `--json` machine-readable output is possible for scripting/agents
+  - `--quiet` suppresses informational output (errors and remediation remain)
+  - `--verbose` includes extra evidence such as commands and log paths
+  - `--json` reserves stdout for the final JSON document; human progress is
+    written to stderr
 
   Semantic helpers:
 
@@ -31,14 +33,16 @@ defmodule DalaDev.Output do
 
   ## Options
 
-    * `:quiet` — when true, only errors are printed
-    * `:json` — when true, structured results should be emitted as JSON
-      (tasks opt in individually; see `json?/0`)
+    * `:quiet` — when true, only errors and remediation are printed
+    * `:json` — reserve stdout for a single JSON document; human output goes
+      to stderr
+    * `:verbose` — include extra command/diagnostic evidence in human output
   """
   @spec configure(keyword()) :: :ok
   def configure(opts \\ []) do
     Application.put_env(:dala_dev, :output_quiet, !!opts[:quiet])
     Application.put_env(:dala_dev, :output_json, !!opts[:json])
+    Application.put_env(:dala_dev, :output_verbose, !!opts[:verbose])
     :ok
   end
 
@@ -50,12 +54,15 @@ defmodule DalaDev.Output do
   @spec json?() :: boolean()
   def json?, do: Application.get_env(:dala_dev, :output_json, false)
 
+  @doc "Returns true if `--verbose` was set via `configure/1`."
+  @spec verbose?() :: boolean()
+  def verbose?, do: Application.get_env(:dala_dev, :output_verbose, false)
+
   @doc "Prints a step header, e.g. `==> Deploying to devices`."
   @spec step(String.t(), String.t() | nil) :: :ok
   def step(label, detail \\ nil) do
     unless quiet?() do
       text = if detail, do: "#{label} #{detail}", else: label
-
       puts("#{ansi(:cyan)}==>#{ansi(:reset)} #{text}")
     end
 
@@ -78,6 +85,32 @@ defmodule DalaDev.Output do
   @spec hint(String.t()) :: :ok | nil
   def hint(message), do: emit(:hint, message)
 
+  @doc "Prints a message only when verbose mode is enabled."
+  @spec verbose(String.t()) :: :ok | nil
+  def verbose(message) do
+    if verbose?(), do: emit(:info, message), else: :ok
+  end
+
+  @doc "Alias for `verbose/1` for command/debug evidence."
+  @spec debug(String.t()) :: :ok | nil
+  def debug(message), do: verbose(message)
+
+  @doc """
+  Emits the final JSON document to stdout. Accepts a map, list, or an already
+  encoded JSON string. Exactly one line is written; no human output is mixed
+  in during JSON mode.
+  """
+  @spec json(term()) :: :ok
+  def json(payload) when is_binary(payload) do
+    IO.puts(:stdio, payload)
+    :ok
+  end
+
+  def json(payload) do
+    IO.puts(:stdio, Jason.encode!(payload))
+    :ok
+  end
+
   @doc false
   @spec emit(level(), String.t()) :: :ok | nil
   defp emit(:info, msg), do: unless(quiet?(), do: plain(msg))
@@ -85,11 +118,11 @@ defmodule DalaDev.Output do
   defp emit(:success, msg),
     do: unless(quiet?(), do: puts(" #{ansi(:green)}✓#{ansi(:reset)} #{msg}"))
 
-  defp emit(:warn, msg), do: puts(" #{ansi(:yellow)}!#{ansi(:reset)} #{msg}")
+  # Quiet is errors-only: warnings are informational.
+  defp emit(:warn, msg), do: unless(quiet?(), do: puts(" #{ansi(:yellow)}!#{ansi(:reset)} #{msg}"))
   defp emit(:error, msg), do: puts(" #{ansi(:red)}✗#{ansi(:reset)} #{msg}")
 
-  defp emit(:hint, msg),
-    do: puts("   #{ansi(:faint)}→#{ansi(:reset)} #{msg}")
+  defp emit(:hint, msg), do: puts("   #{ansi(:faint)}→#{ansi(:reset)} #{msg}")
 
   @doc """
   Runs `fun`, printing `<label>... done (1.2s)` on success or
@@ -151,15 +184,25 @@ defmodule DalaDev.Output do
 
   # ── Internals ────────────────────────────────────────────────────────────────
 
-  defp plain(msg), do: Mix.shell().info(msg)
+  defp plain(msg), do: write(msg)
 
   defp puts(msg) do
     # Strip ANSI when not writing to a TTY so piped/redirected output stays clean.
     if IO.ANSI.enabled?() do
-      Mix.shell().info(msg)
+      write(msg)
     else
       ansi_escape = Regex.compile!("\e\\[[0-9;]*m")
-      Mix.shell().info(Regex.replace(ansi_escape, msg, ""))
+      write(Regex.replace(ansi_escape, msg, ""))
+    end
+  end
+
+  # In JSON mode all human output goes to stderr so stdout stays parseable.
+  # Use IO directly (rather than Mix.shell) so stderr routing is respected.
+  defp write(msg) do
+    if json?() do
+      IO.puts(:stderr, msg)
+    else
+      Mix.shell().info(msg)
     end
   end
 

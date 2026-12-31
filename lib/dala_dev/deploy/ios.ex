@@ -10,7 +10,19 @@ defmodule DalaDev.Deploy.Ios do
 
   defp sys_cmd(cmd, args, opts) do
     runner = Process.get(:dala_ios_deploy_sys_cmd, &System.cmd/3)
-    runner.(cmd, args, opts)
+
+    try do
+      runner.(cmd, args, opts)
+    rescue
+      e in ErlangError ->
+        case e.original do
+          :enoent -> {"executable not found: #{cmd}", 127}
+          other -> {"command failed: #{inspect(other)}", 127}
+        end
+
+      e ->
+        {Exception.message(e), 127}
+    end
   end
 
   defp ios_beams_dir do

@@ -37,6 +37,23 @@ defmodule Mix.Tasks.Dala.DeployHelpersTest do
     end
   end
 
+  describe "native build option plumbing" do
+    test "passes ios_profile_uuid override into native build opts" do
+      opts = Deploy.native_build_opts([ios_profile_uuid: "uuid-123"], [:ios], "device-1", false)
+
+      assert opts[:platforms] == [:ios]
+      assert opts[:device] == "device-1"
+      assert opts[:all_devices] == false
+      assert opts[:ios_profile_uuid] == "uuid-123"
+    end
+
+    test "keeps nil ios_profile_uuid when not provided" do
+      opts = Deploy.native_build_opts([], [:ios], nil, false)
+      assert Keyword.has_key?(opts, :ios_profile_uuid)
+      assert opts[:ios_profile_uuid] == nil
+    end
+  end
+
   describe "dry-run flags" do
     test "runs with --android and --ios flags" do
       out1 = capture_io(fn -> Deploy.run(["--dry-run", "--android", "--no-native"]) end)
@@ -49,7 +66,22 @@ defmodule Mix.Tasks.Dala.DeployHelpersTest do
       assert out3 =~ "Dry run"
     end
 
-    test "saves beam flags to dala.exs in cwd" do
+    test "accepts ios_profile_uuid override flag" do
+      out =
+        capture_io(fn ->
+          Deploy.run([
+            "--dry-run",
+            "--ios",
+            "--no-native",
+            "--ios-profile-uuid",
+            "uuid-override"
+          ])
+        end)
+
+      assert out =~ "Dry run"
+    end
+
+    test "dry-run does not persist beam flags to dala.exs" do
       cwd = File.cwd!()
 
       dir =
@@ -57,10 +89,8 @@ defmodule Mix.Tasks.Dala.DeployHelpersTest do
 
       File.mkdir_p!(dir)
 
-      File.write!(
-        Path.join(dir, "dala.exs"),
-        "import Config\nconfig :dala_dev, dala_dir: \"/x\"\n"
-      )
+      original = "import Config\nconfig :dala_dev, dala_dir: \"/x\"\n"
+      File.write!(Path.join(dir, "dala.exs"), original)
 
       on_exit(fn ->
         File.cd!(cwd)
@@ -69,14 +99,17 @@ defmodule Mix.Tasks.Dala.DeployHelpersTest do
 
       File.cd!(dir)
 
-      capture_io(fn ->
-        Deploy.run(["--dry-run", "--no-native", "--android", "--schedulers", "2"])
-      end)
+      out =
+        capture_io(fn ->
+          Deploy.run(["--dry-run", "--no-native", "--android", "--schedulers", "2"])
+        end)
 
-      assert File.read!(Path.join(dir, "dala.exs")) =~ "-S 2:2"
+      assert out =~ "would save"
+      assert out =~ "-S 2:2"
+      assert File.read!(Path.join(dir, "dala.exs")) == original
     end
 
-    test "raises when beam flags provided without dala.exs" do
+    test "dry-run with beam flags does not require dala.exs write" do
       cwd = File.cwd!()
 
       dir =
@@ -91,11 +124,13 @@ defmodule Mix.Tasks.Dala.DeployHelpersTest do
 
       File.cd!(dir)
 
-      assert_raise Mix.Error, ~r/dala.exs not found/, fn ->
+      out =
         capture_io(fn ->
           Deploy.run(["--dry-run", "--no-native", "--android", "--beam-flags=-S 1:1"])
         end)
-      end
+
+      assert out =~ "Dry run"
+      assert out =~ "would save"
     end
   end
 end

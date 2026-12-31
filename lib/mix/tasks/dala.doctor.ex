@@ -13,13 +13,31 @@ defmodule Mix.Tasks.Dala.Doctor do
 
   ## What it checks
 
-    1. **Tools**   — adb, xcrun (macOS), Java, Android SDK, iOS build tools
-    2. **Project** — dala.exs present, required keys set, paths valid
-    3. **Build**   — Elixir deps fetched, project compiled, native build tools present
-    4. **OTP cache** — pre-built runtimes downloaded and structurally valid
-    5. **Devices** — authorized Android devices and booted iOS simulators
+    1. **Tools**      — adb, Java, Android SDK/gradlew, xcrun/xcodebuild, Elixir/OTP/Hex
+    2. **Project**    — `dala.exs`, `dala_dir`, `elixir_lib`, bundle ID, `.tool-versions`
+    3. **Build**      — Elixir deps fetched and project compiled
+    4. **OTP Cache**  — Android and iOS runtimes downloaded and structurally valid
+    5. **Devices**    — authorized Android devices and booted iOS simulators
+    6. **Environment** — host port conflicts and Elixir/OTP version alignment
 
-  Exits non-zero if any required checks fail, so it can be used in scripts.
+  ## Options
+
+    * `--json`             — emit a single JSON document on stdout (human progress is suppressed)
+    * `--quiet`            — errors only; suppress informational lines and warnings
+    * `--verbose`          — include command evidence, output excerpts, and log paths
+    * `--section <name>`   — run only the named section (repeatable or comma-separated;
+                             case-insensitive; valid names: Tools, Project, Build,
+                             OTP Cache, Devices, Environment)
+
+  Every check is reported as a structured diagnostic with a stable id (for
+  example `doctor.project.elixir_lib`), `severity`, `summary`, `detail`,
+  `remediation`, optional `log_path`, and structured `data`.
+
+  ## Exit status
+
+  Exits `0` when no `error` diagnostic is present (warnings do not fail the
+  run) and non-zero otherwise, so it can be used in scripts. In `--json` mode
+  the document is emitted before the non-zero exit.
   """
 
   @impl Mix.Task

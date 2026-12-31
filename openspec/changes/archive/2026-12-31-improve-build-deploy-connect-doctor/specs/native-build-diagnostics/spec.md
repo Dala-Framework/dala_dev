@@ -1,0 +1,62 @@
+# Spec Delta
+
+## Purpose
+
+Make native Android and iOS builds observable and recoverable by returning structured per-platform outcomes and turning external build failures into classified, actionable diagnostics with preserved logs.
+
+## ADDED Requirements
+
+### Requirement: Native builds return per-platform structured outcomes
+A native build SHALL produce one structured result per requested platform containing the platform, status (`ok`, `error`, or `skipped`), completed stage, and diagnostic details instead of only a boolean aggregate.
+
+#### Scenario: One platform succeeds and another fails
+- **WHEN** Android completes and iOS fails during a build targeting both platforms
+- **THEN** the build result identifies Android as succeeded and iOS as failed with its failed stage and error details, and the overall build is not reported as successful
+
+#### Scenario: Skipped target is distinguished from success
+- **WHEN** a platform is skipped because its toolchain or project scaffold is unavailable
+- **THEN** the result records that platform as skipped with the reason rather than omitting it or reporting an unqualified success
+
+### Requirement: Build failures conserve output and report evidence
+When a native build command fails, the system SHALL write the full output to a log artifact and include the exit code, a bounded relevant excerpt, and the artifact path in the failure diagnostic.
+
+#### Scenario: Gradle failure reports task and log path
+- **WHEN** the Android Gradle build exits non-zero
+- **THEN** the failure diagnostic reports the Gradle task and command, the exit code, the relevant error excerpt, and a path to the full log
+
+#### Scenario: iOS build script failure reports excerpt and log path
+- **WHEN** `ios/build.sh` or the physical-device build script exits non-zero
+- **THEN** the failure diagnostic reports the exiting script, exit code, relevant output excerpt, and a path to the full log
+
+### Requirement: Known build failures include classified remediation
+The system SHALL classify common native build failures and return a specific remediation, falling back to a generic diagnostic with the rerun command and log path when the cause is not recognized.
+
+#### Scenario: Android SDK or Java problem is classified
+- **WHEN** Gradle fails because the Android SDK, `local.properties`, or Java version is missing or invalid
+- **THEN** the diagnostic names the cause and recommends the specific fix such as setting `ANDROID_HOME`, running `mix dala.install`, or installing a supported JDK
+
+#### Scenario: Xcode signing or provisioning problem is classified
+- **WHEN** an iOS build fails with a signing, provisioning profile, or Xcode version error
+- **THEN** the diagnostic includes the relevant Apple error text and the available remediation such as updating Xcode or fixing `dala.exs` signing configuration
+
+#### Scenario: Unrecognized failure still gives next steps
+- **WHEN** a native build fails for a cause the classifier does not recognize
+- **THEN** the diagnostic preserves the output excerpt and log path and gives the exact command to rerun the failing build step
+
+### Requirement: Skips and install failures cannot masquerade as success
+A native build SHALL not report overall success when an explicitly requested platform cannot be built or when installing the built artifact fails for a targeted device.
+
+#### Scenario: Explicit platform lacks its toolchain
+- **WHEN** a user explicitly requests Android or iOS and that platform's toolchain is unavailable
+- **THEN** the build reports an error for that platform with remediation and exits non-zero instead of skipping silently as success
+
+#### Scenario: APK installation fails on a target device
+- **WHEN** the APK builds but installation fails for one or more targeted Android devices
+- **THEN** the result reports an error for those devices with the install failure reason and does not report a successful Android build/deploy
+
+### Requirement: Build results are available in machine-readable output
+Native build results and their diagnostics SHALL be included in the structured JSON summary produced by the invoking command.
+
+#### Scenario: JSON includes build outcomes and log paths
+- **WHEN** a user runs a deploy with `--native --json` and a build fails
+- **THEN** the JSON output contains the per-platform build status, stage, diagnostics, remediation, and log artifact paths

@@ -24,7 +24,7 @@ defmodule Mix.Tasks.Dala.Env do
     DalaDev.CLI.configure_output(opts)
 
     if opts[:json] do
-      DalaDev.Output.info(DalaDev.EnvSnapshot.collect_json())
+      DalaDev.Output.json(DalaDev.EnvSnapshot.collect_json())
     else
       print_summary(DalaDev.EnvSnapshot.collect())
     end

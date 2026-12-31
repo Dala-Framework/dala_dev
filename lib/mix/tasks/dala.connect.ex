@@ -12,9 +12,14 @@ defmodule Mix.Tasks.Dala.Connect do
 
   ## Options
 
-    * `--no-iex`   — set up connections but don't start IEx (print node names instead)
-    * `--name`     — local node name for this session (default: `dala_dev@127.0.0.1`)
-    * `--cookie`   — Erlang cookie (default: `dala_secret`)
+    * `--device <id>`  — target a specific device (from `mix dala.devices`)
+    * `--timeout <s>`  — seconds to wait for each node (default: 25)
+    * `--no-iex`       — set up connections but don't start IEx (print node names instead)
+    * `--name`         — local node name for this session (default: `dala_dev@127.0.0.1`)
+    * `--cookie`       — Erlang cookie (default: `dala_secret`)
+    * `--json`         — emit a single JSON document to stdout
+    * `--quiet`        — suppress non-error output
+    * `--verbose`      — include command/evidence details
 
   ## Multiple simultaneous sessions
 
@@ -30,116 +35,110 @@ defmodule Mix.Tasks.Dala.Connect do
 
   Both see the same live device state and can call `Dala.Test.*` and `nl/1`
   independently without interfering with each other.
-
-  ## IEx + dashboard in one process
-
-  For an interactive session alongside the dev dashboard, use:
-
-      iex -S mix dala.server
-
-  This starts the dashboard at `localhost:4040` and gives you an IEx prompt in
-  the same process. Run `mix dala.connect` (or let the dashboard auto-connect)
-  to attach to device nodes, then call `Dala.Test.*` directly from the IEx prompt.
-  This is the recommended setup when working alongside an agent — the agent uses
-  Tidewave to execute `Dala.Test.*` calls in the same running session.
-
-  ## iOS physical device connectivity
-
-  Physical iPhones support three connection modes. The BEAM picks the right one
-  automatically at startup based on which network interfaces are present:
-
-  | Priority | Connection | Node name | When |
-  |----------|------------|-----------|------|
-  | 1 | WiFi / LAN | `<app>_ios@10.0.0.x` | On the same network as the Mac |
-  | 1 | Tailscale  | `<app>_ios@100.x.x.x` | Any network — see below |
-  | 2 | USB only   | `<app>_ios@169.254.x.x` | Cable plugged in, no WiFi |
-  | 3 | None       | `<app>_ios@127.0.0.1` | No network |
-
-  WiFi is preferred over USB so the node IP stays stable across cable plug/unplug.
-  Plugging or unplugging the USB cable does not change the node name as long as
-  WiFi is available. The node only falls back to the USB link-local address when
-  there is no WiFi at all.
-
-  **The node name is still fixed at app launch.** If distribution isn't working,
-  force-quit the app on the iPhone and relaunch it so it picks up the current
-  network state.
-
-  **USB** is the default and works with no setup. Plug in the cable and run
-  `mix dala.connect`.
-
-  **WiFi** works automatically when the Mac and iPhone are on the same network. If
-  it doesn't connect, check: was the app last launched with USB plugged in? If so,
-  force-quit and relaunch the app (without USB), then run `mix dala.connect` again.
-  Public WiFi and corporate networks often block device-to-device traffic (client
-  isolation) — use Tailscale in those environments.
-
-  **Tailscale** lets you connect over any network including cellular. It is a free
-  mesh VPN (free for personal use at tailscale.com). Install it on both the Mac
-  and iPhone, sign in to the same account, and `mix dala.connect` works the same
-  way regardless of what network either device is on. Tailscale must be active on
-  the iPhone before the app launches — the node name is fixed at BEAM startup.
-
-  **Personal Hotspot** (iPhone sharing its cellular connection as WiFi) also works
-  automatically — the Mac connects to the hotspot and the LAN detection picks up
-  the `172.20.10.x` address.
-
-  ## Under the hood
-
-  `mix dala.connect` is a convenience wrapper around standard Erlang distribution setup:
-
-  # Android: set up adb port tunnels so the device BEAM registers in the Mac's EPMD
-  adb reverse tcp:4369 tcp:4369   # EPMD: device → Mac
-  adb forward tcp:9100 tcp:9100   # dist port: Mac → device
-
-  # iOS simulator shares the Mac's network stack — no tunnelling needed
-
-  # iOS physical: BEAM registers its own in-process EPMD on the device;
-  # Mac connects directly to the device IP (USB link-local, WiFi, or Tailscale)
-
-  # Then, in Elixir:
-  Node.start(:"dala_dev@127.0.0.1", :longnames)
-  Node.set_cookie(:dala_secret)
-  Node.connect(:"my_app_android@127.0.0.1")
-  Node.connect(:"my_app_ios@127.0.0.1")
-
-  You can do all of this by hand in any IEx session — `mix dala.connect` just
-  discovers the device node names and wires up the tunnels automatically.
   """
+
+
+  @switches [iex: :boolean, cookie: :string, name: :string, device: :string, timeout: :integer, json: :boolean, quiet: :boolean, verbose: :boolean]
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
+    {opts, _, invalid} = DalaDev.CLI.parse(args, switches: @switches, aliases: [c: :cookie, n: :name, d: :device])
+    DalaDev.CLI.configure_output(opts)
 
-    {opts, _, _} =
-      DalaDev.CLI.parse(args,
-        switches: [iex: :boolean, cookie: :string, name: :string],
-        aliases: [c: :cookie, n: :name]
-      )
+    if invalid != [] do
+      Mix.raise("Invalid option(s): #{Enum.map_join(invalid, ", ", fn {k, _} -> k end)}")
+    end
 
     no_iex = Keyword.get(opts, :iex, true) == false
     cookie = opts |> Keyword.get(:cookie, "dala_secret") |> String.to_atom()
-    local_name = opts |> Keyword.get(:name, "dala_dev@127.0.0.1") |> String.to_atom()
+    local_name = validate_name!(Keyword.get(opts, :name, "dala_dev@127.0.0.1"))
+    device = opts[:device]
+    timeout_ms = validate_timeout!(Keyword.get(opts, :timeout, 25))
 
     hooks = Application.get_env(:dala_dev, :connect_task_hooks, %{})
     app_config = Map.get(hooks, :app_config, fn -> Mix.Task.run("app.config") end)
     app_config.()
 
     connect_all = Map.get(hooks, :connect_all, &DalaDev.Connector.connect_all/1)
-    {connected, _failed} = connect_all.(cookie: cookie)
 
-    if connected == [] do
-      DalaDev.Output.warn("No nodes connected. Nothing to do.")
-      DalaDev.Output.hint("Try: mix dala.devices   to diagnose connection issues")
+    report =
+      cond do
+        is_function(Map.get(hooks, :connect_all_report), 1) ->
+          hooks.connect_all_report.(%{cookie: cookie, device: device, timeout_ms: timeout_ms, name: local_name})
+
+        Map.has_key?(hooks, :connect_all) ->
+          {connected, failed} = connect_all.(cookie: cookie)
+          wrap_legacy(connected, failed)
+
+        true ->
+          DalaDev.Connector.connect_all_report(cookie: cookie, device: device, timeout_ms: timeout_ms, name: local_name)
+      end
+
+    emit_report(report, opts)
+
+    cond do
+      report.connected == [] ->
+        Mix.raise("No nodes connected")
+
+      opts[:json] == true or no_iex ->
+        :ok
+
+      true ->
+        start_iex(Enum.map(report.connected, & &1.device), cookie, local_name, hooks)
+    end
+  end
+
+  defp wrap_legacy(connected, failed) do
+    results =
+      Enum.map(connected, fn d ->
+        DalaDev.Connect.Result.new(d, :ok, :wait, DalaDev.Diagnostic.ok("connect.target.ok", "Connected", data: %{target: map_get(d, :serial), node: map_get(d, :node)}))
+      end) ++
+        Enum.map(failed, fn d ->
+          DalaDev.Connect.Result.new(d, :error, :wait, DalaDev.Diagnostic.error("connect.target.failed", map_get(d, :error) || "Connection failed", data: %{target: map_get(d, :serial), node: map_get(d, :node)}))
+        end)
+
+    DalaDev.Connect.Report.new(results, preflight: [])
+  end
+
+  defp map_get(nil, _), do: nil
+  defp map_get(map, key) when is_map(map), do: Map.get(map, key)
+  defp map_get(_, _), do: nil
+
+  defp emit_report(report, opts) do
+    if opts[:json] do
+      DalaDev.Output.json(DalaDev.Connect.Report.to_map(report))
     else
-      if no_iex do
+      if report.connected != [] and (opts[:iex] == false) do
         DalaDev.Output.info("Nodes ready:")
+        Enum.each(report.connected, fn r -> DalaDev.Output.info("  #{r.node || r.target}") end)
+      end
 
-        Enum.each(connected, fn d -> DalaDev.Output.info("  #{d.node}") end)
-      else
-        start_iex(connected, cookie, local_name, hooks)
+      if report.connected == [] do
+        DalaDev.Output.warn("No nodes connected. Nothing to do.")
+        DalaDev.Output.hint("Try: mix dala.devices   to diagnose connection issues")
       end
     end
   end
+
+  defp validate_timeout!(seconds) when is_integer(seconds) and seconds > 0, do: seconds * 1000
+  defp validate_timeout!(seconds), do: Mix.raise("Invalid --timeout #{inspect(seconds)} (expected positive integer seconds)")
+
+  defp validate_name!(name) when is_binary(name) do
+    # Accept node@host shape (no spaces, exactly one @ separator with content on both sides).
+    parts = String.split(name, "@")
+    valid? = length(parts) == 2 and Enum.all?(parts, fn p -> p != "" and not String.contains?(p, " ") end)
+
+    if valid? do
+      String.to_atom(name)
+    else
+      Mix.raise("Invalid --name #{inspect(name)} (expected node@host)")
+    end
+  end
+  defp validate_name!(name) when is_atom(name), do: name
+  defp validate_name!(name), do: Mix.raise("Invalid --name #{inspect(name)}")
+
+
+  # ... keep existing start_iex/default_iex_start/iex_started? below
 
   defp start_iex(connected, cookie, local_name, hooks) do
     DalaDev.Output.step("Starting IEx (connected to #{length(connected)} device(s))")
@@ -161,7 +160,45 @@ defmodule Mix.Tasks.Dala.Connect do
     end)
 
     # Hand off to IEx in this process — tunnels stay alive via adb daemon.
-    iex_start = Map.get(hooks, :iex_start, fn -> apply(IEx, :start, []) end)
+    iex_start =
+      Map.get(hooks, :iex_start, fn ->
+        default_iex_start(started?: iex_started?(hooks))
+      end)
+
     iex_start.()
+  end
+
+  @doc false
+  def default_iex_start(opts \\ []) do
+    started? = Keyword.get_lazy(opts, :started?, fn -> iex_started?(%{}) end)
+    start_fun = Keyword.get(opts, :start_fun, fn -> apply(IEx, :start, []) end)
+
+    if started? do
+      :ok
+    else
+      try do
+        start_fun.()
+      rescue
+        e in UndefinedFunctionError ->
+          if e.module == IEx and e.function == :start and e.arity == 0 do
+            DalaDev.Output.warn("IEx shell is not running.")
+            DalaDev.Output.hint("Re-run with: iex -S mix dala.connect")
+            :ok
+          else
+            reraise e, __STACKTRACE__
+          end
+      end
+    end
+  end
+
+  defp iex_started?(hooks) do
+    started_fun =
+      Map.get(hooks, :iex_started?, fn ->
+        Code.ensure_loaded?(IEx) and
+          Keyword.has_key?(IEx.__info__(:functions), :started?) and
+          apply(IEx, :started?, [])
+      end)
+
+    started_fun.()
   end
 end

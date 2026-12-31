@@ -9,10 +9,10 @@ Compact index of `mix dala.*` commands. For full flags/options, run `mix help <t
 | Command | Purpose | Example / notes |
 | --- | --- | --- |
 | `mix dala.install` | First-run setup (OTP runtime, icons, `dala.exs`). | `mix dala.install` |
-| `mix dala.doctor` | Diagnose local toolchain/config issues. | `mix dala.doctor` |
+| `mix dala.doctor` | Diagnose local toolchain/config issues. | `mix dala.doctor`; `--section Build`; `--json`; `--quiet`; `--verbose` |
 | `mix dala.devices` | List connected Android/iOS devices and simulators. | `mix dala.devices` |
-| `mix dala.connect` | Tunnel + restart + connect IEx to running Dala nodes. | `mix dala.connect --name dev1@127.0.0.1`; `--no-iex`, `--cookie` |
-| `mix dala.deploy` | Full build/package/install/launch to device. | `mix dala.deploy --device <id>`; `--force`; `--beam-flags/--schedulers` for runtime flags |
+| `mix dala.connect` | Tunnel + restart + connect IEx to running Dala nodes. | `mix dala.connect --device <id> --timeout 25 --name dev1@127.0.0.1`; `--no-iex`, `--cookie`, `--json`, `--quiet`, `--verbose` |
+| `mix dala.deploy` | Full build/package/install/launch to device. | `mix dala.deploy --device <id>`; `--native`; `--dry-run`; `--beam-flags/--schedulers` for runtime flags; `--json`, `--quiet`, `--verbose` |
 | `mix dala.emulators` | List/launch/stop emulators/simulators. | `mix dala.emulators launch "Pixel_6_API_33"`; `--recipe selinux-off` |
 
 ## Develop / iterate
@@ -55,6 +55,8 @@ Compact index of `mix dala.*` commands. For full flags/options, run `mix help <t
 | `mix dala.publish.android` | Upload Android build to Google Play. | `mix dala.publish.android --track internal` |
 | `mix dala.provision` | Manage iOS provisioning profiles/certs. | `mix dala.provision --distribution` |
 
+Native build failures (`mix dala.deploy --native`, release tasks) report per-platform status (`ok`/`error`/`skipped`), failed stage, exit code, a bounded output excerpt, and a full log under `.dala/logs/`. Common Android SDK/local.properties/Java/Gradle/APK-install and iOS Xcode/signing/provisioning errors include remediation; unknown failures include the rerun command and log path. An explicitly requested platform with a missing toolchain is an error; an implicit platform is reported as skipped.
+
 ## Benchmarks / diagnostics
 
 | Command | Purpose | Example / notes |
@@ -73,6 +75,43 @@ Compact index of `mix dala.*` commands. For full flags/options, run `mix help <t
 | `mix dala.icon` | Regenerate app icons from source image. | `mix dala.icon --source icon.png` |
 | `mix dala.routes` | Validate navigation destinations. | `mix dala.routes` |
 | `mix dala.gen.live_screen` | Generate LiveView + Dala screen pair. | `mix help dala.gen.live_screen` |
+
+## Diagnostics, output modes, and exit codes
+
+`mix dala.doctor`, `mix dala.deploy`, and `mix dala.connect` share one reporting contract:
+
+| Flag | Effect |
+| --- | --- |
+| `--json` | Writes a single JSON document to stdout; human progress goes to stderr. Failures emit JSON before exiting non-zero. |
+| `--quiet` | Errors only: suppresses progress/success/warnings and warning remediation; keeps error diagnostics and their remediation. |
+| `--verbose` | Adds command evidence, captured output excerpts, and `.dala/logs/` paths. |
+
+Exit status is `0` when no diagnostic has severity `error` (warnings are non-fatal) and non-zero otherwise. Errors finish through `Mix.raise`; failed JSON documents include `"ok": false` and `"exit_code": 1`.
+
+Diagnostic JSON fields: `id`, `severity` (`"ok" | "warn" | "error"`), `summary`, `detail`, `remediation` (list), `log_path`, and `data`. External command evidence is written under `.dala/logs/` (newest 20 retained) with a bounded output tail in the diagnostic.
+
+### `mix dala.doctor`
+
+Sections: **Tools**, **Project**, **Build**, **OTP Cache**, **Devices**, **Environment**. `--section <name>` (repeatable or comma-separated, case-insensitive) executes only selected sections; unknown names fail listing valid sections.
+
+Check ids use `doctor.<section>.<check>`, including:
+`doctor.tools.adb`, `doctor.tools.adb_health`, `doctor.tools.xcodebuild`, `doctor.tools.xcrun`, `doctor.tools.android_java`, `doctor.tools.android_sdk`, `doctor.tools.android_gradle`, `doctor.tools.epmd`, `doctor.project.dala_exs`, `doctor.project.dala_dir`, `doctor.project.elixir_lib`, `doctor.project.bundle_id`, `doctor.project.tool_versions`, `doctor.build.deps`, `doctor.build.compiled`, `doctor.otp_cache.android`, `doctor.otp_cache.android_arm32`, `doctor.otp_cache.ios_sim`, `doctor.otp_cache.ios_device`, `doctor.devices.android`, `doctor.devices.ios_simulator`, `doctor.environment.port_4200`, `doctor.environment.version_alignment`.
+
+`mix dala.doctor --json` emits `ok`, `exit_code`, `summary` (`ok`/`warn`/`error`), `sections` (`name` + `diagnostics`), and a flat `diagnostics` list. Each diagnostic has `id`, `severity`, `summary`, `detail`, `remediation`, `log_path`, and `data` (for command-backed checks this includes `command`, `exit_code`, and `output`). Build/deploy/connect preflight reuse the same ids and remediation.
+
+### `mix dala.connect`
+
+`mix dala.connect` accepts `--device <id>` (filter target before tunnel/restart), `--timeout <seconds>` (per-node wait), `--name node@host` (local distribution name), `--json`, `--quiet`, and `--verbose`. Unknown `--device` fails before mutations with available IDs; unauthorized devices are skipped with remediation.
+
+Failures report phase/device/command details (discovery, tunnel, restart/launch, distribution, wait). `--json` emits one JSON document (`ok/status/exit_code/preflight/connected/failed/skipped/diagnostics`). Exit is `0` when at least one node connects (partial success allowed); non-zero when no node connects (including no devices/skipped-only).
+
+### `mix dala.deploy`
+
+`mix dala.deploy` runs preflight checks before mutations/builds and aborts on preflight errors with remediation (use `mix dala.doctor` for the same checks). Discovered but unusable targets (unauthorized/offline/missing app) are reported as skipped with reason/remediation; unknown `--device` fails with available ids; no usable targets fails non-zero.
+
+`--dry-run` is side-effect free: it does not fetch deps, compile, save `beam-flags` to `dala.exs`, build native artifacts, or run device commands. It prints the target plan (usable/skipped), native build plan, and beam-flag plan (`would save`).
+
+`--json` emits one JSON document (`ok`, `status`, `exit_code`, `preflight`, `build`, `deploy.deployed/failed/skipped`, `diagnostics`) to stdout; human progress goes to stderr. Any failed target/build/preflight exits non-zero.
 
 ## Tips
 

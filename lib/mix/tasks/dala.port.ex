@@ -56,18 +56,23 @@ defmodule Mix.Tasks.Dala.Port do
   @doc false
   @spec report([map()], keyword()) :: :ok
   def report(entries, opts) do
-    if entries == [] do
-      DalaDev.Output.warn("No devices connected — showing nothing to map.")
-    else
-      if opts[:json] do
-        DalaDev.Output.info(JSON.encode!(%{ports: Enum.map(entries, &entry_json/1)}))
-      else
-        print_table(entries)
-      end
+    cond do
+      entries == [] and opts[:json] ->
+        DalaDev.Output.json(%{ports: []})
 
-      if opts[:kill] do
-        kill_squatters(entries)
-      end
+      entries == [] ->
+        DalaDev.Output.warn("No devices connected — showing nothing to map.")
+
+      true ->
+        if opts[:json] do
+          DalaDev.Output.json(%{ports: Enum.map(entries, &entry_json/1)})
+        else
+          print_table(entries)
+        end
+
+        if opts[:kill] do
+          kill_squatters(entries)
+        end
     end
 
     :ok

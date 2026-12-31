@@ -193,7 +193,7 @@ defmodule DalaDev.ConnectorTest do
     end
   end
 
-  test "connect_all kills stale simulator apps and prints failure hints" do
+  test "connect_all kills stale simulator apps and reports unauthorized as skipped" do
     parent = self()
 
     android_unauth = %DalaDev.Device{
@@ -225,25 +225,28 @@ defmodule DalaDev.ConnectorTest do
         {"", 0}
     end)
 
-    capture_io(fn ->
-      {connected, failed} =
-        Connector.connect_all(
-          discover: fn -> [android_unauth, sim] end,
-          setup_tunnels: fn [_android, _sim] -> {[tunneled], [android_unauth]} end,
-          restart_app: fn _ -> :ok end,
-          ensure_dist: fn _ -> :ok end,
-          enable_accessibility: fn _ -> :ok end,
-          wait_for_nodes: fn [_], _ ->
-            {[], [%{tunneled | status: :error, error: "timed out waiting"}]}
-          end
-        )
+    output =
+      capture_io(fn ->
+        {connected, failed} =
+          Connector.connect_all(
+            discover: fn -> [android_unauth, sim] end,
+            setup_tunnels: fn [_sim] -> {[tunneled], []} end,
+            restart_app: fn _ -> :ok end,
+            ensure_dist: fn _ -> :ok end,
+            enable_accessibility: fn _ -> :ok end,
+            wait_for_nodes: fn [_], _ ->
+              {[], [%{tunneled | status: :error, error: "timed out waiting"}]}
+            end
+          )
 
-      send(parent, {:result, connected, failed})
-    end)
+        send(parent, {:result, connected, failed})
+      end)
 
     assert_received {:killed, ["-9", "123"]}
     refute_received {:killed, ["-9", "456"]}
     assert_received {:result, [], failed}
-    assert Enum.any?(failed, &(&1.serial == "BAD1"))
+    assert Enum.any?(failed, &(&1.serial == "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB"))
+    refute Enum.any?(failed, &(&1.serial == "BAD1"))
+    assert output =~ "unauthorized"
   end
 end

@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-31
+
+### Added
+
+- Shared diagnostics/reporting contract (`DalaDev.Diagnostic`/`Diagnostics`) with stable IDs, severities, remediation, log paths, JSON mapping, and warning-vs-error exit semantics.
+- Shared external command evidence runner (`DalaDev.Evidence`) that captures full logs under `.dala/logs/`, bounded output excerpts, missing-executable results, and retention.
+- `mix dala.doctor` structured report with `--json`, `--quiet`, `--verbose`, `--section`, reusable `Doctor.preflight/2`, and expanded checks (project/config validation, toolchain/OTP cache/tool-version checks).
+- Native build structured reports (`NativeBuild.build_all_report/1`) with per-platform/target results, stage-tagged evidence, classified Android/iOS failure remediation, per-device APK install outcomes, and JSON-ready diagnostics.
+- `mix dala.deploy` structured deploy report (`Deployer.deploy_all_report/1`), side-effect-free `--dry-run` plan, preflight checks, skipped-target reporting, and single-document JSON output.
+- `mix dala.connect` structured connect report (`Connector.connect_all_report/1`), `--device`/`--timeout`/`--json`/`--quiet`/`--verbose` options, preflight checks, phase-tagged failures, and explicit exit-status behavior.
+
+### Changed
+
+- `--json` mode now reserves stdout for a single JSON document while routing human progress to stderr; `--quiet` is errors-only; non-zero exit on error-severity diagnostics.
+- `mix dala.deploy --dry-run` no longer fetches deps, compiles, persists beam flags, builds, or mutates devices; it reports the planned targets/build/beam-flag actions.
+- Native/deploy/connect flows now surface skipped/unavailable targets and missing-tool/preflight failures with actionable remediation instead of silent skips or crashes.
+
 ## [0.7.1]
 
 ### Fixed

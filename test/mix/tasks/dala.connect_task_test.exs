@@ -21,7 +21,13 @@ defmodule Mix.Tasks.Dala.ConnectTaskTest do
       connect_all: fn _ -> {[], []} end
     })
 
-    output = capture_io(fn -> Mix.Tasks.Dala.Connect.run([]) end)
+    output =
+      capture_io(fn ->
+        assert_raise Mix.Error, ~r/No nodes connected/, fn ->
+          Mix.Tasks.Dala.Connect.run([])
+        end
+      end)
+
     assert output =~ "No nodes connected"
   end
 

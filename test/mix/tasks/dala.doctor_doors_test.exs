@@ -45,6 +45,9 @@ defmodule Mix.Tasks.Dala.DoctorDoorsTest do
     File.mkdir_p!(Path.join(tmp, "deps/foo"))
     File.mkdir_p!(Path.join(tmp, "android"))
     File.write!(Path.join(tmp, "android/local.properties"), "sdk.dir=#{Path.join(tmp, "sdk")}\n")
+    gradlew = Path.join(tmp, "android/gradlew")
+    File.write!(gradlew, "#!/bin/sh\n")
+    File.chmod!(gradlew, 0o755)
     File.mkdir_p!(Path.join(tmp, "ios"))
     File.write!(Path.join(tmp, "ios/build.sh"), "#!/bin/sh\n")
 
@@ -55,6 +58,7 @@ defmodule Mix.Tasks.Dala.DoctorDoorsTest do
     import Config
     config :dala_dev,
       dala_dir: #{inspect(tmp)},
+      elixir_lib: #{inspect(tmp)},
       bundle_id: "com.example.app"
     """)
 

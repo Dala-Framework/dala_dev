@@ -40,11 +40,11 @@ defmodule DalaDev.CLI do
   end
 
   @doc """
-  Applies `--quiet` / `--json` options to `DalaDev.Output`.
+  Applies `--quiet` / `--json` / `--verbose` options to `DalaDev.Output`.
   """
   @spec configure_output(keyword()) :: :ok
   def configure_output(opts) do
-    Output.configure(quiet: opts[:quiet], json: opts[:json])
+    Output.configure(quiet: opts[:quiet], json: opts[:json], verbose: opts[:verbose])
   end
 
   defp normalize(args), do: Utils.normalize_cli_args(args || [])

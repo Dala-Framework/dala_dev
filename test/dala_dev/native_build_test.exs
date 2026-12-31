@@ -315,6 +315,174 @@ defmodule DalaDev.NativeBuildTest do
     end
   end
 
+  describe "merge_build_opts/2" do
+    test "CLI ios_profile_uuid overrides config for this run" do
+      cfg = [ios_profile_uuid: "from-config", bundle_id: "com.example.app"]
+      merged = NativeBuild.merge_build_opts(cfg, ios_profile_uuid: "from-cli")
+      assert merged[:ios_profile_uuid] == "from-cli"
+      assert merged[:bundle_id] == "com.example.app"
+    end
+
+    test "keeps config ios_profile_uuid when CLI override is absent" do
+      cfg = [ios_profile_uuid: "from-config"]
+      assert NativeBuild.merge_build_opts(cfg, [])[:ios_profile_uuid] == "from-config"
+      assert NativeBuild.merge_build_opts(cfg, ios_profile_uuid: nil)[:ios_profile_uuid] == "from-config"
+      assert NativeBuild.merge_build_opts(cfg, ios_profile_uuid: "")[:ios_profile_uuid] == "from-config"
+    end
+  end
+
+  describe "resolve_profile_uuid/4" do
+    import ExUnit.CaptureIO
+
+    test "auto-selects newest equivalent wildcard profile (same app id/team) with warning" do
+      dir = tmp_profile_dir()
+      on_exit(fn -> File.rm_rf!(dir) end)
+
+      older =
+        write_profile(dir, "older.mobileprovision", "uuid-old", "TEAMID.*", "TEAMID")
+
+      newer =
+        write_profile(dir, "newer.mobileprovision", "uuid-new", "TEAMID.*", "TEAMID")
+
+      past = {{2025, 1, 1}, {0, 0, 0}}
+      future = {{2026, 1, 1}, {0, 0, 0}}
+      File.touch!(older, past)
+      File.touch!(newer, future)
+
+      output =
+        capture_io(fn ->
+          assert {:ok, {"uuid-new", "TEAMID"}} =
+                   NativeBuild.resolve_profile_uuid(nil, "com.example.app", nil,
+                     profile_dirs: [dir]
+                   )
+        end)
+
+      assert output =~ "auto-selecting newest: uuid-new"
+      assert output =~ "uuid-old"
+      assert output =~ "--ios-profile-uuid"
+      assert output =~ "ios_profile_uuid"
+    end
+
+    test "uses UUID as deterministic tie-breaker when mtime is equal" do
+      dir = tmp_profile_dir()
+      on_exit(fn -> File.rm_rf!(dir) end)
+
+      a = write_profile(dir, "a.mobileprovision", "uuid-a", "TEAMID.*", "TEAMID")
+      b = write_profile(dir, "b.mobileprovision", "uuid-b", "TEAMID.*", "TEAMID")
+      same = {{2026, 1, 1}, {0, 0, 0}}
+      File.touch!(a, same)
+      File.touch!(b, same)
+
+      capture_io(fn ->
+        assert {:ok, {"uuid-b", "TEAMID"}} =
+                 NativeBuild.resolve_profile_uuid(nil, "com.example.app", nil, profile_dirs: [dir])
+      end)
+    end
+
+    test "prefers exact bundle-id match over wildcard" do
+      dir = tmp_profile_dir()
+      on_exit(fn -> File.rm_rf!(dir) end)
+
+      _wild = write_profile(dir, "wild.mobileprovision", "uuid-wild", "TEAMID.*", "TEAMID")
+
+      _exact =
+        write_profile(
+          dir,
+          "exact.mobileprovision",
+          "uuid-exact",
+          "TEAMID.com.example.app",
+          "TEAMID"
+        )
+
+      output =
+        capture_io(fn ->
+          assert {:ok, {"uuid-exact", "TEAMID"}} =
+                   NativeBuild.resolve_profile_uuid(nil, "com.example.app", nil,
+                     profile_dirs: [dir]
+                   )
+        end)
+
+      assert output =~ "Auto-detected provisioning profile: uuid-exact"
+    end
+
+    test "returns actionable error for meaningfully ambiguous candidates" do
+      dir = tmp_profile_dir()
+      on_exit(fn -> File.rm_rf!(dir) end)
+
+      write_profile(dir, "a.mobileprovision", "uuid-a", "TEAMID.com.example.app", "TEAMID")
+      write_profile(dir, "b.mobileprovision", "uuid-b", "OTHERID.com.example.app", "OTHERID")
+
+      assert {:error, msg} =
+               NativeBuild.resolve_profile_uuid(nil, "com.example.app", nil, profile_dirs: [dir])
+
+      assert msg =~ "auto-selection is not safe"
+      assert msg =~ "uuid-a"
+      assert msg =~ "uuid-b"
+      assert msg =~ "ios_profile_uuid"
+      assert msg =~ "--ios-profile-uuid"
+    end
+
+    test "explicit configured UUID is selected even when multiple profiles exist" do
+      dir = tmp_profile_dir()
+      on_exit(fn -> File.rm_rf!(dir) end)
+
+      write_profile(dir, "a.mobileprovision", "uuid-a", "TEAMID.*", "TEAMID")
+      write_profile(dir, "b.mobileprovision", "uuid-b", "TEAMID.*", "TEAMID")
+
+      assert {:ok, {"uuid-a", "TEAMID"}} =
+               NativeBuild.resolve_profile_uuid("uuid-a", "com.example.app", nil,
+                 profile_dirs: [dir]
+               )
+    end
+
+    test "explicit UUID that does not match returns actionable error" do
+      dir = tmp_profile_dir()
+      on_exit(fn -> File.rm_rf!(dir) end)
+
+      write_profile(dir, "a.mobileprovision", "uuid-a", "TEAMID.*", "TEAMID")
+
+      assert {:error, msg} =
+               NativeBuild.resolve_profile_uuid("uuid-missing", "com.example.app", nil,
+                 profile_dirs: [dir]
+               )
+
+      assert msg =~ "uuid-missing"
+      assert msg =~ "was not found"
+      assert msg =~ "ios_profile_uuid"
+      assert msg =~ "--ios-profile-uuid"
+    end
+
+    test "explicit UUID and team short-circuit without scanning" do
+      assert {:ok, {"uuid-x", "TEAMID"}} =
+               NativeBuild.resolve_profile_uuid("uuid-x", "com.example.app", "TEAMID",
+                 profile_dirs: ["/nope"]
+               )
+    end
+  end
+
+  defp tmp_profile_dir do
+    dir =
+      Path.join(System.tmp_dir!(), "dala_profiles_#{System.unique_integer([:positive])}")
+
+    File.mkdir_p!(dir)
+    dir
+  end
+
+  defp write_profile(dir, name, uuid, app_id, team) do
+    content = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <plist version="1.0"><dict>
+      <key>UUID</key><string>#{uuid}</string>
+      <key>application-identifier</key><string>#{app_id}</string>
+      <key>TeamIdentifier</key><array><string>#{team}</string></array>
+    </dict></plist>
+    """
+
+    path = Path.join(dir, name)
+    File.write!(path, "garbage" <> content <> "tail")
+    path
+  end
+
   # Stub iOS lister: returns no devices so tests exercise the
   # format-only fallback without hitting `DalaDev.Discovery.IOS.list_devices/0`.
   defp no_devices, do: fn -> [] end

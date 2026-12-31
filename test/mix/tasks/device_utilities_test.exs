@@ -359,11 +359,12 @@ defmodule Mix.Tasks.DeviceUtilitiesTest do
       assert out =~ "Nothing to kill"
     end
 
-    test "empty entries warn regardless of mode" do
-      for opts <- [[], [json: true]] do
-        out = capture_io(fn -> Mix.Tasks.Dala.Port.report([], opts) end)
-        assert out =~ "No devices connected"
-      end
+    test "empty entries warn in human mode and emit empty JSON in json mode" do
+      human = capture_io(fn -> Mix.Tasks.Dala.Port.report([], []) end)
+      assert human =~ "No devices connected"
+
+      json = capture_io(fn -> Mix.Tasks.Dala.Port.report([], json: true) end)
+      assert {:ok, %{"ports" => []}} = decode_json_line(json)
     end
   end
 
