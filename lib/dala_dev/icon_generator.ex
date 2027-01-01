@@ -72,6 +72,11 @@ defmodule DalaDev.IconGenerator do
   # `DalaDev.Utils.compile_regex/2` (compile-time regex sigil literals are unsafe
   # on Elixir 1.19 / OTP 28.0+).
   @hex_color_pattern DalaDev.Utils.compile_regex("^[0-9A-F]{6}$")
+  @manifest_path_parts ["android", "app", "src", "main", "AndroidManifest.xml"]
+
+  @launcher_icon_attr_regex DalaDev.Utils.compile_regex(
+                              "android:(?:icon|roundIcon)\\s*=\\s*\"([^\"]+)\""
+                            )
 
   @doc """
   Generates a random robot avatar and writes platform icons into `output_dir`.
@@ -159,6 +164,31 @@ defmodule DalaDev.IconGenerator do
   """
   @spec ios_sizes() :: [pos_integer()]
   def ios_sizes, do: @ios_sizes
+
+  @doc """
+  Returns the launcher icon references declared in the project's Android manifest
+  that have no backing resource file under `android/app/src/main/res/`.
+
+  Checks the `android:icon` and `android:roundIcon` manifest attributes for
+  `@mipmap/<name>` references. A reference resolves when any file matches
+  `res/mipmap*/<name>.*` — covering density buckets and the
+  `mipmap-anydpi-v26/<name>.xml` adaptive icon. Returns `[]` when the manifest
+  is missing or declares no mipmap icon references.
+  """
+  @spec missing_launcher_icons(project_dir :: String.t()) :: [String.t()]
+  def missing_launcher_icons(project_dir) do
+    manifest = Path.join([project_dir | @manifest_path_parts])
+
+    case File.read(manifest) do
+      {:ok, content} ->
+        content
+        |> launcher_icon_references()
+        |> Enum.reject(&launcher_icon_present?(project_dir, &1))
+
+      {:error, _reason} ->
+        []
+    end
+  end
 
   @doc """
   Generates adaptive Android icons from a source image.
@@ -269,6 +299,22 @@ defmodule DalaDev.IconGenerator do
   end
 
   # ── private ──────────────────────────────────────────────────────────────────
+
+  defp launcher_icon_references(manifest) do
+    @launcher_icon_attr_regex
+    |> Regex.scan(manifest, capture: :all_but_first)
+    |> List.flatten()
+    |> Enum.filter(&String.starts_with?(&1, "@mipmap/"))
+    |> Enum.uniq()
+  end
+
+  defp launcher_icon_present?(project_dir, reference) do
+    name = reference |> String.trim_leading("@") |> String.split("/") |> List.last()
+
+    Path.wildcard(
+      Path.join([project_dir, "android", "app", "src", "main", "res", "mipmap*", "#{name}.*"])
+    ) != []
+  end
 
   defp image_available? do
     Code.ensure_loaded?(Image)

@@ -1056,6 +1056,11 @@ defmodule DalaDev.Doctor do
   end
 
   defp do_check_project(ctx) do
+    config_diagnostics = project_config_diagnostics(ctx)
+    config_diagnostics ++ List.wrap(check_launcher_icons(ctx))
+  end
+
+  defp project_config_diagnostics(ctx) do
     dala_exs_path = path(ctx, "dala.exs")
 
     if not File.exists?(dala_exs_path) do
@@ -1260,6 +1265,28 @@ defmodule DalaDev.Doctor do
             data: %{expectations: expectations, active: active, mismatches: Enum.map(mismatches, &elem(&1, 0))}
           )
         end
+    end
+  end
+
+  defp check_launcher_icons(ctx) do
+    case DalaDev.IconGenerator.missing_launcher_icons(ctx.cwd) do
+      [] ->
+        nil
+
+      missing ->
+        references = Enum.join(missing, ", ")
+
+        Diagnostic.warn(
+          "doctor.project.launcher_icon",
+          "launcher icon — #{references} referenced in manifest but missing (run mix dala.icon)",
+          detail:
+            "AndroidManifest.xml references #{references}, but no matching file exists under android/app/src/main/res/.",
+          remediation: [
+            "Run `mix dala.icon` to generate launcher icons (custom icon).",
+            "Or run `mix dala.install` to regenerate placeholder icons."
+          ],
+          data: %{missing: missing}
+        )
     end
   end
 

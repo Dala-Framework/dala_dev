@@ -3,6 +3,8 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
 
   alias DalaDev.Evidence
 
+  @resource_error_regex DalaDev.Utils.compile_regex("error:\\s+resource\\s+([^\\s(]+)")
+
   @type classified :: %{
           summary: String.t(),
           remediation: [String.t()],
@@ -55,6 +57,9 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
           detail: rust_android_detail(output),
           data: %{cause: "rust_android"}
         }
+
+      resource_linking_problem?(down) ->
+        resource_linking_classification(stage, result, context, output)
 
       gradle_problem?(stage, down) ->
         %{
@@ -218,10 +223,16 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
   defp java_problem?(down) do
     String.contains?(down, "unsupported class file major version") or
       String.contains?(down, "could not determine java version") or
-      (String.contains?(down, "java_home") and String.contains?(down, "not")) or
       String.contains?(down, "no java runtime") or
       String.contains?(down, "requires java") or
-      (String.contains?(down, "gradle") and String.contains?(down, "jvm"))
+      java_home_problem?(down)
+  end
+
+  defp java_home_problem?(down) do
+    String.contains?(down, "error: java_home") or
+      String.contains?(down, "invalid java home") or
+      (String.contains?(down, "java_home") and
+         (String.contains?(down, "not set") or String.contains?(down, "does not point")))
   end
 
   defp rust_android_problem?(down, output) do
@@ -309,6 +320,80 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
     |> case do
       nil -> "Install the missing Rust Android target with `rustup target add <target>`. "
       line -> "Install the missing Rust Android target: `#{String.trim(line)}`"
+    end
+  end
+
+  defp resource_linking_problem?(down) do
+    String.contains?(down, "android resource linking failed") or
+      String.contains?(down, "aapt: error")
+  end
+
+  defp resource_linking_classification(stage, result, context, output) do
+    resource = extract_missing_resource(output)
+
+    summary =
+      if resource do
+        android_summary(stage, context, "Missing Android resource #{resource}")
+      else
+        android_summary(stage, context, "Android resource linking failed")
+      end
+
+    %{
+      summary: summary,
+      remediation: resource_linking_remediation(resource, result, context),
+      detail: resource_linking_detail(output),
+      data: %{cause: "resource_linking", resource: resource}
+    }
+  end
+
+  defp resource_linking_remediation(resource, result, context) do
+    base =
+      cond do
+        is_nil(resource) ->
+          [
+            "Inspect the Gradle log for the `Android resource linking failed` line to identify the missing resource.",
+            "Add the missing resource under android/app/src/main/res/ or fix the reference."
+          ]
+
+        String.starts_with?(resource, "mipmap/ic_launcher") ->
+          [
+            "Generate launcher icons with `mix dala.icon` (custom icon) or `mix dala.install` (placeholder icons).",
+            "Icon files are written under android/app/src/main/res/mipmap-*/."
+          ]
+
+        true ->
+          [
+            "Add the missing `#{resource}` resource under android/app/src/main/res/.",
+            "Or fix the reference so it points to an existing resource."
+          ]
+      end
+
+    base ++ [rerun_command(result, context)]
+  end
+
+  defp extract_missing_resource(output) do
+    output
+    |> String.split("\n")
+    |> Enum.find_value(fn line ->
+      case Regex.run(@resource_error_regex, line) do
+        [_, resource] -> String.trim_trailing(resource, ".")
+        _ -> nil
+      end
+    end)
+  end
+
+  defp resource_linking_detail(output) do
+    lines = String.split(output || "", "\n")
+
+    find_line(lines, fn down -> Regex.match?(@resource_error_regex, down) end) ||
+      find_line(lines, &String.contains?(&1, "aapt: error")) ||
+      find_line(lines, &String.contains?(&1, "android resource linking failed"))
+  end
+
+  defp find_line(lines, down_predicate) do
+    case Enum.find(lines, &down_predicate.(String.downcase(&1 || ""))) do
+      nil -> nil
+      line -> String.trim(line)
     end
   end
 

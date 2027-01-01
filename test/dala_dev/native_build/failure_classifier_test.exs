@@ -56,4 +56,118 @@ defmodule DalaDev.NativeBuild.FailureClassifierTest do
     assert classified.data.cause == "rust_android"
     assert classified.summary =~ "cargo"
   end
+
+  describe "Java/JDK misdiagnosis regression" do
+    @no_daemon_banner """
+    To honour the JVM settings for this build a single-use Daemon process will be forked. See https://docs.gradle.org/8.2.1/userguide/gradle_daemon.html.
+    Daemon will be stopped at the end of the build
+    """
+
+    test "the standard --no-daemon banner plus a non-Java failure is not classified as java" do
+      output =
+        @no_daemon_banner <>
+          """
+          FAILURE: Build failed with an exception.
+
+          * What went wrong:
+          Execution failed for task ':app:compileDebugKotlin'.
+          > Compilation error in Foo.kt:5:1
+          """
+
+      classified =
+        FailureClassifier.classify_android(:gradle, result(output), %{label: "Gradle build"})
+
+      refute classified.data.cause == "java"
+      assert classified.data.cause == "gradle"
+      refute Enum.any?(classified.remediation, &(String.downcase(&1) =~ "jdk"))
+      refute Enum.any?(classified.remediation, &(String.downcase(&1) =~ "java_home"))
+    end
+
+    test "genuine Java failures still classify as java" do
+      outputs = [
+        "error: Unsupported class file major version 65",
+        "Could not determine java version from '21.0.1'.",
+        "no java runtime present, requesting install",
+        "Android Gradle Plugin requires Java 17 to run. Your current Java version is 11.",
+        "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.",
+        "ERROR: JAVA_HOME does not point to a valid Java home",
+        "error: java_home is missing or misconfigured",
+        "invalid java home: /opt/java"
+      ]
+
+      for output <- outputs do
+        classified =
+          FailureClassifier.classify_android(:gradle, result(output), %{label: "Gradle build"})
+
+        assert classified.data.cause == "java",
+               "expected java classification for: #{output}"
+
+        assert Enum.any?(classified.remediation, &(&1 =~ "JDK")),
+               "expected JDK remediation for: #{output}"
+      end
+    end
+  end
+
+  describe "Android resource linking failures" do
+    test "classifies a missing launcher icon resource with icon remediation" do
+      output = """
+      > Task :app:processDebugResources FAILED
+
+      FAILURE: Build failed with an exception.
+
+      * What went wrong:
+      Execution failed for task ':app:processDebugResources'.
+      > A failure occurred while executing com.android.build.gradle.internal.tasks.ResourceLinkingException
+         > Android resource linking failed
+           AndroidManifest.xml:45: error: resource mipmap/ic_launcher (aka com.example.app:mipmap/ic_launcher) not found.
+      """
+
+      classified =
+        FailureClassifier.classify_android(:gradle, result(output), %{label: "Gradle build"})
+
+      assert classified.data.cause == "resource_linking"
+      assert classified.data.resource == "mipmap/ic_launcher"
+      assert classified.summary =~ "mipmap/ic_launcher"
+      assert Enum.any?(classified.remediation, &(&1 =~ "mix dala.icon"))
+      assert Enum.any?(classified.remediation, &(&1 =~ "mix dala.install"))
+      assert classified.detail =~ "resource mipmap/ic_launcher"
+    end
+
+    test "classifies a missing non-icon resource with add-resource remediation" do
+      output = """
+      Android resource linking failed
+      error: resource drawable/banner_bg (aka com.example.app:drawable/banner_bg) not found.
+      """
+
+      classified =
+        FailureClassifier.classify_android(:gradle, result(output), %{label: "Gradle build"})
+
+      assert classified.data.cause == "resource_linking"
+      assert classified.data.resource == "drawable/banner_bg"
+      assert classified.summary =~ "drawable/banner_bg"
+
+      assert Enum.any?(
+               classified.remediation,
+               &(&1 =~ "drawable/banner_bg" and &1 =~ "android/app/src/main/res")
+             )
+
+      refute Enum.any?(classified.remediation, &(&1 =~ "mix dala.icon"))
+      refute Enum.any?(classified.remediation, &(&1 =~ "mix dala.install"))
+    end
+
+    test "falls back to a nameless summary when the missing resource cannot be extracted" do
+      output = """
+      Android resource linking failed
+      error: failed processing manifest.
+      """
+
+      classified =
+        FailureClassifier.classify_android(:gradle, result(output), %{label: "Gradle build"})
+
+      assert classified.data.cause == "resource_linking"
+      assert classified.data.resource == nil
+      assert classified.summary =~ "resource linking"
+      assert classified.detail =~ "Android resource linking failed"
+    end
+  end
 end

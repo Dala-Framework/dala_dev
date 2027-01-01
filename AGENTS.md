@@ -11,7 +11,7 @@ You're in **dala_dev**, the build/deploy/devices toolkit for the dala ecosystem.
 
 **Important**: Read the Dala repo's [`AGENTS.md`](/Users/manhvu/ohhi/OSS_Lib/dala/AGENTS.md) first for the system-wide view, the three-repo topology (dala, dala_dev, dala_new), and the cross-cutting pre-empt-failure rules that apply across all repositories. The notes below are dala_dev-specific conventions and gotchas.
 
-**Current local Dala framework: v0.12.0** (checked from `/Volumes/Manh500G1/Dala/dala` `mix.exs`/`CHANGELOG.md`, 2026-12-27). Dala 0.8 introduced the plugin architecture (plugins self-describe through schema, commands, and native capabilities), GPU render surface/compute, media runtime, the ML stack (Nx/EMLX/CoreML/ONNX/Burn), expanded platform APIs, NFC, screen manager, adaptive theming, the two-layer testing model (render tree + native UI), Spark DSL verification/transformers, `Dala.Designer` (renamed from `Dala.Preview`), and new Mix tasks/facades. Relevant changes since then for dala_dev: **0.9.0** added Spark DSL `for`/`defui`, stricter compile-time verification/handler diagnostics, and made ML/GPU deps optional/runtime-guarded; **0.10.x** added UI component catalog/native parity work; **0.11.0** bumped ML/GPU deps and added GPU compute runtime selection (`runtime_info/1`, `select_runtime/1`); **0.12.0** is a breaking UI binary protocol v4 change (native rebuild required — rebuild runtime/native bridges together with `mix dala.deploy --native`; v3 payloads rejected) with full-tree-first render dispatch/fallback and NIF bridge parity. `dala_dev` already exposes `mix dala.deploy --native`; no dala_dev code change was required for this version alignment.
+**Current local Dala framework: v0.12.0** (checked from `../dala` `mix.exs`/`CHANGELOG.md`, 2026-12-27). Dala 0.8 introduced the plugin architecture (plugins self-describe through schema, commands, and native capabilities), GPU render surface/compute, media runtime, the ML stack (Nx/EMLX/CoreML/ONNX/Burn), expanded platform APIs, NFC, screen manager, adaptive theming, the two-layer testing model (render tree + native UI), Spark DSL verification/transformers, `Dala.Designer` (renamed from `Dala.Preview`), and new Mix tasks/facades. Relevant changes since then for dala_dev: **0.9.0** added Spark DSL `for`/`defui`, stricter compile-time verification/handler diagnostics, and made ML/GPU deps optional/runtime-guarded; **0.10.x** added UI component catalog/native parity work; **0.11.0** bumped ML/GPU deps and added GPU compute runtime selection (`runtime_info/1`, `select_runtime/1`); **0.12.0** is a breaking UI binary protocol v4 change (native rebuild required — rebuild runtime/native bridges together with `mix dala.deploy --native`; v3 payloads rejected) with full-tree-first render dispatch/fallback and NIF bridge parity. `dala_dev` already exposes `mix dala.deploy --native`; no dala_dev code change was required for this version alignment.
 
 ## What this repo is
 
@@ -56,6 +56,7 @@ These are the commands users run via `mix dala.<task>`:
 - **`mix dala.enable`** — Enable optional Dala features (camera, photo_library, etc.)
 - **`mix dala.icon`** — Regenerate app icons from a source image
 - **`mix dala.cache`** — Show or clear machine-wide caches
+- **`mix dala.otp`** — Manage prebuilt/local OTP runtime packages (status/import/build/clear)
 - **`mix dala.doctor`** — Diagnose common setup and configuration issues
 - **`mix dala.provision`** — Handle iOS provisioning profiles and certificates
 - **`mix dala.routes`** — Validate navigation destinations across the codebase
@@ -64,6 +65,7 @@ These are the commands users run via `mix dala.<task>`:
 - **`mix dala_dev.tui`** — Launch interactive TUI dashboard for devices, tasks, and deployments
 - **`mix dala.server`** — Start dev dashboard (Phoenix, localhost:4040)
 - **`mix dala.web`** — Start comprehensive web UI for all dala_dev features
+- **`mix dala.mcp`** — Start MCP stdio server exposing DalaDev tools for AI agents
 - **`mix dala.gen.live_screen`** — Generate a LiveView + Dala.Screen pair
 - **`mix dala.debug`** — Interactive debugging for dala nodes
 - **`mix dala.observer`** — Web-based Observer for remote node monitoring
@@ -110,6 +112,10 @@ These are the commands users run via `mix dala.<task>`:
 - **`DalaDev.Device`** — Unified device struct with common interface
 - **`DalaDev.Config`** — Configuration handling (dala.exs)
 - **`DalaDev.Utils`** — Centralized utility functions (regex compilation, ADB helpers)
+- **`DalaDev.CLI`** — Shared CLI parsing/output wiring (`parse/2`, `parse!/2`, `configure_output/1`)
+- **`DalaDev.Cmd`** — External command execution seam (`exec/3`, `run/3`)
+- **`DalaDev.Output`** — Semantic user-facing output (`--quiet`/`--json` aware)
+- **`DalaDev.ServerDeps`** — Optional Phoenix/Bandit dependency guard for server tasks
 - **`DalaDev.AppReset`** — Force-stop app packages (incl. the `com.dala.<app>` wrapper), clear logcat, optional data wipe
 - **`DalaDev.DeviceShell`** — Command builders for shelling into an app's sandbox (`run-as`, sim container)
 - **`DalaDev.Ports`** — Per-device port map (EPMD/dist/LV) and host-side squatter detection
@@ -129,6 +135,11 @@ These are the commands users run via `mix dala.<task>`:
 - **`DalaDev.ScreenCapture`** — Screenshot and video capture from devices
 - **`DalaDev.Debugger`** — Interactive remote debugging
 - **`DalaDev.Observer`** — Remote node observation (web-based :observer)
+- **`DalaDev.Remote`** — Shared remote-node RPC helpers used by TUI/observer/debug flows
+- **`DalaDev.Doctor`** — Environment/project/build diagnostic checks (backing `mix dala.doctor`)
+- **`DalaDev.Diagnostics`** / **`DalaDev.Diagnostic`** / **`DalaDev.Evidence`** — Structured diagnostic/result/evidence helpers
+- **`DalaDev.MCP.*`** — MCP server, catalog/registry/dispatcher, jobs, and protocol for agent tooling
+- **`DalaDev.Application`** — OTP application entry point
 - **`DalaDev.QR`** — QR code generation for device connectivity
 
 ### Release Engineering (`scripts/release/`)
@@ -709,6 +720,10 @@ Many of these functions contain parsing logic or platform-specific narrowing log
 - `DalaDev.OtpDownloader.valid_otp_dir?/2` — Validates cached OTP tarballs against schema version
 - `DalaDev.OtpDownloader.ios_device_extras_present?/1` — Checks for required iOS device extras in OTP
 
+### Icon Generation
+
+- `DalaDev.IconGenerator.missing_launcher_icons/1` — Returns manifest launcher icon references (`@mipmap/...`) that have no backing file under `android/app/src/main/res/mipmap*/`
+
 ### Emulator Management
 
 **Emulator utilities**:
@@ -1143,20 +1158,30 @@ When writing new code in dala_dev that references dala internals, use the **new 
 - `lib/dala_dev/device.ex` — Device struct definition + `node_name/1`, `short_id/1`, `summary/1`
 - `lib/dala_dev/tunnel.ex` — ADB tunnel setup for device communication, `dist_port/1`
 - `lib/dala_dev/connector.ex` — Discovery → tunnel → restart → wait → connect workflow
+- `lib/dala_dev/connect/` — Structured connect result/report helpers
 - `lib/dala_dev/config.ex` — Configuration handling (dala.exs), bundle ID resolution
 - `lib/dala_dev/paths.ex` — Path resolution for OTP runtimes, SDKs, and build artifacts
 - `lib/dala_dev/utils.ex` — Centralized utilities (regex compilation, ADB helpers, format_bytes)
+- `lib/dala_dev/cli.ex` — Shared CLI parsing/output wiring
+- `lib/dala_dev/cmd.ex` — External command execution seam
+- `lib/dala_dev/output.ex` — Semantic output helpers (`--quiet`/`--json`)
+- `lib/dala_dev/server_deps.ex` — Optional Phoenix/Bandit dependency guard
 - `lib/dala_dev/error.ex` — Standardized error handling and formatting
+- `lib/dala_dev/application.ex` — OTP application entry point
 
 **Deployment**:
 - `lib/dala_dev/deployer.ex` — Full BEAM push + app restart pipeline
+- `lib/dala_dev/deploy/` — Deploy helpers (beams/dist/android/ios/report/result)
 - `lib/dala_dev/hot_push.ex` — BEAM snapshot + RPC push for hot code reloading
 - `lib/dala_dev/native_build.ex` — APK/.app bundle building and signing
+- `lib/dala_dev/native_build/` — Native build results/reporting/failure classification
+- `lib/dala_dev/build/` — Build config/targets/iOS script helpers
 - `lib/dala_dev/otp_downloader.ex` — Pre-built OTP runtime downloads and caching
 
 **Discovery**:
 - `lib/dala_dev/discovery/android.ex` — ADB device discovery and parsing
-- `lib/dala_dev/discovery/ios.ex` — xcrun simctl discovery and parsing
+- `lib/dala_dev/discovery/ios.ex` — xcrun simctl/devicectl discovery facade
+- `lib/dala_dev/discovery/ios/` — iOS parsing/device/control helpers
 
 **Observability**:
 - `lib/dala_dev/crash_dump.ex` — Crash dump parsing and HTML reports
@@ -1168,6 +1193,9 @@ When writing new code in dala_dev that references dala internals, use the **new 
 - `lib/dala_dev/screen_capture.ex` — Screenshot and video capture
 - `lib/dala_dev/network.ex` — Network diagnostics
 - `lib/dala_dev/network_diag.ex` — Network diagnostic utilities
+- `lib/dala_dev/doctor.ex` / `lib/dala_dev/doctor/` — Doctor checks and report rendering
+- `lib/dala_dev/diagnostics.ex` / `lib/dala_dev/diagnostic.ex` / `lib/dala_dev/evidence.ex` — Diagnostic structures/evidence
+- `lib/dala_dev/remote.ex` — Remote-node RPC helpers
 
 **Terminal UI (TUI)**:
 - `lib/dala_dev/tui.ex` — TUI public API and entry point
@@ -1189,10 +1217,20 @@ When writing new code in dala_dev that references dala internals, use the **new 
 **Other**:
 - `lib/dala_dev/emulators.ex` — Emulator lifecycle management (incl. named launch recipes)
 - `lib/dala_dev/qr.ex` — QR code generation
-- `lib/dala_dev/release.ex` — Release build utilities
+- `lib/dala_dev/release.ex` / `lib/dala_dev/release/` — Release build utilities (iOS signing/script helpers)
 - `lib/dala_dev/icon_generator.ex` — Icon generation for Android/iOS
 - `lib/dala_dev/enable.ex` — Feature enablement
 - `lib/dala_dev/benchmark.ex` — Performance benchmarking
+- `lib/dala_dev/app_reset.ex` — App force-stop / data clear helpers
+- `lib/dala_dev/device_shell.ex` — App sandbox shell command builders
+- `lib/dala_dev/ports.ex` — Port map / squatter detection
+- `lib/dala_dev/deeplink.ex` — Deep link opening (`DalaDev.DeepLink`)
+- `lib/dala_dev/clipboard.ex` — Device clipboard helpers (`DalaDev.DeviceClipboard`)
+- `lib/dala_dev/location_spoof.ex` — Emulator/simulator location spoofing
+- `lib/dala_dev/env_snapshot.ex` — Dev-environment snapshot
+- `lib/dala_dev/screen_baseline.ex` — Screenshot baselines
+- `lib/dala_dev/file_transfer.ex` / `lib/dala_dev/file_transfer/` — File transfer and sync
+- `lib/dala_dev/mcp/` — MCP server/catalog/dispatcher/protocol/jobs
 
 **Battery benchmarking**:
 - `lib/dala_dev/bench/device_observer.ex` — Subscribes to Dala.Device.Device events for ground-truth screen/app state
@@ -1200,6 +1238,8 @@ When writing new code in dala_dev that references dala internals, use the **new 
 - `lib/dala_dev/bench/preflight.ex` — Pre-flight checks before benchmark runs
 - `lib/dala_dev/bench/reconnector.ex` — Automatic node reconnection during long-running benches
 - `lib/dala_dev/bench/summary.ex` — Benchmark result summarization
+- `lib/dala_dev/bench/session.ex` — Bench session orchestration
+- `lib/dala_dev/bench/flags.ex` — Shared bench flag resolution
 - `lib/dala_dev/bench/ADBHelper.ex` — ADB command helpers for bench
 - `lib/dala_dev/bench/logger.ex` — Bench-specific logging
 
@@ -1233,6 +1273,7 @@ When writing new code in dala_dev that references dala internals, use the **new 
 - `lib/mix/tasks/dala.enable.ex` — `mix dala.enable` for feature enablement
 - `lib/mix/tasks/dala.icon.ex` — `mix dala.icon` for icon generation
 - `lib/mix/tasks/dala.cache.ex` — `mix dala.cache` for cache management
+- `lib/mix/tasks/dala.otp.ex` — `mix dala.otp` for OTP runtime package management
 - `lib/mix/tasks/dala.doctor.ex` — `mix dala.doctor` for diagnostics
 - `lib/mix/tasks/dala.provision.ex` — `mix dala.provision` for iOS provisioning
 - `lib/mix/tasks/dala.routes.ex` — `mix dala.routes` for navigation validation
@@ -1241,6 +1282,7 @@ When writing new code in dala_dev that references dala internals, use the **new 
 - `lib/mix/tasks/dala_dev.tui.ex` — `mix dala_dev.tui` for interactive TUI dashboard
 - `lib/mix/tasks/dala.server.ex` — `mix dala.server` for dev dashboard
 - `lib/mix/tasks/dala.web.ex` — `mix dala.web` for comprehensive web UI
+- `lib/mix/tasks/dala.mcp.ex` — `mix dala.mcp` for MCP stdio server
 - `lib/mix/tasks/dala.gen.live_screen.ex` — `mix dala.gen.live_screen` for LiveView+Screen generation
 - `lib/mix/tasks/dala.debug.ex` — `mix dala.debug` for interactive debugging
 - `lib/mix/tasks/dala.observer.ex` — `mix dala.observer` for web-based Observer
@@ -1249,12 +1291,11 @@ When writing new code in dala_dev that references dala internals, use the **new 
 - `lib/mix/tasks/dala.bench.ex` — `mix dala.bench` for performance benchmarks
 - `lib/mix/tasks/dala.env.ex` — `mix dala.env` for the machine-readable env snapshot
 
-**Dala framework tasks** (from the dala repo, available in Dala projects):
-- `lib/mix/tasks/dala.verify.ex` — `mix dala.verify` for DSL verification
-- `lib/mix/tasks/dala.onboarding_test.ex` — `mix dala.onboarding_test` for onboarding tests
-- `lib/mix/tasks/dala.setup_ios_bluetooth.ex` — `mix dala.setup_ios_bluetooth` for iOS BT setup
-- `lib/mix/tasks/setup_bluetooth_wifi.ex` — `mix dala.setup_bluetooth_wifi` for BT/WiFi setup
-- `lib/mix/tasks/dala/plugin/new.ex` — `mix dala.plugin.new` for plugin scaffolding
+**Dala framework tasks** (from the `dala` repo, available in Dala projects; not in this repo):
+- `mix dala.verify` — DSL verification
+- `mix dala.onboarding_test` — onboarding tests
+- `mix dala.setup_ios_bluetooth` / `mix dala.setup_bluetooth_wifi` — BT/WiFi setup
+- `mix dala.plugin.new` — plugin scaffolding
 
 **Battery benchmarking**:
 - `lib/mix/tasks/dala.battery_bench_android.ex` — Android battery bench
@@ -1273,10 +1314,12 @@ When writing new code in dala_dev that references dala internals, use the **new 
   - `router.ex` — Route definitions
   - `device_poller.ex` — Periodic device discovery
   - `watch_worker.ex` — File watch and auto-push
-  - `log_streamer.ex` — Log streaming from devices
+  - `log_streamer.ex` / `log_streamer_supervisor.ex` — Log streaming from devices
   - `log_buffer.ex` / `elixir_log_buffer.ex` — Log buffering
   - `elixir_logger.ex` — Elixir Logger forwarding
   - `log_filter.ex` — Log filtering
+  - `mcp_plug.ex` — HTTP/SSE MCP endpoint for `/mcp`
+  - `error_view.ex` / `layouts.ex` / `live/` — Web UI views and LiveViews
 
 ## Maintaining This Document
 

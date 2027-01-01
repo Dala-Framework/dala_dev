@@ -6,29 +6,29 @@ defmodule DalaDev.NativeBuildReportTest do
   alias DalaDev.NativeBuild.{FailureClassifier, Report, Result}
 
   defmodule FakeOtp do
-    def ensure_android(_abi), do: {:ok, "/tmp/fake-otp-android"}
-    def ensure_ios_sim, do: {:ok, "/tmp/fake-otp-ios-sim"}
-    def ensure_ios_device, do: {:ok, "/tmp/fake-otp-ios-device"}
+    def ensure_android(_abi, _opts \\ []), do: {:ok, "/tmp/fake-otp-android"}
+    def ensure_ios_sim(_opts \\ []), do: {:ok, "/tmp/fake-otp-ios-sim"}
+    def ensure_ios_device(_opts \\ []), do: {:ok, "/tmp/fake-otp-ios-device"}
   end
 
   defmodule FailOtp do
-    def ensure_android(_abi), do: {:error, "network down"}
-    def ensure_ios_sim, do: {:error, "network down"}
-    def ensure_ios_device, do: {:error, "network down"}
+    def ensure_android(_abi, _opts \\ []), do: {:error, "network down"}
+    def ensure_ios_sim(_opts \\ []), do: {:error, "network down"}
+    def ensure_ios_device(_opts \\ []), do: {:error, "network down"}
   end
 
   defmodule FallbackFailOtp do
-    def ensure_android(_abi),
+    def ensure_android(_abi, _opts \\ []),
       do:
         {:error,
          "curl failed (exit 22): 404\n\nLocal OTP build fallback also failed:\nlocal OTP source not found at /nope"}
 
-    def ensure_ios_sim,
+    def ensure_ios_sim(_opts \\ []),
       do:
         {:error,
          "curl failed (exit 22): 404\n\nLocal OTP build fallback also failed:\nlocal OTP source not found at /nope"}
 
-    def ensure_ios_device,
+    def ensure_ios_device(_opts \\ []),
       do:
         {:error,
          "curl failed (exit 22): 404\n\nLocal OTP build fallback also failed:\nlocal OTP source not found at /nope"}
@@ -388,6 +388,96 @@ defmodule DalaDev.NativeBuildReportTest do
       assert Enum.any?(diag.remediation, &(&1 =~ "DALA_OTP_SOURCE"))
       assert Enum.any?(diag.remediation, &(&1 =~ "DALA_OTP_LOCAL_BUILD_FALLBACK=0"))
     end
+  end
+
+  describe "launcher icon pre-flight" do
+    test "fails fast before Gradle when the manifest launcher icon is missing", %{tmp: tmp} do
+      write_manifest!(tmp, ~s(<application android:icon="@mipmap/ic_launcher" />))
+      parent = self()
+
+      exec = fn _cmd, args, _opts ->
+        send(parent, {:exec, args})
+        {"", 0}
+      end
+
+      for release <- [false, true] do
+        report =
+          NativeBuild.build_all_report(
+            project_dir: tmp,
+            config: base_cfg(tmp),
+            platforms: [:android],
+            explicit_platforms: [:android],
+            release: release,
+            android_toolchain_available?: true,
+            otp_downloader: FakeOtp,
+            exec: exec,
+            log_dir: Path.join(tmp, "logs-#{release}")
+          )
+
+        [result] = report.results
+        assert result.status == :error
+        assert result.diagnostic.id == "build.android.launcher_icon"
+        assert result.diagnostic.summary =~ "@mipmap/ic_launcher"
+        assert Enum.any?(result.diagnostic.remediation, &(&1 =~ "mix dala.icon"))
+        assert Enum.any?(result.diagnostic.remediation, &(&1 =~ "mix dala.install"))
+      end
+
+      refute_received {:exec, _}
+    end
+
+    test "proceeds to Gradle when the launcher icon exists", %{tmp: tmp} do
+      write_manifest!(tmp, ~s(<application android:icon="@mipmap/ic_launcher" />))
+
+      icon =
+        Path.join([tmp, "android", "app", "src", "main", "res", "mipmap-mdpi", "ic_launcher.png"])
+
+      File.mkdir_p!(Path.dirname(icon))
+      File.write!(icon, "png")
+
+      parent = self()
+
+      exec = fn
+        "bash", [gradlew, "assembleDebug", "--no-daemon"], _opts ->
+          send(parent, {:gradle, gradlew})
+          {"ok\n", 0}
+
+        "adb", ["devices"], _opts ->
+          {"List of devices attached\nS1\tdevice\n", 0}
+
+        _cmd, _args, _opts ->
+          {"", 0}
+      end
+
+      report =
+        NativeBuild.build_all_report(
+          project_dir: tmp,
+          config: base_cfg(tmp),
+          platforms: [:android],
+          explicit_platforms: [:android],
+          android_toolchain_available?: true,
+          otp_downloader: FakeOtp,
+          exec: exec,
+          sleep: fn _ -> :ok end,
+          log_dir: Path.join(tmp, "logs")
+        )
+
+      assert_received {:gradle, _}
+      [result] = report.results
+      assert result.status == :ok
+      refute Enum.any?(result.diagnostics, &(&1.id == "build.android.launcher_icon"))
+    end
+  end
+
+  defp write_manifest!(project_dir, application_xml) do
+    path = Path.join([project_dir, "android", "app", "src", "main", "AndroidManifest.xml"])
+    File.mkdir_p!(Path.dirname(path))
+
+    File.write!(path, """
+    <?xml version="1.0" encoding="utf-8"?>
+    <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+      #{application_xml}
+    </manifest>
+    """)
   end
 
   defp evidence(output) do

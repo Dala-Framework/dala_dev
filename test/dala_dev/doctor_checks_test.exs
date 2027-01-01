@@ -530,4 +530,57 @@ defmodule DalaDev.DoctorChecksTest do
       end
     end
   end
+
+  describe "launcher icon check" do
+    test "warns in the Project section when the manifest launcher icon is missing", %{tmp: tmp} do
+      make_healthy_project(tmp)
+      healthy_mocks()
+      write_manifest!(tmp, ~s(<application android:icon="@mipmap/ic_launcher" />))
+
+      report = project_report(tmp, sections: ["Project"])
+      diagnostic = find_diagnostic(report, "doctor.project.launcher_icon")
+
+      assert diagnostic.severity == :warn
+      assert diagnostic.summary =~ "@mipmap/ic_launcher"
+      assert diagnostic.summary =~ "missing"
+      assert Enum.any?(diagnostic.remediation, &(&1 =~ "mix dala.icon"))
+      assert Enum.any?(diagnostic.remediation, &(&1 =~ "mix dala.install"))
+    end
+
+    test "reports no warning when the manifest launcher icon has backing files", %{tmp: tmp} do
+      make_healthy_project(tmp)
+      healthy_mocks()
+      write_manifest!(tmp, ~s(<application android:icon="@mipmap/ic_launcher" />))
+
+      icon =
+        Path.join([tmp, "android", "app", "src", "main", "res", "mipmap-mdpi", "ic_launcher.png"])
+
+      File.mkdir_p!(Path.dirname(icon))
+      File.write!(icon, "png")
+
+      report = project_report(tmp, sections: ["Project"])
+      refute find_diagnostic(report, "doctor.project.launcher_icon")
+    end
+
+    test "reports no warning when the manifest declares no launcher icon", %{tmp: tmp} do
+      make_healthy_project(tmp)
+      healthy_mocks()
+      write_manifest!(tmp, ~s(<application android:label="Demo" />))
+
+      report = project_report(tmp, sections: ["Project"])
+      refute find_diagnostic(report, "doctor.project.launcher_icon")
+    end
+  end
+
+  defp write_manifest!(project_dir, application_xml) do
+    path = Path.join([project_dir, "android", "app", "src", "main", "AndroidManifest.xml"])
+    File.mkdir_p!(Path.dirname(path))
+
+    File.write!(path, """
+    <?xml version="1.0" encoding="utf-8"?>
+    <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+      #{application_xml}
+    </manifest>
+    """)
+  end
 end

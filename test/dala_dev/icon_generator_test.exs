@@ -351,6 +351,81 @@ defmodule DalaDev.IconGeneratorTest do
     end
   end
 
+  # ── missing_launcher_icons/1 ─────────────────────────────────────────────────
+
+  describe "missing_launcher_icons/1" do
+    setup do
+      tmp = Path.join(System.tmp_dir!(), "icon_missing_#{System.unique_integer([:positive])}")
+      File.mkdir_p!(tmp)
+      on_exit(fn -> File.rm_rf!(tmp) end)
+      {:ok, tmp: tmp}
+    end
+
+    test "returns the reference when the manifest icon has no backing files", %{tmp: tmp} do
+      write_manifest(tmp, ~s(<application android:icon="@mipmap/ic_launcher" />))
+
+      assert IconGenerator.missing_launcher_icons(tmp) == ["@mipmap/ic_launcher"]
+    end
+
+    test "returns empty when a mipmap-anydpi-v26 xml backs the icon", %{tmp: tmp} do
+      write_manifest(tmp, ~s(<application android:icon="@mipmap/ic_launcher" />))
+
+      path =
+        Path.join([
+          tmp,
+          "android",
+          "app",
+          "src",
+          "main",
+          "res",
+          "mipmap-anydpi-v26",
+          "ic_launcher.xml"
+        ])
+
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, "<adaptive-icon />")
+
+      assert IconGenerator.missing_launcher_icons(tmp) == []
+    end
+
+    test "returns empty when a mipmap png backs the icon", %{tmp: tmp} do
+      write_manifest(tmp, ~s(<application android:icon="@mipmap/ic_launcher" />))
+
+      path =
+        Path.join([tmp, "android", "app", "src", "main", "res", "mipmap-mdpi", "ic_launcher.png"])
+
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, "png")
+
+      assert IconGenerator.missing_launcher_icons(tmp) == []
+    end
+
+    test "returns empty when the manifest has no icon attributes", %{tmp: tmp} do
+      write_manifest(tmp, ~s(<application android:label="Demo" />))
+
+      assert IconGenerator.missing_launcher_icons(tmp) == []
+    end
+
+    test "returns empty when the manifest does not exist", %{tmp: tmp} do
+      assert IconGenerator.missing_launcher_icons(tmp) == []
+    end
+
+    test "checks android:roundIcon as well", %{tmp: tmp} do
+      write_manifest(
+        tmp,
+        ~s(<application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" />)
+      )
+
+      path =
+        Path.join([tmp, "android", "app", "src", "main", "res", "mipmap-mdpi", "ic_launcher.png"])
+
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, "png")
+
+      assert IconGenerator.missing_launcher_icons(tmp) == ["@mipmap/ic_launcher_round"]
+    end
+  end
+
   # ── helpers ──────────────────────────────────────────────────────────────────
 
   # Creates a small solid-colour PNG in `dir`. Defaults to white; pass
@@ -360,5 +435,17 @@ defmodule DalaDev.IconGeneratorTest do
     color = Keyword.get(opts, :color, :white)
     Image.new!(64, 64, color: color) |> Image.write!(path)
     path
+  end
+
+  defp write_manifest(project_dir, application_xml) do
+    path = Path.join([project_dir, "android", "app", "src", "main", "AndroidManifest.xml"])
+    File.mkdir_p!(Path.dirname(path))
+
+    File.write!(path, """
+    <?xml version="1.0" encoding="utf-8"?>
+    <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+      #{application_xml}
+    </manifest>
+    """)
   end
 end

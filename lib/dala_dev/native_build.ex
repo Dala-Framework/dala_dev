@@ -177,6 +177,7 @@ defmodule DalaDev.NativeBuild do
          {:ok, otp_arm32} <- ensure_otp(ctx, :android, "armeabi-v7a"),
          :ok <- ensure_jni_libs(otp_arm64, "arm64-v8a", ctx.project_dir),
          :ok <- ensure_jni_libs(otp_arm32, "armeabi-v7a", ctx.project_dir),
+         :ok <- ensure_launcher_icons(ctx, :debug),
          {:ok, gradle_diag} <- gradle_assemble(ctx),
          {:ok, install_devices} <- adb_install_all(apk, bundle_id, device_id, ctx),
          :ok <- maybe_push_otp_release_android(ctx, bundle_id, cfg[:elixir_lib], otp_arm64, otp_arm32, device_id, install_devices) do
@@ -202,6 +203,7 @@ defmodule DalaDev.NativeBuild do
          {:ok, otp_arm32} <- ensure_otp(ctx, :android, "armeabi-v7a"),
          :ok <- ensure_jni_libs(otp_arm64, "arm64-v8a", ctx.project_dir),
          :ok <- ensure_jni_libs(otp_arm32, "armeabi-v7a", ctx.project_dir),
+         :ok <- ensure_launcher_icons(ctx, :release),
          {:ok, gradle_diag} <- gradle_bundle_release(ctx) do
       if File.exists?(aab) do
         size = File.stat!(aab).size
@@ -251,6 +253,32 @@ defmodule DalaDev.NativeBuild do
     :ok
   rescue
     e -> {:error, Exception.message(e)}
+  end
+
+  defp ensure_launcher_icons(ctx, target) do
+    case DalaDev.IconGenerator.missing_launcher_icons(ctx.project_dir) do
+      [] ->
+        :ok
+
+      missing ->
+        references = Enum.join(missing, ", ")
+
+        {:error,
+         error_result(
+           :android,
+           target,
+           :config,
+           "build.android.launcher_icon",
+           "Launcher icon resource missing: #{references}",
+           detail:
+             "AndroidManifest.xml references #{references}, but no matching file exists under android/app/src/main/res/.",
+           remediation: [
+             "Run `mix dala.icon` to generate launcher icons, or `mix dala.install` to regenerate placeholder icons.",
+             "Rerun `mix dala.deploy --native` after the icons exist."
+           ],
+           data: %{missing: missing}
+         )}
+    end
   end
 
   defp gradle_assemble(ctx) do
