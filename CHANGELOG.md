@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.1] - 2027-01-01
+
+### Fixed
+
+- Fixed Android native build diagnostics misclassifying non-Java Gradle failures as Java/JDK problems when the standard Gradle no-daemon banner mentioned JVM settings.
+- Android Gradle failures now classify missing linked Android resources (including launcher icons) with actionable remediation (`mix dala.icon` / `mix dala.install`).
+- Android native builds now fail fast with a clear diagnostic when launcher icon resources referenced by the manifest are missing, before invoking Gradle.
+- `mix dala.doctor` now warns when manifest launcher icon resources are missing.
+
+### Changed
+
+- Refreshed `AGENTS.md` to match the current codebase (tasks/modules/key files, including `mix dala.otp` and `mix dala.mcp`).
+
 ## [0.11.0] - 2026-12-31
 
 ### Added
