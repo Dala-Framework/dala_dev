@@ -44,8 +44,58 @@ defmodule DalaDev.NativeBuildReportTest do
     File.write!(Path.join(tmp, "ios/build.sh"), "#!/bin/sh\necho ok\n")
     File.chmod!(Path.join(tmp, "ios/build.sh"), 0o755)
 
+    write_rust_lib!(tmp, "aarch64-linux-android")
+    write_rust_lib!(tmp, "armv7-linux-androideabi")
+
     on_exit(fn -> File.rm_rf!(tmp) end)
     %{tmp: tmp}
+  end
+
+  defp write_rust_lib!(project_dir, rust_target) do
+    path =
+      Path.join([
+        project_dir,
+        "android",
+        "jni",
+        "rust",
+        "target",
+        rust_target,
+        "release",
+        "libdala_beam.a"
+      ])
+
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, "prebuilt")
+    path
+  end
+
+  defp rust_source_dir!(project_dir) do
+    dir = Path.join([project_dir, "android", "jni", "rust"])
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "build_android.sh"), "#!/bin/bash\n")
+    dir
+  end
+
+  defp fake_ndk!(root) do
+    ndk_home = Path.join(root, "ndk/27.0.0")
+
+    host =
+      case :os.type() do
+        {:unix, :darwin} -> "darwin-x86_64"
+        {:unix, :linux} -> "linux-x86_64"
+        _ -> "linux-x86_64"
+      end
+
+    bin_dir = Path.join([ndk_home, "toolchains", "llvm", "prebuilt", host, "bin"])
+    File.mkdir_p!(bin_dir)
+
+    for target <- ["aarch64-linux-android", "armv7-linux-androideabi"] do
+      path = Path.join(bin_dir, "#{target}24-clang")
+      File.write!(path, "")
+      File.chmod!(path, 0o755)
+    end
+
+    ndk_home
   end
 
   defp base_cfg(tmp) do
@@ -59,7 +109,45 @@ defmodule DalaDev.NativeBuildReportTest do
     ]
   end
 
-  test "build_all_report returns distinct ok/error/skipped results and build_all wrapper boolean", %{tmp: tmp} do
+  test "build-only Android debug produces APK result without device install", %{tmp: tmp} do
+    apk = Path.join(tmp, "android/app/build/outputs/apk/debug/app-debug.apk")
+    File.mkdir_p!(Path.dirname(apk))
+    File.write!(apk, "apk-bytes")
+
+    exec = fn
+      "bash", [gradlew, "assembleDebug", "--no-daemon"], _opts ->
+        if String.ends_with?(gradlew, "gradlew"), do: {"ok\n", 0}, else: {"unexpected", 1}
+
+      "adb", _args, _opts ->
+        flunk("adb must not be called for build-only")
+
+      cmd, args, _opts ->
+        {"ok #{cmd} #{Enum.join(args, " ")}", 0}
+    end
+
+    report =
+      NativeBuild.build_all_report(
+        project_dir: tmp,
+        config: base_cfg(tmp),
+        platforms: [:android],
+        explicit_platforms: [:android],
+        install: false,
+        otp_downloader: FakeOtp,
+        android_toolchain_available?: true,
+        exec: exec,
+        log_dir: Path.join(tmp, "logs")
+      )
+
+    [android] = report.results
+    assert android.status == :ok
+    assert android.stage == :complete
+    assert android.diagnostic.id == "build.android.artifact.ok"
+    assert android.diagnostic.data.artifact == apk
+    assert android.devices == []
+  end
+
+  test "build_all_report returns distinct ok/error/skipped results and build_all wrapper boolean",
+       %{tmp: tmp} do
     exec = fn
       "bash", [gradlew, "assembleDebug", "--no-daemon"], _opts ->
         if String.ends_with?(gradlew, "gradlew"), do: {"ok\n", 0}, else: {"unexpected", 1}
@@ -67,20 +155,47 @@ defmodule DalaDev.NativeBuildReportTest do
       "adb", ["devices"], _opts ->
         {"List of devices attached\nS1\tdevice\n", 0}
 
-      "adb", ["-s", "S1", "shell", "am", "force-stop", _], _opts -> {"", 0}
-      "adb", ["-s", "S1", "uninstall", _], _opts -> {"", 0}
-      "adb", ["-s", "S1", "install", _apk], _opts -> {"Success\n", 0}
-      "adb", ["-s", "S1", "root"], _opts -> {"adbd cannot run as root", 1}
-      "adb", ["-s", "S1", "shell", "getprop", "ro.product.cpu.abi"], _opts -> {"arm64-v8a\n", 0}
-      "adb", ["-s", "S1", "shell", "pm", "list", "packages", _], _opts -> {"package:com.example.app\n", 0}
-      "adb", ["-s", "S1", "shell", "am", "start", "-n", _], _opts -> {"", 0}
-      "adb", ["-s", "S1", "shell", "am", "force-stop", _], _opts -> {"", 0}
-      "adb", ["-s", "S1", "shell", "mkdir", "-p", _], _opts -> {"", 0}
-      "adb", ["-s", "S1", "push", _src, _dst], _opts -> {"", 0}
-      "adb", ["-s", "S1", "shell", "stat", "-c", "%u", _], _opts -> {"10123\n", 0}
-      "adb", ["-s", "S1", "shell", "chown", "-R", _, _], _opts -> {"", 0}
-      "cp", _args, _opts -> {"", 0}
-      cmd, args, _opts -> {"ok #{cmd} #{Enum.join(args, " ")}", 0}
+      "adb", ["-s", "S1", "shell", "am", "force-stop", _], _opts ->
+        {"", 0}
+
+      "adb", ["-s", "S1", "uninstall", _], _opts ->
+        {"", 0}
+
+      "adb", ["-s", "S1", "install", _apk], _opts ->
+        {"Success\n", 0}
+
+      "adb", ["-s", "S1", "root"], _opts ->
+        {"adbd cannot run as root", 1}
+
+      "adb", ["-s", "S1", "shell", "getprop", "ro.product.cpu.abi"], _opts ->
+        {"arm64-v8a\n", 0}
+
+      "adb", ["-s", "S1", "shell", "pm", "list", "packages", _], _opts ->
+        {"package:com.example.app\n", 0}
+
+      "adb", ["-s", "S1", "shell", "am", "start", "-n", _], _opts ->
+        {"", 0}
+
+      "adb", ["-s", "S1", "shell", "am", "force-stop", _], _opts ->
+        {"", 0}
+
+      "adb", ["-s", "S1", "shell", "mkdir", "-p", _], _opts ->
+        {"", 0}
+
+      "adb", ["-s", "S1", "push", _src, _dst], _opts ->
+        {"", 0}
+
+      "adb", ["-s", "S1", "shell", "stat", "-c", "%u", _], _opts ->
+        {"10123\n", 0}
+
+      "adb", ["-s", "S1", "shell", "chown", "-R", _, _], _opts ->
+        {"", 0}
+
+      "cp", _args, _opts ->
+        {"", 0}
+
+      cmd, args, _opts ->
+        {"ok #{cmd} #{Enum.join(args, " ")}", 0}
     end
 
     report =
@@ -100,7 +215,12 @@ defmodule DalaDev.NativeBuildReportTest do
 
     assert %Report{} = report
     assert Enum.any?(report.results, &(&1.platform == :android and &1.status == :ok))
-    assert Enum.any?(report.results, &(&1.platform == :ios and &1.status == :error or &1.status == :ok or &1.status == :skipped))
+
+    assert Enum.any?(
+             report.results,
+             &((&1.platform == :ios and &1.status == :error) or &1.status == :ok or
+                 &1.status == :skipped)
+           )
 
     # wrapper returns boolean
     # build a simple skipped case to assert wrapper false on errors
@@ -117,6 +237,7 @@ defmodule DalaDev.NativeBuildReportTest do
       )
 
     refute bad_report.ok
+
     refute NativeBuild.build_all(
              project_dir: tmp,
              config: base_cfg(tmp),
@@ -133,13 +254,17 @@ defmodule DalaDev.NativeBuildReportTest do
     exec = fn
       "bash", [gradlew, "assembleDebug", "--no-daemon"], _opts ->
         if String.ends_with?(gradlew, "gradlew") do
-          {"FAILURE: Build failed with an exception.\n* What went wrong:\nCould not determine java version\n", 1}
+          {"FAILURE: Build failed with an exception.\n* What went wrong:\nCould not determine java version\n",
+           1}
         else
           {"bad", 1}
         end
 
-      "adb", ["devices"], _opts -> {"List of devices attached\nS1\tdevice\n", 0}
-      _, _, _ -> {"", 0}
+      "adb", ["devices"], _opts ->
+        {"List of devices attached\nS1\tdevice\n", 0}
+
+      _, _, _ ->
+        {"", 0}
     end
 
     report =
@@ -168,7 +293,8 @@ defmodule DalaDev.NativeBuildReportTest do
     assert result.diagnostic.summary =~ "Java" or result.diagnostic.summary =~ "Gradle"
   end
 
-  test "explicit requested platform missing toolchain is an error; implicit skip is reported as skipped", %{tmp: tmp} do
+  test "explicit requested platform missing toolchain is an error; implicit skip is reported as skipped",
+       %{tmp: tmp} do
     explicit =
       NativeBuild.build_all_report(
         project_dir: tmp,
@@ -204,7 +330,9 @@ defmodule DalaDev.NativeBuildReportTest do
     assert implicit.ok
   end
 
-  test "APK install failure reports per-device outcome and skips OTP push for failed device", %{tmp: tmp} do
+  test "APK install failure reports per-device outcome and skips OTP push for failed device", %{
+    tmp: tmp
+  } do
     pushed = :ets.new(:pushed, [:public, :set])
     :ets.insert(pushed, {:count, 0})
 
@@ -231,14 +359,29 @@ defmodule DalaDev.NativeBuildReportTest do
         :ets.update_counter(pushed, :count, {2, 10})
         {"package:com.example.app\n", 0}
 
-      "adb", ["-s", _serial, "root"], _opts -> {"adbd cannot run as root", 1}
-      "adb", ["-s", _serial, "shell", "getprop", "ro.product.cpu.abi"], _opts -> {"arm64-v8a\n", 0}
-      "adb", ["-s", _serial, "shell", "stat", "-c", "%u", _], _opts -> {"10123\n", 0}
-      "adb", ["-s", _serial, "shell", "chown", "-R", _, _], _opts -> {"", 0}
-      "adb", _args, _opts -> {"", 0}
-      "cp", _args, _opts -> {"", 0}
-      "tar", _args, _opts -> {"", 0}
-      _cmd, _args, _opts -> {"", 0}
+      "adb", ["-s", _serial, "root"], _opts ->
+        {"adbd cannot run as root", 1}
+
+      "adb", ["-s", _serial, "shell", "getprop", "ro.product.cpu.abi"], _opts ->
+        {"arm64-v8a\n", 0}
+
+      "adb", ["-s", _serial, "shell", "stat", "-c", "%u", _], _opts ->
+        {"10123\n", 0}
+
+      "adb", ["-s", _serial, "shell", "chown", "-R", _, _], _opts ->
+        {"", 0}
+
+      "adb", _args, _opts ->
+        {"", 0}
+
+      "cp", _args, _opts ->
+        {"", 0}
+
+      "tar", _args, _opts ->
+        {"", 0}
+
+      _cmd, _args, _opts ->
+        {"", 0}
     end
 
     report =
@@ -269,9 +412,15 @@ defmodule DalaDev.NativeBuildReportTest do
   test "report is JSON-serializable with diagnostics/remediation/log paths", %{tmp: tmp} do
     exec = fn
       "bash", [gradlew, "assembleDebug", "--no-daemon"], _opts ->
-        if String.ends_with?(gradlew, "gradlew"), do: {"SDK location not found. Define a valid SDK location", 1}, else: {"", 1}
-      "adb", ["devices"], _opts -> {"List of devices attached\nS1\tdevice\n", 0}
-      _, _, _ -> {"", 0}
+        if String.ends_with?(gradlew, "gradlew"),
+          do: {"SDK location not found. Define a valid SDK location", 1},
+          else: {"", 1}
+
+      "adb", ["devices"], _opts ->
+        {"List of devices attached\nS1\tdevice\n", 0}
+
+      _, _, _ ->
+        {"", 0}
     end
 
     report =
@@ -303,7 +452,9 @@ defmodule DalaDev.NativeBuildReportTest do
 
   describe "failure classifier" do
     test "classifies Android SDK/local.properties issue" do
-      result = evidence("SDK location not found. Define a valid SDK location with an ANDROID_HOME")
+      result =
+        evidence("SDK location not found. Define a valid SDK location with an ANDROID_HOME")
+
       c = FailureClassifier.classify(:android, :gradle, result, %{task: "assembleDebug"})
       assert c.data.cause == "android_sdk"
       assert Enum.any?(c.remediation, &(&1 =~ "ANDROID_HOME" or &1 =~ "local.properties"))
@@ -318,20 +469,34 @@ defmodule DalaDev.NativeBuildReportTest do
 
     test "classifies Gradle failure" do
       result = evidence("Execution failed for task ':app:compileDebugKotlin'.")
-      c = FailureClassifier.classify(:android, :gradle, result, %{task: "assembleDebug", rerun: "(cd android && ./gradlew assembleDebug)"})
+
+      c =
+        FailureClassifier.classify(:android, :gradle, result, %{
+          task: "assembleDebug",
+          rerun: "(cd android && ./gradlew assembleDebug)"
+        })
+
       assert c.data.cause == "gradle"
       assert Enum.any?(c.remediation, &(&1 =~ "Rerun"))
     end
 
     test "classifies APK install failure" do
-      result = evidence("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package signatures do not match newer version]")
+      result =
+        evidence(
+          "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package signatures do not match newer version]"
+        )
+
       c = FailureClassifier.classify(:android, :install, result, %{label: "APK install"})
       assert c.data.cause == "apk_install"
       assert Enum.any?(c.remediation, &(&1 =~ "signature" or &1 =~ "adb"))
     end
 
     test "classifies iOS signing/provisioning via Provision diagnosis" do
-      result = evidence("error: No signing certificate \"iOS Development\" found: No \"iOS Development\" signing certificate matching team ID \"ABC\"")
+      result =
+        evidence(
+          "error: No signing certificate \"iOS Development\" found: No \"iOS Development\" signing certificate matching team ID \"ABC\""
+        )
+
       c = FailureClassifier.classify(:ios, :build_script, result, %{label: "iOS build"})
       assert c.data.cause in ["xcodebuild", "signing"]
       assert c.summary != ""
@@ -360,7 +525,13 @@ defmodule DalaDev.NativeBuildReportTest do
 
     test "falls back for unrecognized failures" do
       result = evidence("some totally unknown failure")
-      c = FailureClassifier.classify(:android, :gradle, result, %{task: "assembleDebug", rerun: "(cd android && ./gradlew assembleDebug)"})
+
+      c =
+        FailureClassifier.classify(:android, :gradle, result, %{
+          task: "assembleDebug",
+          rerun: "(cd android && ./gradlew assembleDebug)"
+        })
+
       assert c.data.cause == "unknown"
       assert Enum.any?(c.remediation, &(&1 =~ "Rerun"))
       assert Enum.any?(c.remediation, &(&1 =~ "log" or &1 =~ "Inspect"))
@@ -465,6 +636,219 @@ defmodule DalaDev.NativeBuildReportTest do
       [result] = report.results
       assert result.status == :ok
       refute Enum.any?(result.diagnostics, &(&1.id == "build.android.launcher_icon"))
+    end
+  end
+
+  describe "Dala Android Rust library pre-flight" do
+    test "builds missing libraries before Gradle for debug and release", %{tmp: tmp} do
+      rust_source_dir!(tmp)
+      ndk_home = fake_ndk!(tmp)
+      parent = self()
+
+      exec = fn
+        "rustup", ["target", "list", "--installed"], _opts ->
+          {"aarch64-linux-android\narmv7-linux-androideabi\n", 0}
+
+        "cargo", ["build", "--release", "--target", target], _opts ->
+          send(parent, {:cargo, target})
+
+          abi =
+            case target do
+              "aarch64-linux-android" -> "arm64-v8a"
+              "armv7-linux-androideabi" -> "armeabi-v7a"
+            end
+
+          lib = DalaDev.NativeBuild.AndroidRust.lib_path(tmp, abi)
+          File.mkdir_p!(Path.dirname(lib))
+          File.write!(lib, "built")
+          {"ok", 0}
+
+        "bash", [gradlew, task, "--no-daemon"], _opts ->
+          if String.ends_with?(gradlew, "gradlew") do
+            send(parent, {:gradle, task})
+
+            if task == "bundleRelease" do
+              aab =
+                Path.join([
+                  tmp,
+                  "android",
+                  "app",
+                  "build",
+                  "outputs",
+                  "bundle",
+                  "release",
+                  "app-release.aab"
+                ])
+
+              File.mkdir_p!(Path.dirname(aab))
+              File.write!(aab, "aab")
+            end
+
+            {"ok\n", 0}
+          else
+            {"bad", 1}
+          end
+
+        "adb", ["devices"], _opts ->
+          {"List of devices attached\nS1\tdevice\n", 0}
+
+        "adb", ["-s", "S1", "install", _apk], _opts ->
+          {"Success\n", 0}
+
+        _cmd, _args, _opts ->
+          {"", 0}
+      end
+
+      for release <- [false, true] do
+        remove_rust_libs!(tmp)
+
+        report =
+          NativeBuild.build_all_report(
+            project_dir: tmp,
+            config: base_cfg(tmp),
+            platforms: [:android],
+            explicit_platforms: [:android],
+            release: release,
+            android_toolchain_available?: true,
+            otp_downloader: FakeOtp,
+            cargo: "cargo",
+            rustup: "rustup",
+            ndk_home: ndk_home,
+            exec: exec,
+            sleep: fn _ -> :ok end,
+            log_dir: Path.join(tmp, "logs-#{release}")
+          )
+
+        [result] = report.results
+
+        assert result.status == :ok,
+               "release=#{release} failed: #{inspect(result.diagnostic)}"
+
+        assert_received {:cargo, "aarch64-linux-android"}
+        assert_received {:cargo, "armv7-linux-androideabi"}
+        assert_received {:gradle, _}
+
+        assert File.exists?(DalaDev.NativeBuild.AndroidRust.lib_path(tmp, "arm64-v8a"))
+      end
+    end
+
+    test "does not rebuild libraries that are already present", %{tmp: tmp} do
+      rust_source_dir!(tmp)
+      ndk_home = fake_ndk!(tmp)
+      parent = self()
+
+      exec = fn
+        "cargo", ["build" | _], _opts ->
+          send(parent, :cargo_called)
+          {"ok", 0}
+
+        "rustup", ["target", "list" | _], _opts ->
+          send(parent, :rustup_called)
+          {"aarch64-linux-android\narmv7-linux-androideabi\n", 0}
+
+        "bash", [gradlew, "assembleDebug", "--no-daemon"], _opts ->
+          send(parent, :gradle_called)
+          {"ok\n", 0}
+
+        "adb", ["devices"], _opts ->
+          {"List of devices attached\nS1\tdevice\n", 0}
+
+        "adb", ["-s", "S1", "install", _apk], _opts ->
+          {"Success\n", 0}
+
+        _cmd, _args, _opts ->
+          {"", 0}
+      end
+
+      report =
+        NativeBuild.build_all_report(
+          project_dir: tmp,
+          config: base_cfg(tmp),
+          platforms: [:android],
+          explicit_platforms: [:android],
+          android_toolchain_available?: true,
+          otp_downloader: FakeOtp,
+          cargo: "cargo",
+          rustup: "rustup",
+          ndk_home: ndk_home,
+          exec: exec,
+          sleep: fn _ -> :ok end,
+          log_dir: Path.join(tmp, "logs")
+        )
+
+      assert_received :gradle_called
+      refute_received :cargo_called
+      refute_received :rustup_called
+
+      [result] = report.results
+      assert result.status == :ok
+    end
+
+    test "fails before Gradle with actionable diagnostic when library cannot be built", %{
+      tmp: tmp
+    } do
+      rust_source_dir!(tmp)
+      ndk_home = fake_ndk!(tmp)
+      remove_rust_libs!(tmp)
+      parent = self()
+
+      exec = fn _cmd, args, _opts ->
+        send(parent, {:exec, args})
+        {"", 0}
+      end
+
+      for release <- [false, true] do
+        report =
+          NativeBuild.build_all_report(
+            project_dir: tmp,
+            config: base_cfg(tmp),
+            platforms: [:android],
+            explicit_platforms: [:android],
+            release: release,
+            android_toolchain_available?: true,
+            otp_downloader: FakeOtp,
+            cargo: nil,
+            ndk_home: ndk_home,
+            exec: exec,
+            log_dir: Path.join(tmp, "logs-#{release}")
+          )
+
+        [result] = report.results
+        assert result.status == :error
+        assert result.stage == :rust_preflight
+        assert result.diagnostic.id == "build.android.rust_libs"
+        assert result.diagnostic.severity == :error
+        assert result.diagnostic.summary =~ "libdala_beam.a"
+        assert result.diagnostic.summary =~ "arm64-v8a"
+        assert result.diagnostic.detail =~ "libdala_beam.a"
+
+        assert result.diagnostic.detail =~
+                 "aarch64-linux-android/release/libdala_beam.a"
+
+        assert Enum.any?(result.diagnostic.remediation, &(&1 =~ "rustup.rs"))
+
+        data = result.diagnostic.data
+        assert (data[:cause] || data["cause"]) == "missing_cargo"
+      end
+
+      refute_received {:exec, _}
+    end
+  end
+
+  defp remove_rust_libs!(project_dir) do
+    for target <- ["aarch64-linux-android", "armv7-linux-androideabi"] do
+      File.rm(
+        Path.join([
+          project_dir,
+          "android",
+          "jni",
+          "rust",
+          "target",
+          target,
+          "release",
+          "libdala_beam.a"
+        ])
+      )
     end
   end
 

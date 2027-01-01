@@ -53,7 +53,7 @@ defmodule Mix.Tasks.Dala.BatteryBenchAndroid do
     * `--duration N`      — benchmark duration in **seconds** (default: 1800 = 30 min)
     * `--device SERIAL`   — adb device serial or IP:port (auto-detected if omitted)
     * `--no-beam`         — baseline: build without starting the BEAM at all
-    * `--no-keep-alive`   — skip the foreground-service background keep-alive call
+    * `--no-keep-alive`   — skip acquiring a background execution lease
     * `--preset NAME`     — named BEAM flag preset (Gradle-build path only)
     * `--flags "..."`     — arbitrary BEAM VM flags (Gradle-build path only)
     * `--no-build`        — skip APK build and install; run benchmark on current install
@@ -277,10 +277,42 @@ defmodule Mix.Tasks.Dala.BatteryBenchAndroid do
       try_connect_with_retry(suffixed_node, 10_000) ||
         try_connect_with_retry(bare_node, 2_000)
 
-    if active_node && opts[:no_keep_alive] != true do
-      DalaDev.Output.step("Starting background keep-alive...")
-      :rpc.call(active_node, :dala_nif, :background_keep_alive, [], 5000)
-    end
+    background_lease_id =
+      if active_node && opts[:no_keep_alive] != true do
+        DalaDev.Output.step("Acquiring background execution lease...")
+
+        case :rpc.call(
+               active_node,
+               Dala.Platform.Background,
+               :acquire,
+               [
+                 [
+                   name: "battery-bench",
+                   notification: %{
+                     title: "Dala battery bench",
+                     body: "Collecting battery samples"
+                   }
+                 ]
+               ],
+               10_000
+             ) do
+          {:ok, %{id: id, mode: mode}} ->
+            DalaDev.Output.success("Background lease acquired: id=#{id} mode=#{mode}")
+            id
+
+          {:error, reason} ->
+            DalaDev.Output.warn("Background lease not acquired: #{inspect(reason)}")
+            nil
+
+          other ->
+            DalaDev.Output.warn("Background lease request failed: #{inspect(other)}")
+            nil
+        end
+      else
+        nil
+      end
+
+    Process.put(:dala_battery_bench_android_lease, {active_node, background_lease_id})
 
     # ── Preflight ──────────────────────────────────────────────────────────
     unless opts[:skip_preflight] do
@@ -426,6 +458,17 @@ defmodule Mix.Tasks.Dala.BatteryBenchAndroid do
       end
 
       DalaDev.Output.info("")
+    end
+
+    case Process.get(:dala_battery_bench_android_lease) do
+      {node, lease_id} when not is_nil(node) and is_integer(lease_id) ->
+        case :rpc.call(node, Dala.Platform.Background, :release, [lease_id], 10_000) do
+          :ok -> DalaDev.Output.info("Background lease released (id=#{lease_id})")
+          other -> DalaDev.Output.warn("Background lease release failed: #{inspect(other)}")
+        end
+
+      _ ->
+        :ok
     end
   end
 

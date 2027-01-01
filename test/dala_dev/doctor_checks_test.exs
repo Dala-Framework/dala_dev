@@ -148,7 +148,9 @@ defmodule DalaDev.DoctorChecksTest do
           :passthrough
       end)
 
-      newer = find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.android_java")
+      newer =
+        find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.android_java")
+
       assert newer.severity == :warn
       assert newer.summary =~ "JDK 25"
       assert newer.remediation != []
@@ -189,18 +191,27 @@ defmodule DalaDev.DoctorChecksTest do
       healthy_mocks()
 
       make_healthy_project(tmp, gradlew: :missing)
-      missing = find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.android_gradle")
+
+      missing =
+        find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.android_gradle")
+
       assert missing.severity == :error
       assert missing.summary =~ "not found"
       assert missing.remediation != []
 
       make_healthy_project(tmp, gradlew: :nonexec)
-      nonexec = find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.android_gradle")
+
+      nonexec =
+        find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.android_gradle")
+
       assert nonexec.severity == :error
       assert nonexec.summary =~ "not executable"
 
       make_healthy_project(tmp, gradlew: :executable)
-      ok = find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.android_gradle")
+
+      ok =
+        find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.android_gradle")
+
       assert ok.severity == :ok
     end
 
@@ -281,7 +292,9 @@ defmodule DalaDev.DoctorChecksTest do
             :passthrough
         end)
 
-        failed = find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.xcodebuild")
+        failed =
+          find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.xcodebuild")
+
         assert failed.severity == :warn
         assert failed.detail =~ "requires Xcode"
       else
@@ -289,7 +302,7 @@ defmodule DalaDev.DoctorChecksTest do
       end
     end
 
-    test "reports missing iOS build helpers" , %{tmp: tmp} do
+    test "reports missing iOS build helpers", %{tmp: tmp} do
       if macos?() do
         make_healthy_project(tmp)
         healthy_mocks()
@@ -353,7 +366,10 @@ defmodule DalaDev.DoctorChecksTest do
       assert warning.remediation != []
 
       healthy_mocks()
-      ok = find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.version_manager")
+
+      ok =
+        find_diagnostic(project_report(tmp, sections: ["Tools"]), "doctor.tools.version_manager")
+
       assert ok.severity == :ok
     end
 
@@ -443,12 +459,17 @@ defmodule DalaDev.DoctorChecksTest do
       dir = OtpDownloader.android_otp_dir()
       File.mkdir_p!(Path.join(dir, "bin"))
       # Directory exists but no erts-* yet.
-      incomplete = find_diagnostic(project_report(tmp, sections: ["OTP Cache"]), "doctor.otp_cache.android")
+      incomplete =
+        find_diagnostic(project_report(tmp, sections: ["OTP Cache"]), "doctor.otp_cache.android")
+
       assert incomplete.severity == :error
       assert incomplete.summary =~ "no erts-*"
 
       File.mkdir_p!(Path.join(dir, "erts-14.0/bin"))
-      ok = find_diagnostic(project_report(tmp, sections: ["OTP Cache"]), "doctor.otp_cache.android")
+
+      ok =
+        find_diagnostic(project_report(tmp, sections: ["OTP Cache"]), "doctor.otp_cache.android")
+
       assert ok.severity == :ok
       assert ok.summary =~ "erts-14.0"
     end
@@ -457,14 +478,29 @@ defmodule DalaDev.DoctorChecksTest do
       healthy_mocks()
       make_healthy_project(tmp, otp_caches: [:android, :ios_sim])
 
-      refute find_diagnostic(project_report(tmp, sections: ["OTP Cache"]), "doctor.otp_cache.android_arm32")
+      refute find_diagnostic(
+               project_report(tmp, sections: ["OTP Cache"]),
+               "doctor.otp_cache.android_arm32"
+             )
 
       write_otp_cache(:android_arm32)
-      ok = find_diagnostic(project_report(tmp, sections: ["OTP Cache"]), "doctor.otp_cache.android_arm32")
+
+      ok =
+        find_diagnostic(
+          project_report(tmp, sections: ["OTP Cache"]),
+          "doctor.otp_cache.android_arm32"
+        )
+
       assert ok.severity == :ok
 
       File.rm_rf!(Path.join(OtpDownloader.android_otp_dir("armeabi-v7a"), "erts-14.0"))
-      bad = find_diagnostic(project_report(tmp, sections: ["OTP Cache"]), "doctor.otp_cache.android_arm32")
+
+      bad =
+        find_diagnostic(
+          project_report(tmp, sections: ["OTP Cache"]),
+          "doctor.otp_cache.android_arm32"
+        )
+
       assert bad.severity == :error
     end
 
@@ -479,7 +515,13 @@ defmodule DalaDev.DoctorChecksTest do
         assert bad.summary =~ "not downloaded"
 
         write_otp_cache(:ios_sim)
-        ok = find_diagnostic(project_report(tmp, sections: ["OTP Cache"]), "doctor.otp_cache.ios_sim")
+
+        ok =
+          find_diagnostic(
+            project_report(tmp, sections: ["OTP Cache"]),
+            "doctor.otp_cache.ios_sim"
+          )
+
         assert ok.severity == :ok
       else
         assert true
@@ -504,13 +546,24 @@ defmodule DalaDev.DoctorChecksTest do
         dir = OtpDownloader.ios_device_otp_dir()
         File.mkdir_p!(Path.join(dir, "erts-14.0/bin"))
 
-        incomplete = find_diagnostic(project_report(tmp, sections: ["OTP Cache"]), "doctor.otp_cache.ios_device")
+        incomplete =
+          find_diagnostic(
+            project_report(tmp, sections: ["OTP Cache"]),
+            "doctor.otp_cache.ios_device"
+          )
+
         assert incomplete.severity == :error
         assert incomplete.summary =~ "EPMD sources"
         assert incomplete.remediation != []
 
         write_otp_cache(:ios_device)
-        ok = find_diagnostic(project_report(tmp, sections: ["OTP Cache"]), "doctor.otp_cache.ios_device")
+
+        ok =
+          find_diagnostic(
+            project_report(tmp, sections: ["OTP Cache"]),
+            "doctor.otp_cache.ios_device"
+          )
+
         assert ok.severity == :ok
         assert ok.data.cache_dir == dir
       else
@@ -528,6 +581,72 @@ defmodule DalaDev.DoctorChecksTest do
       else
         assert true
       end
+    end
+  end
+
+  describe "native build readiness checks" do
+    test "reports missing Android Rust libraries/prereqs and ok when present", %{tmp: tmp} do
+      make_healthy_project(tmp, android_rust_libs: false)
+      healthy_mocks()
+
+      # Missing libs and missing cargo/ndk in this test environment => actionable error.
+      report = project_report(tmp, sections: ["Build"])
+      diag = find_diagnostic(report, "doctor.build.android_rust")
+      assert diag
+      assert diag.severity == :error
+      assert diag.summary =~ "Rust" or diag.summary =~ "NDK" or diag.summary =~ "library"
+      assert is_list(diag.remediation)
+      assert diag.remediation != []
+      assert diag.data.platform == :android
+
+      # Present libs => ok.
+      for target <- ["aarch64-linux-android", "armv7-linux-androideabi"] do
+        path =
+          Path.join([
+            tmp,
+            "android",
+            "jni",
+            "rust",
+            "target",
+            target,
+            "release",
+            "libdala_beam.a"
+          ])
+
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, "ok")
+      end
+
+      report2 = project_report(tmp, sections: ["Build"])
+      ok = find_diagnostic(report2, "doctor.build.android_rust")
+      assert ok.severity == :ok
+      assert ok.summary =~ "present"
+    end
+
+    test "reports incomplete iOS physical signing config when physical build is configured", %{
+      tmp: tmp
+    } do
+      make_healthy_project(tmp,
+        dala_config: [
+          ios_team_id: "TEAMID",
+          ios_sign_identity: :omit,
+          ios_profile_uuid: "uuid-1"
+        ]
+      )
+
+      healthy_mocks()
+
+      report = project_report(tmp, sections: ["Build"])
+      diag = find_diagnostic(report, "doctor.build.ios_signing")
+      assert diag
+      assert diag.severity == :error
+      assert diag.summary =~ "signing"
+      assert diag.detail =~ "ios_sign_identity"
+      assert Enum.any?(diag.remediation, &(&1 =~ "dala.exs" or &1 =~ "provision"))
+
+      # Android-only platform filter excludes iOS signing check.
+      android_only = project_report(tmp, sections: ["Build"], platforms: [:android])
+      refute find_diagnostic(android_only, "doctor.build.ios_signing")
     end
   end
 

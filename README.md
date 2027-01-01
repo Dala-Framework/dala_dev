@@ -38,6 +38,7 @@ mix dala.install   # downloads OTP runtime, generates icons, writes dala.exs
 | `mix dala.doctor` | Diagnose setup and configuration issues |
 | `mix dala.devices` | List connected Android and iOS devices |
 | `mix dala.emulators` | Manage and launch emulators/simulators |
+| `mix dala.build` | Build native artifacts without device install/BEAM deploy (`--json`/`--quiet`) |
 | `mix dala.deploy` | Build and deploy to connected devices (`--native` for full rebuild) |
 | `mix dala.push` | Hot-push changed modules (no restart) |
 | `mix dala.connect` | Tunnel + restart + open IEx connected to device nodes |
@@ -60,7 +61,7 @@ Run `mix help dala.<task>` for options. Full reference: [Dala Commands Guide](gu
 
 ## Diagnostics and output contract
 
-`mix dala.doctor`, `mix dala.deploy`, and `mix dala.connect` share one reporting and exit contract:
+`mix dala.doctor`, `mix dala.build`, `mix dala.deploy`, and `mix dala.connect` share one reporting and exit contract:
 
 - **Human (default)** — grouped results; multi-line command excerpts stay hidden.
 - **`--quiet`** — errors only: progress, successes, warnings, and warning remediation are suppressed; error diagnostics and their remediation remain.

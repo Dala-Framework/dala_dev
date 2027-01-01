@@ -94,12 +94,29 @@ defmodule Mix.Tasks.Dala.Deploy do
     if opts[:dry_run] do
       run_dry_run(opts, platforms, explicit_platforms, device_id, deploy_all_devices?, native)
     else
-      run_real(opts, platforms, explicit_platforms, device_id, deploy_all_devices?, native, restart)
+      run_real(
+        opts,
+        platforms,
+        explicit_platforms,
+        device_id,
+        deploy_all_devices?,
+        native,
+        restart
+      )
     end
   end
 
-  defp run_real(opts, platforms, explicit_platforms, device_id, deploy_all_devices?, native, restart) do
-    effective_device_id = effective_device_id(opts, platforms, device_id, deploy_all_devices?, native)
+  defp run_real(
+         opts,
+         platforms,
+         explicit_platforms,
+         device_id,
+         deploy_all_devices?,
+         native,
+         restart
+       ) do
+    effective_device_id =
+      effective_device_id(opts, platforms, device_id, deploy_all_devices?, native)
 
     DalaDev.Output.info("")
     if deploy_all_devices?, do: DalaDev.Output.info("--all: targeting every connected device")
@@ -115,7 +132,17 @@ defmodule Mix.Tasks.Dala.Deploy do
 
     if native do
       DalaDev.Output.step("Fetching dependencies")
-      run_mix_deps_get()
+
+      case run_mix_deps_get() do
+        :ok ->
+          :ok
+
+        {:error, diag} ->
+          emit_failure(
+            %{preflight: preflight, build: nil, report: nil},
+            opts,
+            "Dependency fetch failed", extra_diagnostics: [diag])
+      end
     end
 
     run_compile()
@@ -130,8 +157,12 @@ defmodule Mix.Tasks.Dala.Deploy do
         nil
       end
 
-    if native and build_report && not build_report.ok do
-      emit_failure(%{preflight: preflight, build: build_report, report: nil}, opts, "Native build failed")
+    if (native and build_report) && not build_report.ok do
+      emit_failure(
+        %{preflight: preflight, build: build_report, report: nil},
+        opts,
+        "Native build failed"
+      )
     end
 
     report =
@@ -146,7 +177,12 @@ defmodule Mix.Tasks.Dala.Deploy do
         )
       end)
 
-    report = %{report | preflight: preflight, build: build_report, diagnostics: report.diagnostics ++ preflight ++ build_diags(build_report)}
+    report = %{
+      report
+      | preflight: preflight,
+        build: build_report,
+        diagnostics: report.diagnostics ++ preflight ++ build_diags(build_report)
+    }
 
     emit_result(report, opts, restart)
   end
@@ -154,14 +190,19 @@ defmodule Mix.Tasks.Dala.Deploy do
   defp run_dry_run(opts, platforms, explicit_platforms, device_id, deploy_all_devices?, native) do
     DalaDev.Output.step("Dry run — no changes will be made")
 
-    effective_device_id = effective_device_id(opts, platforms, device_id, deploy_all_devices?, native)
+    effective_device_id =
+      effective_device_id(opts, platforms, device_id, deploy_all_devices?, native)
+
     beam_flags_plan = planned_beam_flags(opts)
 
     discovered = discover_devices(platforms, if(deploy_all_devices?, do: nil, else: device_id))
     {usable, skipped} = Enum.split_with(discovered, &usable_target?/1)
 
     DalaDev.Output.info("  Platforms: #{Enum.map_join(platforms, ", ", &to_string/1)}")
-    DalaDev.Output.info("  Native build: #{if(native, do: "yes (#{Enum.map_join(platforms, ", ", &to_string/1)})", else: "no")}")
+
+    DalaDev.Output.info(
+      "  Native build: #{if(native, do: "yes (#{Enum.map_join(platforms, ", ", &to_string/1)})", else: "no")}"
+    )
 
     existing_flags =
       try do
@@ -176,12 +217,36 @@ defmodule Mix.Tasks.Dala.Deploy do
       if existing_flags, do: DalaDev.Output.info("  Beam flags: #{existing_flags} (existing)")
     end
 
+    stages =
+      if native do
+        [
+          %{
+            name: "build",
+            detail: "build native artifacts for #{Enum.map_join(platforms, ", ", &to_string/1)}"
+          },
+          %{
+            name: "install",
+            detail: "install/provision built artifacts on selected devices when supported"
+          },
+          %{name: "deploy", detail: "push BEAMs and restart/reload as configured"}
+        ]
+      else
+        [%{name: "deploy", detail: "push BEAMs and restart/reload as configured"}]
+      end
+
+    Enum.each(stages, fn stage ->
+      DalaDev.Output.info("  stage: #{stage.name} — #{stage.detail}")
+    end)
+
     Enum.each(skipped, fn d ->
       DalaDev.Output.warn("  skipped: #{d.name || d.serial} (#{d.status})")
     end)
 
     if usable == [] do
-      DalaDev.Output.warn("No devices found (no usable targets) for platforms: #{inspect(platforms)}")
+      DalaDev.Output.warn(
+        "No devices found (no usable targets) for platforms: #{inspect(platforms)}"
+      )
+
       DalaDev.Output.hint("Run `mix dala.devices` to see what's connected")
     else
       Enum.each(usable, fn d ->
@@ -201,8 +266,22 @@ defmodule Mix.Tasks.Dala.Deploy do
       "dry_run" => true,
       "platforms" => Enum.map(platforms, &Atom.to_string/1),
       "explicit_platforms" => Enum.map(explicit_platforms, &Atom.to_string/1),
-      "native_build_plan" => if(native, do: %{"enabled" => true, "platforms" => Enum.map(platforms, &Atom.to_string/1), "device" => effective_device_id}, else: %{"enabled" => false}),
-      "beam_flags" => %{"would_save" => beam_flags_plan, "existing" => existing_flags, "persisted" => false},
+      "native_build_plan" =>
+        if(native,
+          do: %{
+            "enabled" => true,
+            "platforms" => Enum.map(platforms, &Atom.to_string/1),
+            "device" => effective_device_id
+          },
+          else: %{"enabled" => false}
+        ),
+      "stages" =>
+        Enum.map(stages, fn stage -> %{"name" => stage.name, "detail" => stage.detail} end),
+      "beam_flags" => %{
+        "would_save" => beam_flags_plan,
+        "existing" => existing_flags,
+        "persisted" => false
+      },
       "preflight" => Diagnostics.to_map(preflight),
       "targets" => Enum.map(usable, &device_json/1),
       "skipped" => Enum.map(skipped, &skipped_device_json/1),
@@ -234,7 +313,15 @@ defmodule Mix.Tasks.Dala.Deploy do
     :ok
   end
 
-  defp emit_failure(%{preflight: preflight, build: build, report: report}, opts, message) do
+  defp emit_failure(
+         %{preflight: preflight, build: build, report: report},
+         opts,
+         message,
+         extra_opts \\ []
+       ) do
+    extra = Keyword.get(extra_opts, :extra_diagnostics, [])
+    diagnostics = (preflight || []) ++ build_diags(build) ++ report_diags(report) ++ extra
+
     payload = %{
       "ok" => false,
       "status" => "error",
@@ -242,13 +329,16 @@ defmodule Mix.Tasks.Dala.Deploy do
       "preflight" => Diagnostics.to_map(preflight || []),
       "build" => build_to_map(build),
       "deploy" => report_to_deploy_map(report),
-      "diagnostics" => Diagnostics.to_map((preflight || []) ++ build_diags(build) ++ report_diags(report))
+      "diagnostics" => Diagnostics.to_map(diagnostics)
     }
 
     if opts[:json] do
       DalaDev.Output.json(payload)
     else
-      Diagnostics.render((preflight || []) |> Enum.filter(&(&1.severity in [:error, :warn])), verbose: DalaDev.Output.verbose?())
+      Diagnostics.render(
+        Enum.filter(diagnostics, &(&1.severity in [:error, :warn])),
+        verbose: DalaDev.Output.verbose?()
+      )
     end
 
     Mix.raise(message)
@@ -295,7 +385,10 @@ defmodule Mix.Tasks.Dala.Deploy do
         DalaDev.Output.error("Failed on #{length(failed)} target(s)")
 
         Enum.each(failed, fn r ->
-          DalaDev.Output.error("  #{r.name || r.target}: #{r.diagnostic.detail || r.diagnostic.summary}")
+          DalaDev.Output.error(
+            "  #{r.name || r.target}: #{r.diagnostic.detail || r.diagnostic.summary}"
+          )
+
           Enum.each(List.wrap(r.diagnostic.remediation), &DalaDev.Output.hint/1)
         end)
       end
@@ -303,11 +396,23 @@ defmodule Mix.Tasks.Dala.Deploy do
   end
 
   defp device_json(d) do
-    %{"name" => d.name, "serial" => d.serial, "platform" => to_string(d.platform), "status" => to_string(d.status), "node" => d.node && to_string(d.node)}
+    %{
+      "name" => d.name,
+      "serial" => d.serial,
+      "platform" => to_string(d.platform),
+      "status" => to_string(d.status),
+      "node" => d.node && to_string(d.node)
+    }
   end
 
   defp skipped_device_json(d) do
-    %{"name" => d.name, "serial" => d.serial, "platform" => to_string(d.platform), "status" => to_string(d.status), "reason" => d.error || to_string(d.status)}
+    %{
+      "name" => d.name,
+      "serial" => d.serial,
+      "platform" => to_string(d.platform),
+      "status" => to_string(d.status),
+      "reason" => d.error || to_string(d.status)
+    }
   end
 
   defp usable_target?(%{status: status}), do: status not in [:unauthorized, :offline]
@@ -362,27 +467,76 @@ defmodule Mix.Tasks.Dala.Deploy do
     cond do
       is_function(hook, 2) -> hook.(platforms, native)
       is_function(hook, 1) -> hook.(platforms)
-      true -> Doctor.preflight(platforms_for_preflight(platforms, native), [])
+      true -> Doctor.preflight(preflight_selection(native), platforms: platforms)
     end
   rescue
-    e -> [Diagnostic.error("deploy.preflight.exception", "Preflight check crashed", detail: Exception.message(e), remediation: ["Run `mix dala.doctor` manually."])]
+    e ->
+      [
+        Diagnostic.error("deploy.preflight.exception", "Preflight check crashed",
+          detail: Exception.message(e),
+          remediation: ["Run `mix dala.doctor` manually."]
+        )
+      ]
   end
 
-  defp platforms_for_preflight(platforms, _native) do
-    platforms
-  end
+  defp preflight_selection(true), do: :deploy_native
+  defp preflight_selection(false), do: :deploy
 
   defp run_mix_deps_get do
-    mix = System.find_executable("mix")
-    if mix do
-      if DalaDev.Output.json?() do
-        System.cmd(mix, ["deps.get"], into: IO.stream(:stderr, :line))
-      else
-        System.cmd(mix, ["deps.get"], into: IO.stream())
-      end
+    hook = Application.get_env(:dala_dev, :deploy_task_hooks, %{})[:deps_get]
+
+    if is_function(hook, 0) do
+      hook.()
     else
-      Mix.raise("mix executable not found")
+      mix = System.find_executable("mix")
+
+      cond do
+        is_nil(mix) ->
+          {:error,
+           Diagnostic.error("deploy.prepare.deps_get", "mix executable not found",
+             detail: "Could not locate `mix` on PATH while preparing native deploy.",
+             remediation: [
+               "Install Elixir and ensure `mix` is on PATH.",
+               "Run `mix --version` to verify."
+             ]
+           )}
+
+        true ->
+          {output, code} = System.cmd(mix, ["deps.get"], stderr_to_stdout: true)
+
+          if not DalaDev.Output.json?() and is_binary(output) and output != "" do
+            IO.write(output)
+          end
+
+          if code == 0 do
+            :ok
+          else
+            detail =
+              if is_binary(output) and output != "" do
+                String.slice(output, -4000, 4000)
+              else
+                "mix deps.get exited with status #{code}"
+              end
+
+            {:error,
+             Diagnostic.error("deploy.prepare.deps_get", "mix deps.get failed",
+               detail: detail,
+               remediation: [
+                 "Run `mix deps.get` manually to inspect the dependency error.",
+                 "Fix dependency/network issues, then rerun `mix dala.deploy --native`."
+               ],
+               data: %{command: "mix deps.get", exit_code: code}
+             )}
+          end
+      end
     end
+  rescue
+    e ->
+      {:error,
+       Diagnostic.error("deploy.prepare.deps_get", "mix deps.get could not be executed",
+         detail: Exception.message(e),
+         remediation: ["Run `mix deps.get` manually to inspect the failure."]
+       )}
   end
 
   defp run_compile do
@@ -390,6 +544,7 @@ defmodule Mix.Tasks.Dala.Deploy do
       # Avoid corrupting stdout JSON; compile output goes through Mix shell.
       previous = Mix.shell()
       Mix.shell(Mix.Shell.Quiet)
+
       try do
         Mix.Task.run("compile")
       after
@@ -413,11 +568,26 @@ defmodule Mix.Tasks.Dala.Deploy do
     ios = opts[:ios]
 
     cond do
-      android && ios -> [:android, :ios]
-      android -> [:android]
-      ios -> if macos?(), do: [:ios], else: (DalaDev.Output.warn("--ios is only supported on macOS. Skipping iOS."); [])
-      macos?() -> [:android, :ios]
-      true -> [:android]
+      android && ios ->
+        [:android, :ios]
+
+      android ->
+        [:android]
+
+      ios ->
+        if macos?(),
+          do: [:ios],
+          else:
+            (
+              DalaDev.Output.warn("--ios is only supported on macOS. Skipping iOS.")
+              []
+            )
+
+      macos?() ->
+        [:android, :ios]
+
+      true ->
+        [:android]
     end
   end
 

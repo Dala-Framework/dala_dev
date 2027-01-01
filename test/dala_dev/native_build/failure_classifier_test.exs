@@ -32,6 +32,8 @@ defmodule DalaDev.NativeBuild.FailureClassifierTest do
     assert classified.data.cause == "rust_android"
     assert classified.summary =~ "libdala_beam.a"
     assert Enum.any?(classified.remediation, &(&1 =~ "rustup target add"))
+    assert Enum.any?(classified.remediation, &(&1 =~ "build_android.sh"))
+    assert classified.detail =~ "aarch64-linux-android/release/libdala_beam.a"
   end
 
   test "classifies Dala CMake cargo target hint as rust android build issue" do

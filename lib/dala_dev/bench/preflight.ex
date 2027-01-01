@@ -22,8 +22,8 @@ defmodule DalaDev.Bench.Preflight do
      2 seconds. Distinguishes "BEAM up but suspended" from "fully alive".
   5. **NIF version** — `dala_nif:battery_level/0` is exported. (Indicates the
      installed app build is recent enough.)
-  6. **Background NIF** — `dala_nif:background_keep_alive/0` is exported.
-     Required for screen-off bench mode.
+  6. **Background NIF** — `dala_nif:background_acquire/4` is exported.
+     Required for screen-off bench mode via `Dala.Platform.Background.acquire/1`.
 
   Each check is independent — failure in (3) doesn't skip (5); we run them
   all and report a complete picture.
@@ -368,7 +368,29 @@ defmodule DalaDev.Bench.Preflight do
   @doc false
   @spec check_keep_alive_nif(keyword()) :: {:ok, String.t()} | {:error, String.t()}
   def check_keep_alive_nif(opts) do
-    check_nif_export(opts, :background_keep_alive, "background_keep_alive/0")
+    node = opts[:node]
+
+    case rpc_call(node, :dala_nif, :module_info, [:exports], 2_000) do
+      list when is_list(list) ->
+        cond do
+          Enum.any?(list, fn {f, arity} -> f == :background_acquire and arity == 4 end) ->
+            {:ok, "background_acquire/4 exported"}
+
+          Enum.any?(list, fn {f, _arity} -> f == :background_keep_alive end) ->
+            {:error,
+             "background_keep_alive/0 exported but current bench expects background_acquire/4 — reinstall the app with a Dala build that supports Background.acquire/1"}
+
+          true ->
+            {:error,
+             "background_acquire/4 not exported on device — installed app is older than dala_dev expects"}
+        end
+
+      {:badrpc, reason} ->
+        {:error, "could not query exports: #{inspect(reason)}"}
+
+      other ->
+        {:error, "unexpected exports result: #{inspect(other)}"}
+    end
   end
 
   defp check_nif_export(opts, fun_name, label) do

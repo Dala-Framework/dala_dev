@@ -271,6 +271,7 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
 
   defp rust_android_remediation(down, _output, result, context) do
     base = [
+      "Build the Dala Android Rust libraries from your Dala source: `cd <dala_dir>/android/jni/rust && ./build_android.sh` (or rerun `mix dala.deploy --native --android` to auto-build missing libraries before Gradle).",
       "Install Rust targets: `rustup target add aarch64-linux-android armv7-linux-androideabi`.",
       "Ensure Android NDK is installed and visible to Gradle/CMake (ANDROID_NDK_HOME or SDK Manager).",
       "Ensure cargo is on PATH (install via https://rustup.rs).",

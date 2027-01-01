@@ -32,7 +32,12 @@ defmodule DalaDev.Build.Ios.Script do
     PROFILE_UUID="${DALA_IOS_PROFILE_UUID:?ios_profile_uuid not set in dala.exs}"
     APP_NAME="${DALA_APP_NAME:?DALA_APP_NAME not set}"   # CamelCase binary name, e.g. DalaDemo
     APP_MODULE="${DALA_APP_MODULE:?DALA_APP_MODULE not set}" # snake_case, e.g. dala_demo
-    DEVICE_UDID="${1:?Usage: build_device.sh <device-udid>}"
+    DEVICE_UDID="${1:-}"
+    SKIP_INSTALL="${DALA_IOS_SKIP_INSTALL:-0}"
+    if [ "$SKIP_INSTALL" != "1" ] && [ -z "$DEVICE_UDID" ]; then
+        echo "Usage: build_device.sh <device-udid>" >&2
+        exit 1
+    fi
 
     ERTS_VSN=$(ls "$OTP_ROOT" | grep '^erts-' | sort -V | tail -1)
     [ -z "$ERTS_VSN" ] && echo "ERROR: No erts-* in $OTP_ROOT" && exit 1
@@ -464,10 +469,14 @@ defmodule DalaDev.Build.Ios.Script do
         --timestamp=none \
         "$APP"
 
-    echo "=== Installing on device $DEVICE_UDID ==="
-    xcrun devicectl device install app --device "$DEVICE_UDID" "$APP"
-
-    echo "=== Build and install complete ==="
+    if [ "$SKIP_INSTALL" = "1" ]; then
+        echo "=== Skipping device install (DALA_IOS_SKIP_INSTALL=1) ==="
+        echo "=== Build complete (artifact: $APP) ==="
+    else
+        echo "=== Installing on device $DEVICE_UDID ==="
+        xcrun devicectl device install app --device "$DEVICE_UDID" "$APP"
+        echo "=== Build and install complete ==="
+    fi
     """
   end
 

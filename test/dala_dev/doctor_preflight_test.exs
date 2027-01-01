@@ -41,7 +41,11 @@ defmodule DalaDev.DoctorPreflightTest do
       assert Doctor.preflight_error?(:build, cwd: tmp)
 
       # Deploy/connect preflight does not include the OTP Cache section.
-      refute Enum.any?(Doctor.preflight(:deploy, cwd: tmp), &(&1.id == "doctor.otp_cache.android"))
+      refute Enum.any?(
+               Doctor.preflight(:deploy, cwd: tmp),
+               &(&1.id == "doctor.otp_cache.android")
+             )
+
       refute Doctor.preflight_error?(:deploy, cwd: tmp)
       refute Doctor.preflight_error?(:connect, cwd: tmp)
     end
@@ -139,6 +143,30 @@ defmodule DalaDev.DoctorPreflightTest do
       custom = Doctor.preflight(:all, cwd: tmp, sections: ["Environment"])
       assert Enum.all?(custom, &String.starts_with?(&1.id, "doctor.environment."))
       assert find_diagnostic(custom, "doctor.environment.port_4200")
+    end
+
+    test "mode-aware preflight separates fast deploy, native build, and connect", %{tmp: tmp} do
+      # Missing OTP cache would fail build/native preflight but must not block fast deploy/connect.
+      make_healthy_project(tmp, otp_caches: [:ios_sim])
+      healthy_mocks()
+
+      refute Enum.any?(
+               Doctor.preflight(:deploy, cwd: tmp, platforms: [:android]),
+               &(&1.id == "doctor.otp_cache.android")
+             )
+
+      refute Enum.any?(
+               Doctor.preflight(:connect, cwd: tmp, platforms: [:android]),
+               &(&1.id == "doctor.otp_cache.android")
+             )
+
+      build = Doctor.preflight(:build, cwd: tmp, platforms: [:android])
+      assert find_diagnostic(build, "doctor.otp_cache.android").severity == :error
+      refute find_diagnostic(build, "doctor.devices.android")
+
+      native_deploy = Doctor.preflight(:deploy_native, cwd: tmp, platforms: [:android])
+      assert find_diagnostic(native_deploy, "doctor.otp_cache.android").severity == :error
+      assert find_diagnostic(native_deploy, "doctor.devices.android")
     end
   end
 end

@@ -155,13 +155,20 @@ defmodule DalaDev.Bench.PreflightSeamTest do
 
   test "check_nif_version and check_keep_alive_nif success and error" do
     Process.put(:dala_bench_preflight_rpc, fn _node, _mod, :module_info, [:exports], _t ->
-      [{:battery_level, 0}, {:background_keep_alive, 0}, {:other, 1}]
+      [{:battery_level, 0}, {:background_acquire, 4}, {:background_release, 1}, {:other, 1}]
     end)
 
     assert {:ok, msg} = Preflight.check_nif_version(node: :n@h)
     assert msg =~ "battery_level"
     assert {:ok, msg2} = Preflight.check_keep_alive_nif(node: :n@h)
-    assert msg2 =~ "background_keep_alive"
+    assert msg2 =~ "background_acquire/4"
+
+    Process.put(:dala_bench_preflight_rpc, fn _node, _mod, :module_info, [:exports], _t ->
+      [{:background_keep_alive, 0}]
+    end)
+
+    assert {:error, msg_old} = Preflight.check_keep_alive_nif(node: :n@h)
+    assert msg_old =~ "Background.acquire/1"
 
     Process.put(:dala_bench_preflight_rpc, fn _node, _mod, :module_info, [:exports], _t ->
       [{:other, 1}]
@@ -169,6 +176,8 @@ defmodule DalaDev.Bench.PreflightSeamTest do
 
     assert {:error, msg3} = Preflight.check_nif_version(node: :n@h)
     assert msg3 =~ "not exported"
+    assert {:error, msg_missing} = Preflight.check_keep_alive_nif(node: :n@h)
+    assert msg_missing =~ "background_acquire/4 not exported"
 
     Process.put(:dala_bench_preflight_rpc, fn _node, _mod, :module_info, [:exports], _t ->
       {:badrpc, :nodedown}

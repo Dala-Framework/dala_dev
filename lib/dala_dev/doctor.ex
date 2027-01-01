@@ -180,7 +180,9 @@ defmodule DalaDev.Doctor do
         "sections" => [],
         "diagnostics" => [
           Diagnostic.to_map(
-            Diagnostic.error("doctor.cli.invalid_section", message, remediation: "Valid sections: #{Enum.join(@sections, ", ")}")
+            Diagnostic.error("doctor.cli.invalid_section", message,
+              remediation: "Valid sections: #{Enum.join(@sections, ", ")}"
+            )
           )
         ]
       })
@@ -289,6 +291,12 @@ defmodule DalaDev.Doctor do
 
         :deploy ->
           {["Tools", "Project", "Devices"], requested_platforms}
+
+        :deploy_native ->
+          {["Tools", "Project", "Build", "OTP Cache", "Devices"], requested_platforms}
+
+        :native_deploy ->
+          {["Tools", "Project", "Build", "OTP Cache", "Devices"], requested_platforms}
 
         :connect ->
           {["Tools", "Project", "Devices"], requested_platforms}
@@ -456,7 +464,10 @@ defmodule DalaDev.Doctor do
   end
 
   defp platform_match?(:android, platforms), do: :android in platforms
-  defp platform_match?(:ios, platforms), do: :ios in platforms or :ios_sim in platforms or :ios_device in platforms
+
+  defp platform_match?(:ios, platforms),
+    do: :ios in platforms or :ios_sim in platforms or :ios_device in platforms
+
   defp platform_match?(:ios_sim, platforms), do: :ios_sim in platforms or :ios in platforms
   defp platform_match?(:ios_device, platforms), do: :ios_device in platforms or :ios in platforms
   defp platform_match?(other, platforms), do: other in platforms
@@ -578,7 +589,10 @@ defmodule DalaDev.Doctor do
 
       true ->
         erts = :erlang.system_info(:version) |> to_string()
-        Diagnostic.ok("doctor.tools.otp", "OTP #{otp} (ERTS #{erts})", data: %{active: otp, erts: erts})
+
+        Diagnostic.ok("doctor.tools.otp", "OTP #{otp} (ERTS #{erts})",
+          data: %{active: otp, erts: erts}
+        )
     end
   end
 
@@ -629,7 +643,9 @@ defmodule DalaDev.Doctor do
         Diagnostic.error(
           "doctor.tools.epmd",
           "epmd — not found in PATH (required for Erlang distribution / mix dala.connect)",
-          remediation: ["Ensure OTP's bin directory is in PATH. On Nix: add epmd to your shell environment."],
+          remediation: [
+            "Ensure OTP's bin directory is in PATH. On Nix: add epmd to your shell environment."
+          ],
           data: %{tool: "epmd"}
         )
 
@@ -638,7 +654,9 @@ defmodule DalaDev.Doctor do
 
         case result do
           {_, 0} ->
-            Diagnostic.ok("doctor.tools.epmd", "epmd — #{found}", data: cmd_data("epmd -names", [], result))
+            Diagnostic.ok("doctor.tools.epmd", "epmd — #{found}",
+              data: cmd_data("epmd -names", [], result)
+            )
 
           {_out, _rc} ->
             Diagnostic.warn(
@@ -671,7 +689,9 @@ defmodule DalaDev.Doctor do
         )
 
       found ->
-        Diagnostic.ok("doctor.tools.adb", "adb — #{found}", data: %{tool: "adb", path: found, platform: :android})
+        Diagnostic.ok("doctor.tools.adb", "adb — #{found}",
+          data: %{tool: "adb", path: found, platform: :android}
+        )
     end
   end
 
@@ -686,7 +706,9 @@ defmodule DalaDev.Doctor do
 
         cond do
           rc == 0 ->
-            version_line = out |> String.split("\n") |> List.first() |> to_string() |> String.trim()
+            version_line =
+              out |> String.split("\n") |> List.first() |> to_string() |> String.trim()
+
             summary = if version_line == "", do: "adb responsive (#{found})", else: version_line
 
             Diagnostic.ok("doctor.tools.adb_health", summary,
@@ -711,7 +733,8 @@ defmodule DalaDev.Doctor do
                 "Reinstall Android platform-tools and make sure adb is on PATH.",
                 "Verify with: adb version"
               ],
-              data: Map.merge(cmd_data("adb version", [], result), %{tool: "adb", platform: :android})
+              data:
+                Map.merge(cmd_data("adb version", [], result), %{tool: "adb", platform: :android})
             )
         end
     end
@@ -754,7 +777,8 @@ defmodule DalaDev.Doctor do
 
           case result do
             {out, 0} ->
-              version_line = out |> String.split("\n") |> List.first() |> to_string() |> String.trim()
+              version_line =
+                out |> String.split("\n") |> List.first() |> to_string() |> String.trim()
 
               major =
                 case Regex.run(Regex.compile!("Xcode (\\d+)"), version_line) do
@@ -790,7 +814,9 @@ defmodule DalaDev.Doctor do
           end
       end
     else
-      Diagnostic.ok("doctor.tools.xcodebuild", "xcodebuild — skipped (not macOS)", data: %{platform: :ios})
+      Diagnostic.ok("doctor.tools.xcodebuild", "xcodebuild — skipped (not macOS)",
+        data: %{platform: :ios}
+      )
     end
   end
 
@@ -812,7 +838,9 @@ defmodule DalaDev.Doctor do
         version_line = out |> String.split("\n") |> List.first() |> to_string() |> String.trim()
 
         major =
-          case Regex.run(Regex.compile!("version \"(\\d+)"), version_line, capture: :all_but_first) do
+          case Regex.run(Regex.compile!("version \"(\\d+)"), version_line,
+                 capture: :all_but_first
+               ) do
             [v] -> String.to_integer(v)
             _ -> 0
           end
@@ -825,7 +853,9 @@ defmodule DalaDev.Doctor do
               "doctor.tools.android_java",
               "java -version failed (exit #{rc})",
               detail: cmd_detail("java -version failed", result),
-              remediation: ["Install a supported JDK: #{String.replace(java_install_hint(), "\n", " ")}"],
+              remediation: [
+                "Install a supported JDK: #{String.replace(java_install_hint(), "\n", " ")}"
+              ],
               data: data
             )
 
@@ -834,7 +864,9 @@ defmodule DalaDev.Doctor do
               "doctor.tools.android_java",
               "JDK #{major} found — JDK #{@min_jdk}+ required by Android Gradle Plugin 8.x",
               detail: version_line,
-              remediation: ["Install a supported JDK: #{String.replace(java_install_hint(), "\n", " ")}"],
+              remediation: [
+                "Install a supported JDK: #{String.replace(java_install_hint(), "\n", " ")}"
+              ],
               data: Map.put(data, :jdk_major, major)
             )
 
@@ -909,7 +941,9 @@ defmodule DalaDev.Doctor do
                 "doctor.tools.android_sdk",
                 "Android SDK — local.properties sdk.dir points to missing path: #{sdk_dir}",
                 detail: path(ctx, "android/local.properties"),
-                remediation: ["Set ANDROID_HOME to a valid SDK path or fix sdk.dir in android/local.properties"],
+                remediation: [
+                  "Set ANDROID_HOME to a valid SDK path or fix sdk.dir in android/local.properties"
+                ],
                 data: %{tool: "android_sdk", path: sdk_dir, platform: :android}
               )
             end
@@ -1010,17 +1044,17 @@ defmodule DalaDev.Doctor do
                "rsync is included with macOS — if missing: brew install rsync"}
 
             _ ->
-              {"required by the iOS build toolchain", "Install Xcode command-line tools: xcode-select --install"}
+              {"required by the iOS build toolchain",
+               "Install Xcode command-line tools: xcode-select --install"}
           end
 
-        Diagnostic.error(id, "#{cmd} — #{detail}", remediation: [fix],
+        Diagnostic.error(id, "#{cmd} — #{detail}",
+          remediation: [fix],
           data: %{tool: cmd, platform: :ios}
         )
 
       found ->
-        Diagnostic.ok(id, "#{cmd} — #{found}",
-          data: %{tool: cmd, path: found, platform: :ios}
-        )
+        Diagnostic.ok(id, "#{cmd} — #{found}", data: %{tool: cmd, path: found, platform: :ios})
     end
   end
 
@@ -1090,7 +1124,9 @@ defmodule DalaDev.Doctor do
 
         {:ok, cfg} ->
           [
-            Diagnostic.ok("doctor.project.dala_exs", "dala.exs — found", data: %{file: dala_exs_path}),
+            Diagnostic.ok("doctor.project.dala_exs", "dala.exs — found",
+              data: %{file: dala_exs_path}
+            ),
             check_cfg_path(ctx, cfg, :dala_dir, "path to the dala library repo", [
               "Run:  mix dala.install",
               "or add to dala.exs: config :dala_dev, dala_dir: \"/path/to/dala\""
@@ -1129,7 +1165,10 @@ defmodule DalaDev.Doctor do
 
   defp normalize_loaded_config({:ok, config}) when is_list(config) do
     cfg = Keyword.get(config, :dala_dev, [])
-    if Keyword.keyword?(cfg), do: {:ok, cfg}, else: {:error, "config :dala_dev must be a keyword list"}
+
+    if Keyword.keyword?(cfg),
+      do: {:ok, cfg},
+      else: {:error, "config :dala_dev must be a keyword list"}
   end
 
   defp normalize_loaded_config({:ok, other}),
@@ -1219,21 +1258,30 @@ defmodule DalaDev.Doctor do
 
     case File.read(file) do
       {:error, :enoent} ->
-        Diagnostic.ok("doctor.project.tool_versions", ".tool-versions — not declared (using active toolchain)")
+        Diagnostic.ok(
+          "doctor.project.tool_versions",
+          ".tool-versions — not declared (using active toolchain)"
+        )
 
       {:error, reason} ->
         Diagnostic.error(
           "doctor.project.tool_versions",
           ".tool-versions could not be read: #{format_fs_reason(reason)}",
           detail: file,
-          remediation: ["Make .tool-versions readable (chmod 644 .tool-versions) or remove it to use the active toolchain."],
+          remediation: [
+            "Make .tool-versions readable (chmod 644 .tool-versions) or remove it to use the active toolchain."
+          ],
           data: %{file: file}
         )
 
       {:ok, content} ->
         expectations = parse_tool_versions(content)
         mismatches = tool_version_mismatches(expectations)
-        active = %{elixir: System.version(), otp: :erlang.system_info(:otp_release) |> to_string()}
+
+        active = %{
+          elixir: System.version(),
+          otp: :erlang.system_info(:otp_release) |> to_string()
+        }
 
         if mismatches == [] do
           summary =
@@ -1262,7 +1310,11 @@ defmodule DalaDev.Doctor do
               "Install or select the declared toolchain: mise install (or asdf install)",
               "Or update .tool-versions to match the active Elixir/OTP versions."
             ],
-            data: %{expectations: expectations, active: active, mismatches: Enum.map(mismatches, &elem(&1, 0))}
+            data: %{
+              expectations: expectations,
+              active: active,
+              mismatches: Enum.map(mismatches, &elem(&1, 0))
+            }
           )
         end
     end
@@ -1316,8 +1368,11 @@ defmodule DalaDev.Doctor do
 
     otp_mismatches =
       case expectations["erlang"] do
-        nil -> []
-        raw -> compare_expectation("erlang", raw, :erlang.system_info(:otp_release) |> to_string())
+        nil ->
+          []
+
+        raw ->
+          compare_expectation("erlang", raw, :erlang.system_info(:otp_release) |> to_string())
       end
 
     elixir_mismatches ++ otp_mismatches
@@ -1379,11 +1434,151 @@ defmodule DalaDev.Doctor do
 
   defp check_build(ctx) do
     if File.exists?(path(ctx, "mix.exs")) do
-      check_deps_fetched(ctx) ++ check_compiled(ctx)
+      check_deps_fetched(ctx) ++
+        check_compiled(ctx) ++
+        check_android_native_readiness(ctx) ++
+        check_ios_native_readiness(ctx)
     else
       []
     end
   end
+
+  defp check_android_native_readiness(ctx) do
+    if File.dir?(path(ctx, "android")) do
+      [check_android_rust_readiness(ctx)]
+    else
+      []
+    end
+  end
+
+  defp check_android_rust_readiness(ctx) do
+    dala_dir =
+      case load_dala_config(ctx, path(ctx, "dala.exs")) do
+        {:ok, cfg} -> cfg[:dala_dir]
+        _ -> nil
+      end
+
+    opts = [project_dir: ctx.cwd]
+
+    case DalaDev.NativeBuild.AndroidRust.readiness(dala_dir, opts) do
+      :ok ->
+        Diagnostic.ok(
+          "doctor.build.android_rust",
+          "Android Rust libraries — present for required ABIs",
+          data: %{platform: :android}
+        )
+
+      {:error, issue} ->
+        Diagnostic.error(
+          "doctor.build.android_rust",
+          issue[:message] || "Android Rust native build prerequisite is missing",
+          detail: issue[:detail] || issue[:path],
+          remediation: issue[:remediation] || ["Run `mix dala.doctor --section Build`."],
+          data: %{
+            platform: :android,
+            kind: issue[:kind],
+            abi: issue[:abi],
+            rust_target: issue[:target],
+            path: issue[:path]
+          }
+        )
+    end
+  rescue
+    e ->
+      Diagnostic.warn(
+        "doctor.build.android_rust",
+        "Android Rust readiness check could not be completed",
+        detail: Exception.message(e),
+        remediation: [
+          "Run `mix dala.build --android` to verify Android native build prerequisites."
+        ],
+        data: %{platform: :android}
+      )
+  end
+
+  defp check_ios_native_readiness(ctx) do
+    has_ios? = File.exists?(path(ctx, "ios/build.sh"))
+    physical_configured? = physical_ios_configured?(ctx)
+
+    cond do
+      not macos?() ->
+        []
+
+      has_ios? or physical_configured? ->
+        []
+        |> maybe_add_ios_scaffold_check(ctx, has_ios?)
+        |> maybe_add_ios_physical_signing_check(ctx, physical_configured?)
+
+      true ->
+        []
+    end
+  end
+
+  defp maybe_add_ios_scaffold_check(acc, ctx, has_ios?) do
+    cond do
+      has_ios? ->
+        acc ++
+          [
+            Diagnostic.ok(
+              "doctor.build.ios_scaffold",
+              "iOS build scaffold — ios/build.sh present", data: %{platform: :ios})
+          ]
+
+      File.dir?(path(ctx, "ios")) ->
+        acc ++
+          [
+            Diagnostic.warn(
+              "doctor.build.ios_scaffold",
+              "iOS scaffold exists but ios/build.sh is missing",
+              detail: path(ctx, "ios/build.sh"),
+              remediation: ["Run `mix dala.install` to regenerate iOS scaffold files."],
+              data: %{platform: :ios}
+            )
+          ]
+
+      true ->
+        acc
+    end
+  end
+
+  defp maybe_add_ios_physical_signing_check(acc, ctx, true) do
+    case load_dala_config(ctx, path(ctx, "dala.exs")) do
+      {:ok, cfg} ->
+        missing =
+          [:ios_team_id, :ios_sign_identity, :ios_profile_uuid]
+          |> Enum.filter(fn key -> cfg[key] in [nil, ""] end)
+
+        cond do
+          missing != [] ->
+            acc ++
+              [
+                Diagnostic.error(
+                  "doctor.build.ios_signing",
+                  "iOS physical signing configuration is incomplete",
+                  detail: "Missing: #{Enum.map_join(missing, ", ", &to_string/1)}",
+                  remediation: [
+                    "Set ios_team_id, ios_sign_identity, and ios_profile_uuid in dala.exs.",
+                    "Run `mix dala.provision` to inspect or provision iOS signing assets."
+                  ],
+                  data: %{platform: :ios, missing: Enum.map(missing, &to_string/1)}
+                )
+              ]
+
+          true ->
+            acc ++
+              [
+                Diagnostic.ok(
+                  "doctor.build.ios_signing",
+                  "iOS physical signing configuration — present", data: %{platform: :ios})
+              ]
+        end
+
+      _ ->
+        acc
+    end
+  end
+
+  defp maybe_add_ios_physical_signing_check(acc, _ctx, false), do: acc
 
   defp check_deps_fetched(ctx) do
     lock_path = path(ctx, "mix.lock")
@@ -1562,7 +1757,13 @@ defmodule DalaDev.Doctor do
   # ── OTP cache checks ─────────────────────────────────────────────────────────
 
   defp check_otp_cache(ctx) do
-    android = check_otp_dir("Android", OtpDownloader.android_otp_dir(), "doctor.otp_cache.android", :android)
+    android =
+      check_otp_dir(
+        "Android",
+        OtpDownloader.android_otp_dir(),
+        "doctor.otp_cache.android",
+        :android
+      )
 
     android_arm32 =
       (fn ->
@@ -1577,7 +1778,14 @@ defmodule DalaDev.Doctor do
 
     ios =
       if macos?() do
-        sim = check_otp_dir("iOS simulator", OtpDownloader.ios_sim_otp_dir(), "doctor.otp_cache.ios_sim", :ios_sim)
+        sim =
+          check_otp_dir(
+            "iOS simulator",
+            OtpDownloader.ios_sim_otp_dir(),
+            "doctor.otp_cache.ios_sim",
+            :ios_sim
+          )
+
         device_dir = OtpDownloader.ios_device_otp_dir()
 
         device_checks =

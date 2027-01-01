@@ -1,0 +1,124 @@
+defmodule Mix.Tasks.Dala.BuildTaskTest do
+  use ExUnit.Case, async: false
+
+  import ExUnit.CaptureIO
+
+  alias DalaDev.Diagnostic
+  alias DalaDev.NativeBuild.{Report, Result}
+
+  setup do
+    prev = Application.get_env(:dala_dev, :build_task_hooks)
+    prev_quiet = DalaDev.Output.quiet?()
+    prev_json = DalaDev.Output.json?()
+    prev_verbose = DalaDev.Output.verbose?()
+
+    on_exit(fn ->
+      if prev == nil do
+        Application.delete_env(:dala_dev, :build_task_hooks)
+      else
+        Application.put_env(:dala_dev, :build_task_hooks, prev)
+      end
+
+      DalaDev.Output.configure(quiet: prev_quiet, json: prev_json, verbose: prev_verbose)
+    end)
+
+    :ok
+  end
+
+  test "emits JSON build report and passes build-only options" do
+    Application.put_env(:dala_dev, :build_task_hooks, %{
+      preflight: fn _platforms -> [] end,
+      build: fn args ->
+        send(self(), {:build_args, args})
+
+        Report.new([
+          Result.new(
+            :android,
+            :debug,
+            :ok,
+            :complete,
+            Diagnostic.ok("build.android.artifact.ok", "Android debug APK built",
+              data: %{artifact: "/tmp/app-debug.apk"}
+            )
+          )
+        ])
+      end
+    })
+
+    output =
+      capture_io(fn ->
+        Mix.Tasks.Dala.Build.run(["--android", "--json"])
+      end)
+
+    assert_received {:build_args, args}
+    assert args.platforms == [:android]
+    assert args.explicit_platforms == [:android]
+    refute args.opts[:release]
+
+    decoded = Jason.decode!(output)
+    assert decoded["ok"] == true
+    assert decoded["build"]["status"] == "ok"
+    assert [%{"platform" => "android", "status" => "ok"}] = decoded["build"]["results"]
+  end
+
+  test "preflight error returns JSON failure and raises" do
+    Application.put_env(:dala_dev, :build_task_hooks, %{
+      preflight: fn _platforms ->
+        [Diagnostic.error("doctor.tools.adb", "adb missing", remediation: ["install adb"])]
+      end,
+      build: fn _args -> flunk("build must not run when preflight fails") end
+    })
+
+    {output, err} =
+      capture_io_with_error(fn ->
+        Mix.Tasks.Dala.Build.run(["--android", "--json"])
+      end)
+
+    decoded = Jason.decode!(output)
+    assert decoded["ok"] == false
+    assert decoded["exit_code"] == 1
+    assert Enum.any?(decoded["diagnostics"], &(&1["id"] == "doctor.tools.adb"))
+    assert err =~ "Native build preflight failed"
+  end
+
+  test "--quiet suppresses non-error human output" do
+    Application.put_env(:dala_dev, :build_task_hooks, %{
+      preflight: fn _platforms -> [] end,
+      build: fn _args ->
+        Report.new([
+          Result.new(
+            :android,
+            :debug,
+            :ok,
+            :complete,
+            Diagnostic.ok("build.android.artifact.ok", "Android debug APK built")
+          )
+        ])
+      end
+    })
+
+    output =
+      capture_io(fn ->
+        Mix.Tasks.Dala.Build.run(["--android", "--quiet"])
+      end)
+
+    refute output =~ "==>"
+    refute output =~ "Building native artifacts"
+  end
+
+  defp capture_io_with_error(fun) do
+    output =
+      capture_io(fn ->
+        try do
+          fun.()
+          send(self(), {:error, nil})
+        rescue
+          e in Mix.Error -> send(self(), {:error, Exception.message(e)})
+        end
+      end)
+
+    receive do
+      {:error, err} -> {output, err}
+    end
+  end
+end

@@ -49,6 +49,7 @@ Compact index of `mix dala.*` commands. For full flags/options, run `mix help <t
 
 | Command | Purpose | Example / notes |
 | --- | --- | --- |
+| `mix dala.build` | Build native artifacts (no device install/BEAM push). | `mix dala.build --android`; `--ios --device <udid>`; `--release`; `--json/--quiet/--verbose` |
 | `mix dala.release` | Build signed iOS `.ipa`. | `mix dala.release` |
 | `mix dala.publish` | Upload iOS build to App Store Connect/TestFlight. | `mix dala.publish` |
 | `mix dala.release.android` | Build signed Android `.aab`. | `mix dala.release.android` |
@@ -78,7 +79,7 @@ Native build failures (`mix dala.deploy --native`, release tasks) report per-pla
 
 ## Diagnostics, output modes, and exit codes
 
-`mix dala.doctor`, `mix dala.deploy`, and `mix dala.connect` share one reporting contract:
+`mix dala.doctor`, `mix dala.build`, `mix dala.deploy`, and `mix dala.connect` share one reporting contract:
 
 | Flag | Effect |
 | --- | --- |

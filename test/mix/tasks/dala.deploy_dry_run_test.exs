@@ -35,4 +35,25 @@ defmodule Mix.Tasks.Dala.DeployDryRunTest do
       refute output =~ "==>"
     end
   end
+
+  test "dry-run json includes staged native plan" do
+    Application.put_env(:dala_dev, :deploy_task_hooks, %{
+      preflight: fn _platforms, _native -> [] end,
+      discover_devices: fn _platforms, _device -> [] end
+    })
+
+    on_exit(fn -> Application.delete_env(:dala_dev, :deploy_task_hooks) end)
+
+    output =
+      capture_io(fn ->
+        Mix.Tasks.Dala.Deploy.run(["--dry-run", "--native", "--android", "--json"])
+      end)
+
+    decoded = Jason.decode!(output)
+    assert decoded["dry_run"] == true
+    assert decoded["native_build_plan"]["enabled"] == true
+    assert Enum.any?(decoded["stages"], &(&1["name"] == "build"))
+    assert Enum.any?(decoded["stages"], &(&1["name"] == "install"))
+    assert Enum.any?(decoded["stages"], &(&1["name"] == "deploy"))
+  end
 end

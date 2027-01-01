@@ -11,5 +11,7 @@ defmodule DalaDev.Build.Ios.ScriptTest do
     assert script =~ "DALA_IOS_DEVICE_OTP_ROOT"
     assert script =~ "DALA_APP_NAME"
     assert script =~ "crypto shim"
+    assert script =~ "DALA_IOS_SKIP_INSTALL"
+    assert script =~ "Skipping device install"
   end
 end

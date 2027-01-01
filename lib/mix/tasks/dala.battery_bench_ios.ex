@@ -71,7 +71,7 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
     * `--device UDID`     — device UDID (auto-detected if one device connected)
     * `--wifi-ip IP`      — phone's WiFi IPv4 (recommended; bypasses auto-discovery)
     * `--no-beam`         — baseline: build without starting the BEAM at all
-    * `--no-keep-alive`   — skip the silent-audio background keep-alive call
+    * `--no-keep-alive`   — accepted for compatibility (no-op; Dala does not use silent-audio keep-alive)
     * `--preset NAME`     — named BEAM flag preset (Xcode-build path only)
     * `--flags "..."`     — arbitrary BEAM VM flags (Xcode-build path only)
     * `--no-build`        — skip Xcode build and install; benchmark current install
@@ -266,14 +266,11 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
       # surface the IP so the next run can short-circuit straight to it.
       hint_wifi_ip(node, opts[:wifi_ip])
 
-      if opts[:no_keep_alive] do
-        DalaDev.Output.info(
-          "(skipping background keep-alive — iOS will suspend the app when locked)"
-        )
-      else
-        DalaDev.Output.step("Starting background keep-alive (silent audio session)...")
-        :rpc.call(node, :dala_nif, :background_keep_alive, [], 5000)
-      end
+      DalaDev.Output.info(
+        "Background keep-alive: Dala does not use a silent-audio session. " <>
+          "Keep the device awake/unlocked for this benchmark unless the app " <>
+          "provides a legitimate app-owned iOS background mode."
+      )
     else
       DalaDev.Output.warn("(BEAM not reachable — will use ideviceinfo only, screen must stay on)")
       hint_wifi_ip_on_failure(opts[:wifi_ip])
@@ -292,7 +289,7 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
           bundle_id: pkg,
           device_id: device_id,
           hw_udid: hw_udid,
-          require_keep_alive: opts[:no_keep_alive] != true
+          require_keep_alive: false
         )
 
       DalaDev.Output.info(Preflight.pretty(preflight_results))

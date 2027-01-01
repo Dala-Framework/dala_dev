@@ -91,7 +91,12 @@ defmodule DalaDev.DoctorCase do
 
     if Keyword.get(opts, :android, true) do
       File.mkdir_p!(Path.join(tmp, "android"))
-      File.write!(Path.join(tmp, "android/local.properties"), "sdk.dir=#{Path.join(tmp, "sdk")}\n")
+
+      File.write!(
+        Path.join(tmp, "android/local.properties"),
+        "sdk.dir=#{Path.join(tmp, "sdk")}\n"
+      )
+
       gradlew = Path.join(tmp, "android/gradlew")
 
       case Keyword.get(opts, :gradlew, :executable) do
@@ -146,6 +151,25 @@ defmodule DalaDev.DoctorCase do
 
     for cache <- Keyword.get(opts, :otp_caches, [:android, :ios_sim]) do
       write_otp_cache(cache)
+    end
+
+    if Keyword.get(opts, :android_rust_libs, true) do
+      for target <- ["aarch64-linux-android", "armv7-linux-androideabi"] do
+        path =
+          Path.join([
+            tmp,
+            "android",
+            "jni",
+            "rust",
+            "target",
+            target,
+            "release",
+            "libdala_beam.a"
+          ])
+
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, "ok")
+      end
     end
 
     :ok

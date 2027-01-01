@@ -57,6 +57,7 @@ defmodule DalaDev.NativeBuild do
       project_dir: project_dir,
       cfg: cfg,
       device_id: device_id,
+      install?: Keyword.get(opts, :install, true),
       explicit_platforms: explicit_platforms,
       exec: Keyword.get(opts, :exec),
       log_dir: Keyword.get(opts, :log_dir),
@@ -134,14 +135,21 @@ defmodule DalaDev.NativeBuild do
 
     cond do
       not has_scaffold? and explicit? ->
-        error_result(:android, android_target(release), :config, "build.android.missing_scaffold",
+        error_result(
+          :android,
+          android_target(release),
+          :config,
+          "build.android.missing_scaffold",
           "Android project scaffold was not found",
           detail: "Expected an `android/` directory in #{project_dir}.",
           remediation: ["Run `mix dala.install` to generate the Android project scaffold."]
         )
 
       not has_scaffold? ->
-        skipped_result(:android, android_target(release), "build.android.skipped",
+        skipped_result(
+          :android,
+          android_target(release),
+          "build.android.skipped",
           "Android build skipped: android/ scaffold not found",
           remediation: ["Run `mix dala.install` to generate the Android project scaffold."]
         )
@@ -151,7 +159,11 @@ defmodule DalaDev.NativeBuild do
 
       not available? ->
         warn_skipped_android(project_dir)
-        skipped_result(:android, android_target(release), "build.android.skipped",
+
+        skipped_result(
+          :android,
+          android_target(release),
+          "build.android.skipped",
           "Android build skipped: toolchain not available",
           detail: android_toolchain_detail(project_dir),
           remediation: android_toolchain_remediation(project_dir)
@@ -172,23 +184,72 @@ defmodule DalaDev.NativeBuild do
     Output.info("  Building Android APK (debug)...")
     bundle_id = cfg[:bundle_id] || DalaDev.Config.bundle_id()
     apk = Path.join(ctx.project_dir, "android/app/build/outputs/apk/debug/app-debug.apk")
+    install? = Map.get(ctx, :install?, true)
 
     with {:ok, otp_arm64} <- ensure_otp(ctx, :android, "arm64-v8a"),
          {:ok, otp_arm32} <- ensure_otp(ctx, :android, "armeabi-v7a"),
          :ok <- ensure_jni_libs(otp_arm64, "arm64-v8a", ctx.project_dir),
          :ok <- ensure_jni_libs(otp_arm32, "armeabi-v7a", ctx.project_dir),
+         :ok <- ensure_android_rust_libs(ctx, :debug),
          :ok <- ensure_launcher_icons(ctx, :debug),
-         {:ok, gradle_diag} <- gradle_assemble(ctx),
-         {:ok, install_devices} <- adb_install_all(apk, bundle_id, device_id, ctx),
-         :ok <- maybe_push_otp_release_android(ctx, bundle_id, cfg[:elixir_lib], otp_arm64, otp_arm32, device_id, install_devices) do
-      Result.new(:android, :debug, :ok, :complete,
-        Diagnostic.ok("build.android.ok", "Android debug build completed",
-          detail: "APK installed and OTP pushed where installation succeeded.",
-          data: %{platform: "android", target: "debug", stage: "complete"}
-        ),
-        diagnostics: [gradle_diag],
-        devices: install_devices
-      )
+         {:ok, gradle_diag} <- gradle_assemble(ctx) do
+      if install? do
+        with {:ok, install_devices} <-
+               adb_install_all(apk, bundle_id, device_id, ctx),
+             :ok <-
+               maybe_push_otp_release_android(
+                 ctx,
+                 bundle_id,
+                 cfg[:elixir_lib],
+                 otp_arm64,
+                 otp_arm32,
+                 device_id,
+                 install_devices
+               ) do
+          Result.new(
+            :android,
+            :debug,
+            :ok,
+            :complete,
+            Diagnostic.ok("build.android.ok", "Android debug build completed",
+              detail: "APK installed and OTP pushed where installation succeeded.",
+              data: %{platform: "android", target: "debug", stage: "complete", artifact: apk}
+            ),
+            diagnostics: [gradle_diag],
+            devices: install_devices
+          )
+        else
+          {:error, %Result{} = result} -> result
+          {:error, reason} -> build_error_result(:android, :debug, :install, reason)
+        end
+      else
+        size =
+          case File.stat(apk) do
+            {:ok, %{size: size}} -> size
+            _ -> nil
+          end
+
+        detail =
+          if is_integer(size),
+            do: "APK: #{apk} (#{format_size(size)})",
+            else: "APK: #{apk}"
+
+        Result.new(
+          :android,
+          :debug,
+          :ok,
+          :complete,
+          Diagnostic.ok("build.android.artifact.ok", "Android debug APK built",
+            detail: detail,
+            data: %{
+              platform: "android",
+              target: "debug",
+              stage: "complete",
+              artifact: apk,
+              bytes: size
+            }
+          ), diagnostics: [gradle_diag])
+      end
     else
       {:error, %Result{} = result} -> result
       {:error, reason} -> build_error_result(:android, :debug, :build, reason)
@@ -203,6 +264,7 @@ defmodule DalaDev.NativeBuild do
          {:ok, otp_arm32} <- ensure_otp(ctx, :android, "armeabi-v7a"),
          :ok <- ensure_jni_libs(otp_arm64, "arm64-v8a", ctx.project_dir),
          :ok <- ensure_jni_libs(otp_arm32, "armeabi-v7a", ctx.project_dir),
+         :ok <- ensure_android_rust_libs(ctx, :release),
          :ok <- ensure_launcher_icons(ctx, :release),
          {:ok, gradle_diag} <- gradle_bundle_release(ctx) do
       if File.exists?(aab) do
@@ -210,15 +272,27 @@ defmodule DalaDev.NativeBuild do
         Output.info("  AAB: #{aab}")
         Output.info("  Size: #{format_size(size)}")
 
-        Result.new(:android, :release, :ok, :complete,
+        Result.new(
+          :android,
+          :release,
+          :ok,
+          :complete,
           Diagnostic.ok("build.android.release.ok", "Android release bundle completed",
             detail: "AAB: #{aab} (#{format_size(size)})",
-            data: %{platform: "android", target: "release", stage: "complete", artifact: aab, bytes: size}
-          ),
-          diagnostics: [gradle_diag]
-        )
+            data: %{
+              platform: "android",
+              target: "release",
+              stage: "complete",
+              artifact: aab,
+              bytes: size
+            }
+          ), diagnostics: [gradle_diag])
       else
-        error_result(:android, :release, :gradle, "build.android.release.missing_artifact",
+        error_result(
+          :android,
+          :release,
+          :gradle,
+          "build.android.release.missing_artifact",
           "Android release build finished but AAB was not found",
           detail: "Expected artifact at #{aab}.",
           remediation: ["Inspect the Gradle log and rerun `mix dala.release.android`."]
@@ -253,6 +327,77 @@ defmodule DalaDev.NativeBuild do
     :ok
   rescue
     e -> {:error, Exception.message(e)}
+  end
+
+  defp ensure_android_rust_libs(ctx, target) do
+    dala_dir = ctx.cfg[:dala_dir]
+
+    rust_opts =
+      [
+        exec: ctx.exec,
+        log_dir: ctx.log_dir,
+        project_dir: ctx.project_dir
+      ]
+      |> Keyword.merge(Keyword.take(ctx.opts, [:cargo, :rustup, :ndk_home, :sdk_dir]))
+
+    result =
+      case Keyword.get(ctx.opts, :android_rust_ensure) do
+        fun when is_function(fun, 1) -> fun.(dala_dir)
+        _ -> DalaDev.NativeBuild.AndroidRust.ensure(dala_dir, rust_opts)
+      end
+
+    case result do
+      :ok ->
+        :ok
+
+      {:error, issue} ->
+        stage = if issue[:kind] == :rust_build_failed, do: :rust_build, else: :rust_preflight
+
+        library =
+          if is_binary(issue[:path]), do: Path.basename(issue[:path]), else: "libdala_beam.a"
+
+        summary =
+          if issue[:kind] == :rust_build_failed do
+            issue[:message]
+          else
+            abi = if is_binary(issue[:abi]), do: " (#{issue[:abi]})", else: ""
+            "Missing Dala Android Rust library #{library}#{abi}"
+          end
+
+        detail =
+          cond do
+            is_binary(issue[:detail]) and issue[:detail] != "" ->
+              issue[:detail] <>
+                if(is_binary(issue[:path]), do: "\nExpected artifact: #{issue[:path]}", else: "")
+
+            is_binary(issue[:path]) ->
+              "#{issue[:message]}\nExpected artifact: #{issue[:path]}"
+
+            true ->
+              issue[:message]
+          end
+
+        {:error,
+         error_result(
+           :android,
+           target,
+           stage,
+           "build.android.rust_libs",
+           summary,
+           detail: detail,
+           remediation: issue[:remediation] || [],
+           log_path: issue[:log_path],
+           data: %{
+             cause: to_string(issue[:kind]),
+             abi: issue[:abi],
+             rust_target: issue[:target],
+             path: issue[:path],
+             excerpt: issue[:excerpt],
+             command: issue[:command],
+             exit_code: issue[:exit_code]
+           }
+         )}
+    end
   end
 
   defp ensure_launcher_icons(ctx, target) do
@@ -307,14 +452,18 @@ defmodule DalaDev.NativeBuild do
     android_dir = Path.join(ctx.project_dir, "android")
     gradlew = Path.join(android_dir, "gradlew")
 
-    if Keyword.get(ctx.opts, :clear_gradle_locks, is_nil(ctx.exec)), do: clear_stale_gradle_locks()
+    if Keyword.get(ctx.opts, :clear_gradle_locks, is_nil(ctx.exec)),
+      do: clear_stale_gradle_locks()
 
     cond do
       not File.exists?(gradlew) ->
         diag =
           Diagnostic.error("build.android.gradle", "Gradle wrapper not found",
             detail: "Expected gradlew at #{gradlew}.",
-            remediation: ["Run `mix dala.install` to generate/regenerate the Android project.", "Rerun: (cd android && ./gradlew #{task})"],
+            remediation: [
+              "Run `mix dala.install` to generate/regenerate the Android project.",
+              "Rerun: (cd android && ./gradlew #{task})"
+            ],
             data: %{platform: "android", stage: "gradle", task: task}
           )
 
@@ -370,7 +519,10 @@ defmodule DalaDev.NativeBuild do
                 )
             )
 
-          {:error, Result.new(:android, target_for_task(task), :error, :gradle, diag, log_path: result.log_path)}
+          {:error,
+           Result.new(:android, target_for_task(task), :error, :gradle, diag,
+             log_path: result.log_path
+           )}
         end
     end
   end
@@ -462,10 +614,21 @@ defmodule DalaDev.NativeBuild do
 
         if serials == [] do
           {:error,
-           error_result(:android, :debug, :install, "build.android.install.no_devices",
+           error_result(
+             :android,
+             :debug,
+             :install,
+             "build.android.install.no_devices",
              "No Android devices available for APK install",
-             detail: if(device_id, do: "No connected adb device matched #{device_id}.", else: "No connected adb devices were reported by `adb devices`."),
-             remediation: ["Connect a device or start an emulator, then rerun the build.", "Run `mix dala.devices` to confirm device visibility."]
+             detail:
+               if(device_id,
+                 do: "No connected adb device matched #{device_id}.",
+                 else: "No connected adb devices were reported by `adb devices`."
+               ),
+             remediation: [
+               "Connect a device or start an emulator, then rerun the build.",
+               "Run `mix dala.devices` to confirm device visibility."
+             ]
            )}
         else
           devices =
@@ -495,12 +658,15 @@ defmodule DalaDev.NativeBuild do
                 Diagnostic.error("build.android.install.partial", summary,
                   detail:
                     Enum.map_join(failed, "; ", fn d -> "#{d.serial}: #{d.diagnostic.summary}" end),
-                  remediation:
-                    [
-                      "Fix the device install issue and rerun `mix dala.deploy --native --android`.",
-                      "Run `adb devices -l` and confirm the target device is authorized."
-                    ],
-                  data: %{platform: "android", stage: "install", failed: Enum.map(failed, & &1.serial)}
+                  remediation: [
+                    "Fix the device install issue and rerun `mix dala.deploy --native --android`.",
+                    "Run `adb devices -l` and confirm the target device is authorized."
+                  ],
+                  data: %{
+                    platform: "android",
+                    stage: "install",
+                    failed: Enum.map(failed, & &1.serial)
+                  }
                 )
 
               {:error,
@@ -517,10 +683,17 @@ defmodule DalaDev.NativeBuild do
 
       {out, _} ->
         {:error,
-         error_result(:android, :debug, :install, "build.android.install.adb_devices",
+         error_result(
+           :android,
+           :debug,
+           :install,
+           "build.android.install.adb_devices",
            "Failed to list Android devices via adb",
            detail: String.trim(out),
-           remediation: ["Ensure `adb` is installed and on PATH.", "Run `adb devices` manually to inspect the failure."]
+           remediation: [
+             "Ensure `adb` is installed and on PATH.",
+             "Run `adb devices` manually to inspect the failure."
+           ]
          )}
     end
   end
@@ -541,28 +714,42 @@ defmodule DalaDev.NativeBuild do
         |> Enum.find(&String.contains?(&1, "INSTALL_FAILED"))
         |> Kernel.||(String.trim(output))
 
-      detail = if is_binary(reason_line) and reason_line != "", do: String.trim(reason_line), else: "adb install exited #{install_rc}"
+      detail =
+        if is_binary(reason_line) and reason_line != "",
+          do: String.trim(reason_line),
+          else: "adb install exited #{install_rc}"
 
       classified =
-        FailureClassifier.classify(:android, :install, %Evidence.Result{
-          command: "adb",
-          args: ["-s", serial, "install", apk],
-          display: "adb -s #{serial} install #{apk}",
-          exit_code: install_rc,
-          ok: false,
-          output: output,
-          excerpt: Evidence.bounded_tail(output),
-          log_path: nil,
-          error: :exit_status,
-          duration_ms: 0,
-          stage: :install
-        }, %{label: "APK install", device: serial, rerun: "adb -s #{serial} install #{apk}"})
+        FailureClassifier.classify(
+          :android,
+          :install,
+          %Evidence.Result{
+            command: "adb",
+            args: ["-s", serial, "install", apk],
+            display: "adb -s #{serial} install #{apk}",
+            exit_code: install_rc,
+            ok: false,
+            output: output,
+            excerpt: Evidence.bounded_tail(output),
+            log_path: nil,
+            error: :exit_status,
+            duration_ms: 0,
+            stage: :install
+          },
+          %{label: "APK install", device: serial, rerun: "adb -s #{serial} install #{apk}"}
+        )
 
       diag =
         Diagnostic.error("build.android.install", "APK install failed on #{serial}",
           detail: detail,
           remediation: classified.remediation,
-          data: %{platform: "android", stage: "install", device: serial, exit_code: install_rc, excerpt: Evidence.bounded_tail(output)}
+          data: %{
+            platform: "android",
+            stage: "install",
+            device: serial,
+            exit_code: install_rc,
+            excerpt: Evidence.bounded_tail(output)
+          }
         )
 
       Output.warn("  ⚠  #{serial}: APK install failed — #{detail}")
@@ -590,8 +777,11 @@ defmodule DalaDev.NativeBuild do
 
     rooted? =
       case adb.(["root"]) do
-        {out, 0} -> String.contains?(out, "restarting") or String.contains?(out, "already running as root")
-        _ -> false
+        {out, 0} ->
+          String.contains?(out, "restarting") or String.contains?(out, "already running as root")
+
+        _ ->
+          false
       end
 
     if rooted? do
@@ -613,12 +803,24 @@ defmodule DalaDev.NativeBuild do
     end
   end
 
-  defp maybe_push_otp_release_android(ctx, bundle_id, elixir_lib, otp_arm64, otp_arm32, _device_id, install_devices) do
+  defp maybe_push_otp_release_android(
+         ctx,
+         bundle_id,
+         elixir_lib,
+         otp_arm64,
+         otp_arm32,
+         _device_id,
+         install_devices
+       ) do
     ok_serials = install_devices |> Enum.filter(&(&1.status == :ok)) |> Enum.map(& &1.serial)
 
     if ok_serials == [] do
       {:error,
-       error_result(:android, :debug, :otp_push, "build.android.otp_push.no_successful_installs",
+       error_result(
+         :android,
+         :debug,
+         :otp_push,
+         "build.android.otp_push.no_successful_installs",
          "OTP push skipped because no APK install succeeded",
          remediation: ["Fix APK installation failures first, then rerun the build."]
        )}
@@ -766,7 +968,11 @@ defmodule DalaDev.NativeBuild do
         ctx
       )
 
-      run_shell_cmd("cp", ["-r", "#{elixir_lib}/eex/ebin/.", Path.join(otp_tmp, "lib/eex/ebin")], ctx)
+      run_shell_cmd(
+        "cp",
+        ["-r", "#{elixir_lib}/eex/ebin/.", Path.join(otp_tmp, "lib/eex/ebin")],
+        ctx
+      )
 
       case run_shell_cmd("tar", ["cf", stage_local, "-C", tmp, "otp"], ctx,
              env: [{"COPYFILE_DISABLE", "1"}]
@@ -849,20 +1055,45 @@ defmodule DalaDev.NativeBuild do
           [ios_toolchain_error(:simulator, ctx.project_dir)]
         else
           warn_skipped_ios()
-          [skipped_result(:ios, :simulator, "build.ios.skipped", "iOS build skipped: Xcode command-line tools not available",
-            remediation: ios_toolchain_remediation())]
+
+          [
+            skipped_result(
+              :ios,
+              :simulator,
+              "build.ios.skipped",
+              "iOS build skipped: Xcode command-line tools not available",
+              remediation: ios_toolchain_remediation()
+            )
+          ]
         end
 
       explicit? and not has_ios_scaffold?(ctx.project_dir) and is_nil(physical_udid) ->
-        [error_result(:ios, :simulator, :config, "build.ios.missing_scaffold",
-          "iOS project scaffold was not found",
-          detail: "Expected ios/build.sh in #{ctx.project_dir} for simulator builds, or a connected physical device for device builds.",
-          remediation: ["Run `mix dala.install` to generate the iOS project scaffold.", "Install Xcode command-line tools if you intended an iOS build."]
-        )]
+        [
+          error_result(
+            :ios,
+            :simulator,
+            :config,
+            "build.ios.missing_scaffold",
+            "iOS project scaffold was not found",
+            detail:
+              "Expected ios/build.sh in #{ctx.project_dir} for simulator builds, or a connected physical device for device builds.",
+            remediation: [
+              "Run `mix dala.install` to generate the iOS project scaffold.",
+              "Install Xcode command-line tools if you intended an iOS build."
+            ]
+          )
+        ]
 
       not has_ios_scaffold?(ctx.project_dir) and is_nil(physical_udid) ->
-        [skipped_result(:ios, :simulator, "build.ios.skipped", "iOS build skipped: ios/build.sh not found",
-          remediation: ["Run `mix dala.install` to generate the iOS project scaffold."])]
+        [
+          skipped_result(
+            :ios,
+            :simulator,
+            "build.ios.skipped",
+            "iOS build skipped: ios/build.sh not found",
+            remediation: ["Run `mix dala.install` to generate the iOS project scaffold."]
+          )
+        ]
 
       true ->
         []
@@ -883,6 +1114,9 @@ defmodule DalaDev.NativeBuild do
         {"DALA_IOS_OTP_ROOT", otp_root}
       ]
 
+      env =
+        env ++ if(Map.get(ctx, :install?, true), do: [], else: [{"DALA_BUILD_ONLY", "1"}])
+
       result =
         Evidence.run("bash", ["ios/build.sh"],
           env: env,
@@ -897,21 +1131,38 @@ defmodule DalaDev.NativeBuild do
       maybe_print_output(result, ctx.opts)
 
       if result.ok do
-        Result.new(:ios, :simulator, :ok, :complete,
+        Result.new(
+          :ios,
+          :simulator,
+          :ok,
+          :complete,
           Diagnostic.ok("build.ios.simulator.ok", "iOS simulator build completed",
             data: %{platform: "ios", target: "simulator", stage: "complete"}
-          ),
-          log_path: result.log_path
-        )
+          ), log_path: result.log_path)
       else
-        classified = FailureClassifier.classify(:ios, :build_script, result, %{label: "iOS simulator build (ios/build.sh)", rerun: "(cd ios && bash build.sh)"})
+        classified =
+          FailureClassifier.classify(:ios, :build_script, result, %{
+            label: "iOS simulator build (ios/build.sh)",
+            rerun: "(cd ios && bash build.sh)"
+          })
 
         diag =
           Diagnostic.error("build.ios.simulator", classified.summary,
             detail: classified.detail,
             remediation: classified.remediation,
             log_path: result.log_path,
-            data: Map.merge(%{platform: "ios", target: "simulator", stage: "build_script", command: result.display, exit_code: result.exit_code, excerpt: result.excerpt}, classified.data)
+            data:
+              Map.merge(
+                %{
+                  platform: "ios",
+                  target: "simulator",
+                  stage: "build_script",
+                  command: result.display,
+                  exit_code: result.exit_code,
+                  excerpt: result.excerpt
+                },
+                classified.data
+              )
           )
 
         Result.new(:ios, :simulator, :error, :build_script, diag, log_path: result.log_path)
@@ -924,7 +1175,10 @@ defmodule DalaDev.NativeBuild do
 
   # Physical iOS: compile for device SDK, bundle OTP, sign, install via devicectl.
   defp build_ios_physical(%{cfg: cfg} = ctx, udid) do
-    Output.info("  Building iOS app for physical device #{udid}...")
+    install? = Map.get(ctx, :install?, true)
+    udid_arg = udid || ""
+    target_label = if install?, do: "device #{udid}", else: "device (build-only)"
+    Output.info("  Building iOS app for physical #{target_label}...")
 
     with {:ok, cfg} <- check_device_signing_config(cfg),
          {:ok, otp_root} <- ensure_otp(ctx, :ios_device, nil) do
@@ -933,10 +1187,14 @@ defmodule DalaDev.NativeBuild do
       File.write!(script_path, script)
       File.chmod!(script_path, 0o755)
 
-      env = build_device_env(cfg, otp_root)
+      env =
+        build_device_env(cfg, otp_root) ++
+          if(install?, do: [], else: [{"DALA_IOS_SKIP_INSTALL", "1"}])
+
+      args = if install?, do: [script_path, udid], else: [script_path, udid_arg]
 
       result =
-        Evidence.run("bash", [script_path, udid],
+        Evidence.run("bash", args,
           env: env,
           cd: ctx.project_dir,
           stderr_to_stdout: true,
@@ -949,32 +1207,79 @@ defmodule DalaDev.NativeBuild do
       maybe_print_output(result, ctx.opts)
 
       if result.ok do
-        Result.new(:ios, :physical, :ok, :complete,
+        detail =
+          if install?,
+            do: "Installed to device #{udid}.",
+            else: "Signed .app artifact built (device install skipped)."
+
+        Result.new(
+          :ios,
+          :physical,
+          :ok,
+          :complete,
           Diagnostic.ok("build.ios.device.ok", "iOS physical device build completed",
-            detail: "Installed to device #{udid}.",
-            data: %{platform: "ios", target: "physical", stage: "complete", device: udid}
-          ),
-          log_path: result.log_path
-        )
+            detail: detail,
+            data: %{
+              platform: "ios",
+              target: "physical",
+              stage: "complete",
+              device: udid,
+              install: install?
+            }
+          ), log_path: result.log_path)
       else
-        classified = FailureClassifier.classify(:ios, :build_script, result, %{label: "iOS device build (ios/build_device.sh)", rerun: "(cd ios && bash build_device.sh #{udid})"})
+        rerun =
+          if install?,
+            do: "(cd ios && bash build_device.sh #{udid})",
+            else: "(cd ios && DALA_IOS_SKIP_INSTALL=1 bash build_device.sh)"
+
+        classified =
+          FailureClassifier.classify(:ios, :build_script, result, %{
+            label: "iOS device build (ios/build_device.sh)",
+            rerun: rerun
+          })
 
         diag =
           Diagnostic.error("build.ios.device", classified.summary,
             detail: classified.detail,
             remediation: classified.remediation,
             log_path: result.log_path,
-            data: Map.merge(%{platform: "ios", target: "physical", stage: "build_script", command: result.display, exit_code: result.exit_code, excerpt: result.excerpt, device: udid}, classified.data)
+            data:
+              Map.merge(
+                %{
+                  platform: "ios",
+                  target: "physical",
+                  stage: "build_script",
+                  command: result.display,
+                  exit_code: result.exit_code,
+                  excerpt: result.excerpt,
+                  device: udid,
+                  install: install?
+                },
+                classified.data
+              )
           )
 
         Result.new(:ios, :physical, :error, :build_script, diag, log_path: result.log_path)
       end
     else
-      {:error, %Result{} = r} -> r
+      {:error, %Result{} = r} ->
+        r
+
       {:error, reason} when is_binary(reason) ->
         # Signing/config errors are actionable config-stage errors.
-        error_result(:ios, :physical, :signing, "build.ios.signing", "iOS signing/configuration failed", detail: reason, remediation: extract_remediation_lines(reason))
-      {:error, reason} -> build_error_result(:ios, :physical, :config, reason)
+        error_result(
+          :ios,
+          :physical,
+          :signing,
+          "build.ios.signing",
+          "iOS signing/configuration failed",
+          detail: reason,
+          remediation: extract_remediation_lines(reason)
+        )
+
+      {:error, reason} ->
+        build_error_result(:ios, :physical, :config, reason)
     end
   end
 
@@ -1168,11 +1473,15 @@ defmodule DalaDev.NativeBuild do
   end
 
   defp maybe_auto_select_equivalent_profiles(candidates, bundle_id) do
-    app_ids = candidates |> Enum.map(fn {_u, app_id, _team, _path, _mtime} -> app_id end) |> Enum.uniq()
-    teams = candidates |> Enum.map(fn {_u, _app_id, team, _path, _mtime} -> team end) |> Enum.uniq()
+    app_ids =
+      candidates |> Enum.map(fn {_u, app_id, _team, _path, _mtime} -> app_id end) |> Enum.uniq()
+
+    teams =
+      candidates |> Enum.map(fn {_u, _app_id, team, _path, _mtime} -> team end) |> Enum.uniq()
 
     if length(app_ids) == 1 and length(teams) == 1 do
-      {selected_uuid, _app_id, selected_team, _path, _mtime} = selected =
+      {selected_uuid, _app_id, selected_team, _path, _mtime} =
+        selected =
         candidates
         |> Enum.sort_by(fn {u, _app_id, _team, _path, mtime} -> {mtime, u} end, :desc)
         |> hd()
@@ -1428,7 +1737,11 @@ defmodule DalaDev.NativeBuild do
   defp android_toolchain_error(target, project_dir) do
     detail = android_toolchain_detail(project_dir)
 
-    error_result(:android, target, :config, "build.android.toolchain_missing",
+    error_result(
+      :android,
+      target,
+      :config,
+      "build.android.toolchain_missing",
       "Android build requested but toolchain is unavailable",
       detail: detail,
       remediation: android_toolchain_remediation(project_dir)
@@ -1437,27 +1750,45 @@ defmodule DalaDev.NativeBuild do
 
   defp android_toolchain_detail(project_dir) do
     cond do
-      not adb_available?() -> "`adb` was not found on PATH."
-      not File.exists?(Path.join([project_dir, "android", "local.properties"])) -> "android/local.properties is missing."
-      true -> "android/local.properties is missing a valid `sdk.dir`."
+      not adb_available?() ->
+        "`adb` was not found on PATH."
+
+      not File.exists?(Path.join([project_dir, "android", "local.properties"])) ->
+        "android/local.properties is missing."
+
+      true ->
+        "android/local.properties is missing a valid `sdk.dir`."
     end
   end
 
   defp android_toolchain_remediation(project_dir) do
     cond do
       not adb_available?() ->
-        ["Install Android platform-tools and ensure `adb` is on PATH.", "Run `mix dala.doctor --section Tools`."]
+        [
+          "Install Android platform-tools and ensure `adb` is on PATH.",
+          "Run `mix dala.doctor --section Tools`."
+        ]
 
       not File.exists?(Path.join([project_dir, "android", "local.properties"])) ->
-        ["Run `mix dala.install` to generate android/local.properties.", "Or set ANDROID_HOME/ANDROID_SDK_ROOT and rerun `mix dala.install`."]
+        [
+          "Run `mix dala.install` to generate android/local.properties.",
+          "Or set ANDROID_HOME/ANDROID_SDK_ROOT and rerun `mix dala.install`."
+        ]
 
       true ->
-        ["Set `sdk.dir` in android/local.properties or export ANDROID_HOME.", "Run `mix dala.doctor --section Tools`."]
+        [
+          "Set `sdk.dir` in android/local.properties or export ANDROID_HOME.",
+          "Run `mix dala.doctor --section Tools`."
+        ]
     end
   end
 
   defp ios_toolchain_error(target, _project_dir) do
-    error_result(:ios, target, :config, "build.ios.toolchain_missing",
+    error_result(
+      :ios,
+      target,
+      :config,
+      "build.ios.toolchain_missing",
       "iOS build requested but Xcode command-line tools are unavailable",
       detail: if(macos?(), do: "`xcrun` was not found.", else: "iOS builds require macOS."),
       remediation: ios_toolchain_remediation()
@@ -1466,7 +1797,10 @@ defmodule DalaDev.NativeBuild do
 
   defp ios_toolchain_remediation do
     if macos?() do
-      ["Install Xcode command-line tools (`xcode-select --install`).", "Run `mix dala.doctor --section Tools`."]
+      [
+        "Install Xcode command-line tools (`xcode-select --install`).",
+        "Run `mix dala.doctor --section Tools`."
+      ]
     else
       ["Run the iOS build on macOS with Xcode installed."]
     end
@@ -1522,7 +1856,12 @@ defmodule DalaDev.NativeBuild do
           end
 
         {:error,
-         error_result(platform, target, :otp, "build.#{platform}.otp", "Failed to prepare OTP runtime",
+         error_result(
+           platform,
+           target,
+           :otp,
+           "build.#{platform}.otp",
+           "Failed to prepare OTP runtime",
            detail: message,
            remediation: remediation
          )}
@@ -1574,21 +1913,39 @@ defmodule DalaDev.NativeBuild do
   defp error_result(platform, target, stage, id, summary, opts) do
     detail = Keyword.get(opts, :detail)
     remediation = Keyword.get(opts, :remediation, [])
-    data = Keyword.get(opts, :data, %{}) |> Map.merge(%{platform: platform, target: target, stage: stage})
+
+    data =
+      Keyword.get(opts, :data, %{})
+      |> Map.merge(%{platform: platform, target: target, stage: stage})
+
     log_path = Keyword.get(opts, :log_path)
 
-    Result.new(platform, target, :error, stage,
-      Diagnostic.error(id, summary, detail: detail, remediation: remediation, log_path: log_path, data: data),
-      log_path: log_path
-    )
+    Result.new(
+      platform,
+      target,
+      :error,
+      stage,
+      Diagnostic.error(id, summary,
+        detail: detail,
+        remediation: remediation,
+        log_path: log_path,
+        data: data
+      ), log_path: log_path)
   end
 
   defp skipped_result(platform, target, id, summary, opts) do
     detail = Keyword.get(opts, :detail)
     remediation = Keyword.get(opts, :remediation, [])
-    data = Keyword.get(opts, :data, %{}) |> Map.merge(%{platform: platform, target: target, stage: :config, skipped: true})
 
-    Result.new(platform, target, :skipped, :config,
+    data =
+      Keyword.get(opts, :data, %{})
+      |> Map.merge(%{platform: platform, target: target, stage: :config, skipped: true})
+
+    Result.new(
+      platform,
+      target,
+      :skipped,
+      :config,
       Diagnostic.warn(id, summary, detail: detail, remediation: remediation, data: data)
     )
   end
@@ -1602,17 +1959,27 @@ defmodule DalaDev.NativeBuild do
     )
   end
 
-  defp normalize_reason(platform, stage, %Result{} = result), do: {"build.#{platform}.#{stage}", result.diagnostic.summary, result.diagnostic.detail, result.diagnostic.remediation || []}
+  defp normalize_reason(platform, stage, %Result{} = result),
+    do:
+      {"build.#{platform}.#{stage}", result.diagnostic.summary, result.diagnostic.detail,
+       result.diagnostic.remediation || []}
+
   defp normalize_reason(platform, stage, reason) when is_binary(reason) do
     {"build.#{platform}.#{stage}", reason, nil, default_remediation(platform, stage, reason)}
   end
+
   defp normalize_reason(platform, stage, reason) do
     msg = inspect(reason)
-    {"build.#{platform}.#{stage}", "Native build failed", msg, default_remediation(platform, stage, msg)}
+
+    {"build.#{platform}.#{stage}", "Native build failed", msg,
+     default_remediation(platform, stage, msg)}
   end
 
   defp default_remediation(_platform, _stage, reason) when is_binary(reason) do
-    ["Run `mix dala.doctor --section Build` to check the local build environment.", "Fix the reported issue and rerun `mix dala.deploy --native`."]
+    [
+      "Run `mix dala.doctor --section Build` to check the local build environment.",
+      "Fix the reported issue and rerun `mix dala.deploy --native`."
+    ]
   end
 
   defp extract_remediation_lines(reason) when is_binary(reason) do
@@ -1634,7 +2001,10 @@ defmodule DalaDev.NativeBuild do
       %Result{status: :error, diagnostic: diag} ->
         Output.error("  ✗ #{diag.summary}")
         if is_binary(diag.detail) and diag.detail != "", do: Output.info("    #{diag.detail}")
-        if is_binary(diag.log_path) and diag.log_path != "", do: Output.info("    Log: #{diag.log_path}")
+
+        if is_binary(diag.log_path) and diag.log_path != "",
+          do: Output.info("    Log: #{diag.log_path}")
+
         Enum.each(List.wrap(diag.remediation), fn fix -> Output.hint(fix) end)
     end)
   end
@@ -1649,6 +2019,7 @@ defmodule DalaDev.NativeBuild do
       true -> :ok
     end
   end
+
   defp maybe_print_output(_, _), do: :ok
 
   defp first_log_path(devices) do
