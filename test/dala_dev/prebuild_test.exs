@@ -83,6 +83,31 @@ defmodule DalaDev.PrebuildTest do
     assert [%{status: :skipped, platform: :android}] = report.items
   end
 
+  test "loads dala_dir from dala.exs when not passed explicitly" do
+    project_dir = tmp_project!(android?: true)
+    dala_dir = fake_dala_with_android_libs!(project_dir, ["arm64-v8a"])
+
+    File.write!(Path.join(project_dir, "dala.exs"), """
+    import Config
+    config :dala_dev, dala_dir: #{inspect(dala_dir)}
+    """)
+
+    ensure = fn got_dir, _opts ->
+      assert got_dir == dala_dir
+      :ok
+    end
+
+    assert {:ok, report} =
+             Prebuild.run(
+               project_dir: project_dir,
+               platforms: [:android],
+               android_abis: ["arm64-v8a"],
+               android_ensure: ensure
+             )
+
+    assert report.status == :noop
+  end
+
   defp tmp_project!(opts) do
     dir = Path.join(System.tmp_dir!(), "dala_prebuild_#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)

@@ -14,6 +14,7 @@ defmodule Mix.Tasks.Dala.Prebuild do
 
     * `--android`   — prebuild Android native artifacts only
     * `--ios`       — select iOS (currently no native prebuild providers)
+    * `--abis`      — comma-separated Android ABIs to prebuild (default: arm64-v8a,armeabi-v7a; supported: arm64-v8a,armeabi-v7a,x86_64,x86)
     * `--quiet`     — suppress non-essential output
     * `--verbose`   — verbose output
     * `--json`      — emit machine-readable JSON summary
@@ -22,12 +23,13 @@ defmodule Mix.Tasks.Dala.Prebuild do
 
       mix dala.prebuild
       mix dala.prebuild --android
+      mix dala.prebuild --android --abis arm64-v8a,x86_64
       mix dala.prebuild --android --json
   """
 
   alias DalaDev.Prebuild
 
-  @switches [android: :boolean, ios: :boolean, quiet: :boolean, verbose: :boolean, json: :boolean]
+  @switches [android: :boolean, ios: :boolean, quiet: :boolean, verbose: :boolean, json: :boolean, abis: :string]
 
   @impl Mix.Task
   def run(args) do
@@ -36,10 +38,11 @@ defmodule Mix.Tasks.Dala.Prebuild do
 
     platforms = resolve_platforms(opts)
     project_dir = File.cwd!()
+    prebuild_opts = build_prebuild_opts(opts)
 
     {status, report} =
       DalaDev.Output.timed("Prebuilding native artifacts", fn ->
-        run_prebuild(project_dir, platforms)
+        run_prebuild(project_dir, platforms, prebuild_opts)
       end)
 
     payload = report_payload(report)
@@ -63,13 +66,29 @@ defmodule Mix.Tasks.Dala.Prebuild do
     end
   end
 
-  defp run_prebuild(project_dir, platforms) do
+  defp run_prebuild(project_dir, platforms, prebuild_opts) do
     hook = Application.get_env(:dala_dev, :prebuild_task_hooks, %{})[:run]
 
     cond do
       is_function(hook, 2) -> hook.(project_dir, platforms)
       is_function(hook, 1) -> hook.(platforms)
-      true -> Prebuild.run(project_dir: project_dir, platforms: platforms)
+      true -> Prebuild.run([project_dir: project_dir, platforms: platforms] ++ prebuild_opts)
+    end
+  end
+
+  defp build_prebuild_opts(opts) do
+    case opts[:abis] do
+      nil ->
+        []
+
+      abis when is_binary(abis) ->
+        parsed =
+          abis
+          |> String.split(",", trim: true)
+          |> Enum.map(&String.trim/1)
+          |> Enum.reject(&(&1 == ""))
+
+        [android_abis: parsed]
     end
   end
 

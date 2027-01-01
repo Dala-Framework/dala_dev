@@ -160,10 +160,9 @@ defmodule DalaDev.Prebuild do
   end
 
   defp load_dala_dir(project_dir) do
-    case Config.load_dala_config_from(project_dir) do
-      {:ok, cfg} -> cfg[:dala_dir]
-      _ -> nil
-    end
+    project_dir
+    |> Config.load_dala_config_from()
+    |> Keyword.get(:dala_dir)
   end
 
   defp present_detail(dala_dir, abis) when is_binary(dala_dir) do

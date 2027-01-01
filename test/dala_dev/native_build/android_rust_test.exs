@@ -6,7 +6,9 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
   test "maps supported Android ABIs to Rust targets" do
     assert AndroidRust.abi_to_rust_target("arm64-v8a") == "aarch64-linux-android"
     assert AndroidRust.abi_to_rust_target("armeabi-v7a") == "armv7-linux-androideabi"
-    assert AndroidRust.abi_to_rust_target("x86_64") == nil
+    assert AndroidRust.abi_to_rust_target("x86_64") == "x86_64-linux-android"
+    assert AndroidRust.abi_to_rust_target("x86") == "i686-linux-android"
+    assert AndroidRust.abi_to_rust_target("mips") == nil
   end
 
   test "resolves expected lib path under dala_dir" do
@@ -156,6 +158,42 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
     assert File.exists?(AndroidRust.lib_path(dala_dir, "arm64-v8a"))
   end
 
+  test "builds armv7 target using the NDK armv7a clang linker prefix" do
+    root = tmp_dir()
+    dala_dir = make_dala_rust_project(root, [], create_libs: false)
+    ndk_home = fake_ndk(root)
+    linker = ndk_linker(ndk_home, "armv7-linux-androideabi")
+
+    exec = fn
+      "rustup", ["target", "list", "--installed"], _opts ->
+        {"armv7-linux-androideabi\n", 0}
+
+      "/usr/bin/cargo", ["build", "--release", "--target", "armv7-linux-androideabi"], opts ->
+        lib = AndroidRust.lib_path(dala_dir, "armeabi-v7a")
+        File.mkdir_p!(Path.dirname(lib))
+        File.write!(lib, "built")
+
+        assert opts[:cd] == AndroidRust.rust_source_dir(dala_dir)
+        env = Map.new(opts[:env])
+        # Rust target triple uses armv7-..., but the NDK linker binary is armv7a-...
+        assert env["CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER"] == linker
+        assert linker =~ "armv7a-linux-androideabi24-clang"
+        {"ok", 0}
+    end
+
+    assert :ok ==
+             AndroidRust.ensure(dala_dir,
+               abis: ["armeabi-v7a"],
+               cargo: "/usr/bin/cargo",
+               rustup: "rustup",
+               ndk_home: ndk_home,
+               exec: exec,
+               log_dir: Path.join(root, "logs")
+             )
+
+    assert File.exists?(AndroidRust.lib_path(dala_dir, "armeabi-v7a"))
+  end
+
   test "returns actionable error when cargo build fails" do
     root = tmp_dir()
     dala_dir = make_dala_rust_project(root, [], create_libs: false)
@@ -208,11 +246,13 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
     ndk_home = Path.join(root, "ndk/27.0.0")
     host = ndk_host()
 
-    for target <- ["aarch64-linux-android", "armv7-linux-androideabi"] do
+    # NDK uses armv7a-... prefix for the 32-bit ARM clang tool, which differs
+    # from the Rust target triple (armv7-linux-androideabi).
+    for prefix <- ["aarch64-linux-android", "armv7a-linux-androideabi"] do
       bin_dir = Path.join([ndk_home, "toolchains", "llvm", "prebuilt", host, "bin"])
       File.mkdir_p!(bin_dir)
       # use versioned linker name like real NDK
-      name = "#{target}24-clang"
+      name = "#{prefix}24-clang"
       path = Path.join(bin_dir, name)
       File.write!(path, "")
       File.chmod!(path, 0o755)
@@ -223,7 +263,14 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
 
   defp ndk_linker(ndk_home, target) do
     host = ndk_host()
-    Path.join([ndk_home, "toolchains", "llvm", "prebuilt", host, "bin", "#{target}24-clang"])
+
+    prefix =
+      case target do
+        "armv7-linux-androideabi" -> "armv7a-linux-androideabi"
+        other -> other
+      end
+
+    Path.join([ndk_home, "toolchains", "llvm", "prebuilt", host, "bin", "#{prefix}24-clang"])
   end
 
   defp ndk_host do

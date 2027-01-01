@@ -3,11 +3,15 @@ defmodule DalaDev.NativeBuild.AndroidRust do
 
   alias DalaDev.{Evidence, Output}
 
+  # Default ABIs required for device builds. x86/x86_64 are supported via --abis
+  # (e.g. for emulator targets) but not required by default.
   @required_abis ["arm64-v8a", "armeabi-v7a"]
 
   @abi_targets %{
     "arm64-v8a" => "aarch64-linux-android",
-    "armeabi-v7a" => "armv7-linux-androideabi"
+    "armeabi-v7a" => "armv7-linux-androideabi",
+    "x86_64" => "x86_64-linux-android",
+    "x86" => "i686-linux-android"
   }
 
   @type issue :: %{
@@ -494,9 +498,14 @@ defmodule DalaDev.NativeBuild.AndroidRust do
     end
   end
 
+  # NDK clang binary prefix differs from the Rust target triple for 32-bit ARM.
+  defp ndk_clang_prefix("armv7-linux-androideabi"), do: "armv7a-linux-androideabi"
+  defp ndk_clang_prefix(target), do: target
+
   defp resolve_ndk_linker(ndk_home, host, target) do
     bin_dir = Path.join([ndk_home, "toolchains", "llvm", "prebuilt", host, "bin"])
-    exact = Path.join(bin_dir, "#{target}-clang")
+    prefix = ndk_clang_prefix(target)
+    exact = Path.join(bin_dir, "#{prefix}-clang")
 
     cond do
       File.exists?(exact) ->
@@ -505,7 +514,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
       File.dir?(bin_dir) ->
         bin_dir
         |> File.ls!()
-        |> Enum.filter(&Regex.match?(~r/^#{Regex.escape(target)}\d+-clang$/, &1))
+        |> Enum.filter(&Regex.match?(~r/^#{Regex.escape(prefix)}\d+-clang$/, &1))
         |> Enum.sort_by(&linker_api_level/1)
         |> List.first()
         |> case do
@@ -518,7 +527,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
                path: nil,
                message: "Android NDK linker not found for #{target}",
                remediation: [
-                 "Install a complete Android NDK and ensure it contains a #{target}<api>-clang linker.",
+                 "Install a complete Android NDK and ensure it contains a #{prefix}<api>-clang linker.",
                  "Set ANDROID_NDK_HOME to a valid NDK path, then rerun `mix dala.deploy --native --android`."
                ],
                detail: "Looked in: #{bin_dir}"
