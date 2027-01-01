@@ -248,7 +248,9 @@ defmodule DalaDev.NativeBuild do
               artifact: apk,
               bytes: size
             }
-          ), diagnostics: [gradle_diag])
+          ),
+          diagnostics: [gradle_diag]
+        )
       end
     else
       {:error, %Result{} = result} -> result
@@ -286,7 +288,9 @@ defmodule DalaDev.NativeBuild do
               artifact: aab,
               bytes: size
             }
-          ), diagnostics: [gradle_diag])
+          ),
+          diagnostics: [gradle_diag]
+        )
       else
         error_result(
           :android,
@@ -1138,7 +1142,9 @@ defmodule DalaDev.NativeBuild do
           :complete,
           Diagnostic.ok("build.ios.simulator.ok", "iOS simulator build completed",
             data: %{platform: "ios", target: "simulator", stage: "complete"}
-          ), log_path: result.log_path)
+          ),
+          log_path: result.log_path
+        )
       else
         classified =
           FailureClassifier.classify(:ios, :build_script, result, %{
@@ -1226,7 +1232,9 @@ defmodule DalaDev.NativeBuild do
               device: udid,
               install: install?
             }
-          ), log_path: result.log_path)
+          ),
+          log_path: result.log_path
+        )
       else
         rerun =
           if install?,
@@ -1277,9 +1285,6 @@ defmodule DalaDev.NativeBuild do
           detail: reason,
           remediation: extract_remediation_lines(reason)
         )
-
-      {:error, reason} ->
-        build_error_result(:ios, :physical, :config, reason)
     end
   end
 
@@ -1930,7 +1935,9 @@ defmodule DalaDev.NativeBuild do
         remediation: remediation,
         log_path: log_path,
         data: data
-      ), log_path: log_path)
+      ),
+      log_path: log_path
+    )
   end
 
   defp skipped_result(platform, target, id, summary, opts) do

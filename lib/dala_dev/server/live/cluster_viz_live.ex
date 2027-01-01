@@ -289,10 +289,8 @@ if Code.ensure_loaded?(Phoenix.LiveView) do
     end
 
     defp fetch_flow(socket) do
-      case ClusterViz.liveview_flow() do
-        {:ok, data} -> assign(socket, :flow, data)
-        _ -> assign(socket, :error, "Flow: unknown error")
-      end
+      {:ok, data} = ClusterViz.liveview_flow()
+      assign(socket, :flow, data)
     end
 
     defp format_bytes(nil), do: "N/A"

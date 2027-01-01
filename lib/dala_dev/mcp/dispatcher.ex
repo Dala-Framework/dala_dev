@@ -16,7 +16,8 @@ defmodule DalaDev.MCP.Dispatcher do
   def call(name, args, opts) when is_binary(name) and is_map(args) do
     case Registry.fetch(name) do
       nil ->
-        {:error, Result.error("Unknown tool: #{name}", id: "mcp.tool.unknown", data: %{tool: name})}
+        {:error,
+         Result.error("Unknown tool: #{name}", id: "mcp.tool.unknown", data: %{tool: name})}
 
       %Tool{} = tool ->
         invoke(tool, args, opts)
@@ -43,9 +44,15 @@ defmodule DalaDev.MCP.Dispatcher do
   defp invoke(tool, args, _opts), do: do_invoke(tool, args)
 
   defp do_invoke(%Tool{mode: :job} = tool, args) do
-    case Jobs.start(fn -> run_handler(tool, args) end, tool: tool.name, meta: %{command: tool.command}) do
-      {:ok, job} -> {:ok, Result.job(job)}
-      {:error, reason} -> {:error, Result.error(reason, id: "mcp.job.start_failed", data: %{tool: tool.name})}
+    case Jobs.start(fn -> run_handler(tool, args) end,
+           tool: tool.name,
+           meta: %{command: tool.command}
+         ) do
+      {:ok, job} ->
+        {:ok, Result.job(job)}
+
+      {:error, reason} ->
+        {:error, Result.error(reason, id: "mcp.job.start_failed", data: %{tool: tool.name})}
     end
   end
 
@@ -62,7 +69,11 @@ defmodule DalaDev.MCP.Dispatcher do
     handler.(args)
   rescue
     e ->
-      {:error, Result.error(Exception.message(e), id: "mcp.tool.exception", data: %{exception: e.__struct__ |> inspect()})}
+      {:error,
+       Result.error(Exception.message(e),
+         id: "mcp.tool.exception",
+         data: %{exception: e.__struct__ |> inspect()}
+       )}
   catch
     kind, reason ->
       {:error, Result.error(Exception.format(kind, reason, __STACKTRACE__), id: "mcp.tool.crash")}
@@ -71,7 +82,6 @@ defmodule DalaDev.MCP.Dispatcher do
   defp normalize_error(%{"ok" => false} = err), do: err
   defp normalize_error(%{ok: false} = err), do: Result.normalize(err)
   defp normalize_error(other) when is_map(other), do: Result.error(inspect(other), data: other)
-  defp normalize_error(other), do: Result.error(other)
 
   defp requires_confirm?(%Tool{name: "dala_cache"}, args) do
     action = Map.get(args, "action", "show")
@@ -87,7 +97,6 @@ defmodule DalaDev.MCP.Dispatcher do
   end
 
   defp requires_confirm?(%Tool{safety: :confirm}, _args), do: true
-  defp requires_confirm?(_tool, _args), do: false
 
   defp confirmed?(args) do
     truthy?(Map.get(args, "confirm") || Map.get(args, :confirm))

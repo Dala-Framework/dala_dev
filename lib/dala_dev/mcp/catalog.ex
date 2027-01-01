@@ -13,463 +13,959 @@ defmodule DalaDev.MCP.Catalog do
   @spec command_tools() :: [Tool.t()]
   def command_tools do
     [
-      tool("dala_devices", "List connected Android and iOS devices.", "devices", :sync, :normal, %{
-        type: "object",
-        properties: %{},
-        additionalProperties: false
-      }, &cmd_devices/1),
-      tool("dala_deploy", "Build and deploy BEAMs (and optionally native binaries) to connected devices.", "deploy", :job, :normal, %{
-        type: "object",
-        properties: %{
-          native: %{type: "boolean", description: "Build native binaries before pushing BEAMs"},
-          restart: %{type: "boolean", description: "Restart app after deploy (default true)"},
-          android: %{type: "boolean"},
-          ios: %{type: "boolean"},
-          device: %{type: "string", description: "Target device ID"},
-          all: %{type: "boolean", description: "Target all connected devices"},
-          ios_profile_uuid: %{type: "string"},
-          schedulers: %{type: "integer"},
-          beam_flags: %{type: "string"},
-          dry_run: %{type: "boolean"}
+      tool(
+        "dala_devices",
+        "List connected Android and iOS devices.",
+        "devices",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{},
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_deploy/1),
-      tool("dala_push", "Hot-push changed BEAM modules to running devices via Erlang distribution.", "push", :job, :normal, %{
-        type: "object",
-        properties: %{
-          device: %{type: "string"},
-          all: %{type: "boolean"},
-          android: %{type: "boolean"},
-          ios: %{type: "boolean"},
-          dry_run: %{type: "boolean"}
+        &cmd_devices/1
+      ),
+      tool(
+        "dala_deploy",
+        "Build and deploy BEAMs (and optionally native binaries) to connected devices.",
+        "deploy",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            native: %{type: "boolean", description: "Build native binaries before pushing BEAMs"},
+            restart: %{type: "boolean", description: "Restart app after deploy (default true)"},
+            android: %{type: "boolean"},
+            ios: %{type: "boolean"},
+            device: %{type: "string", description: "Target device ID"},
+            all: %{type: "boolean", description: "Target all connected devices"},
+            ios_profile_uuid: %{type: "string"},
+            schedulers: %{type: "integer"},
+            beam_flags: %{type: "string"},
+            dry_run: %{type: "boolean"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_push/1),
-      tool("dala_connect", "Discover devices, tunnel, restart/connect runtime nodes, and return connection results (no interactive IEx).", "connect", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          device: %{type: "string"},
-          timeout: %{type: "integer", description: "Seconds to wait per node (default 25)"},
-          name: %{type: "string", description: "Local node name"},
-          cookie: %{type: "string", description: "Erlang cookie"}
+        &cmd_deploy/1
+      ),
+      tool(
+        "dala_push",
+        "Hot-push changed BEAM modules to running devices via Erlang distribution.",
+        "push",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            device: %{type: "string"},
+            all: %{type: "boolean"},
+            android: %{type: "boolean"},
+            ios: %{type: "boolean"},
+            dry_run: %{type: "boolean"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_connect/1),
-      tool("dala_watch", "Start watch mode to auto-push changed BEAMs on file save.", "watch", :job, :normal, %{
-        type: "object",
-        properties: %{
-          device: %{type: "string"},
-          all: %{type: "boolean"}
+        &cmd_push/1
+      ),
+      tool(
+        "dala_connect",
+        "Discover devices, tunnel, restart/connect runtime nodes, and return connection results (no interactive IEx).",
+        "connect",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            device: %{type: "string"},
+            timeout: %{type: "integer", description: "Seconds to wait per node (default 25)"},
+            name: %{type: "string", description: "Local node name"},
+            cookie: %{type: "string", description: "Erlang cookie"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_watch/1),
-      tool("dala_watch_stop", "Stop a running watch session.", "watch_stop", :sync, :normal, %{
-        type: "object",
-        properties: %{},
-        additionalProperties: false
-      }, &cmd_watch_stop/1),
-      tool("dala_emulators", "List/manage/launch emulators and simulators.", "emulators", :job, :normal, %{
-        type: "object",
-        properties: %{
-          action: %{type: "string", description: "list|start|stop|status (default list)"},
-          platform: %{type: "string", description: "android|ios"},
-          name: %{type: "string", description: "Emulator/simulator name or id"},
-          recipe: %{type: "string"},
-          emulator_args: %{type: "string"}
+        &cmd_connect/1
+      ),
+      tool(
+        "dala_watch",
+        "Start watch mode to auto-push changed BEAMs on file save.",
+        "watch",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            device: %{type: "string"},
+            all: %{type: "boolean"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_emulators/1),
-      tool("dala_screen", "Capture screenshots, record video, or manage screenshot baselines on devices.", "screen", :job, :normal, %{
-        type: "object",
-        properties: %{
-          action: %{type: "string", description: "screenshot|record|baseline|compare (default screenshot)"},
-          device: %{type: "string"},
-          output: %{type: "string"},
-          baseline: %{type: "string"},
-          compare: %{type: "string"},
-          duration: %{type: "integer"}
+        &cmd_watch/1
+      ),
+      tool(
+        "dala_watch_stop",
+        "Stop a running watch session.",
+        "watch_stop",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{},
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_screen/1),
-      tool("dala_logs", "Collect or stream logs from devices/cluster nodes.", "logs", :job, :normal, %{
-        type: "object",
-        properties: %{
-          device: %{type: "string"},
-          platform: %{type: "string"},
-          follow: %{type: "boolean"},
-          lines: %{type: "integer"},
-          filter: %{type: "string"}
+        &cmd_watch_stop/1
+      ),
+      tool(
+        "dala_emulators",
+        "List/manage/launch emulators and simulators.",
+        "emulators",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            action: %{type: "string", description: "list|start|stop|status (default list)"},
+            platform: %{type: "string", description: "android|ios"},
+            name: %{type: "string", description: "Emulator/simulator name or id"},
+            recipe: %{type: "string"},
+            emulator_args: %{type: "string"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_logs/1),
-      tool("dala_debug", "Run remote debug inspection actions against a Dala node.", "debug", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          node: %{type: "string", description: "Target node name"},
-          device: %{type: "string"},
-          action: %{type: "string", description: "info|processes|memory|supervision|eval|trace"},
-          expression: %{type: "string"},
-          module: %{type: "string"},
-          function: %{type: "string"},
-          args: %{type: "array", items: %{}},
-          timeout_ms: %{type: "integer"}
+        &cmd_emulators/1
+      ),
+      tool(
+        "dala_screen",
+        "Capture screenshots, record video, or manage screenshot baselines on devices.",
+        "screen",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            action: %{
+              type: "string",
+              description: "screenshot|record|baseline|compare (default screenshot)"
+            },
+            device: %{type: "string"},
+            output: %{type: "string"},
+            baseline: %{type: "string"},
+            compare: %{type: "string"},
+            duration: %{type: "integer"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_debug/1),
-      tool("dala_observer", "Start or query web observer for remote node monitoring.", "observer", :job, :normal, %{
-        type: "object",
-        properties: %{
-          node: %{type: "string"},
-          action: %{type: "string", description: "start|status|system|processes|ets"}
+        &cmd_screen/1
+      ),
+      tool(
+        "dala_logs",
+        "Collect or stream logs from devices/cluster nodes.",
+        "logs",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            device: %{type: "string"},
+            platform: %{type: "string"},
+            follow: %{type: "boolean"},
+            lines: %{type: "integer"},
+            filter: %{type: "string"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_observer/1),
-      tool("dala_trace", "Run distributed tracing for Dala clusters.", "trace", :job, :normal, %{
-        type: "object",
-        properties: %{
-          node: %{type: "string"},
-          module: %{type: "string"},
-          function: %{type: "string"},
-          duration: %{type: "integer"},
-          max_events: %{type: "integer"}
+        &cmd_logs/1
+      ),
+      tool(
+        "dala_debug",
+        "Run remote debug inspection actions against a Dala node.",
+        "debug",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            node: %{type: "string", description: "Target node name"},
+            device: %{type: "string"},
+            action: %{type: "string", description: "info|processes|memory|supervision|eval|trace"},
+            expression: %{type: "string"},
+            module: %{type: "string"},
+            function: %{type: "string"},
+            args: %{type: "array", items: %{}},
+            timeout_ms: %{type: "integer"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_trace/1),
-      tool("dala_bench", "Run performance benchmarks on Dala nodes.", "bench", :job, :normal, %{
-        type: "object",
-        properties: %{
-          node: %{type: "string"},
-          device: %{type: "string"},
-          profile: %{type: "string"},
-          duration: %{type: "integer"}
+        &cmd_debug/1
+      ),
+      tool(
+        "dala_observer",
+        "Start or query web observer for remote node monitoring.",
+        "observer",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            node: %{type: "string"},
+            action: %{type: "string", description: "start|status|system|processes|ets"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_bench/1),
-      tool("dala_shell", "Run a command inside the app sandbox on a device, or return shell command info.", "shell", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          device: %{type: "string"},
-          exec: %{type: "string", description: "One-shot command to run in app sandbox"},
-          platform: %{type: "string"}
+        &cmd_observer/1
+      ),
+      tool(
+        "dala_trace",
+        "Run distributed tracing for Dala clusters.",
+        "trace",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            node: %{type: "string"},
+            module: %{type: "string"},
+            function: %{type: "string"},
+            duration: %{type: "integer"},
+            max_events: %{type: "integer"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_shell/1),
-      tool("dala_port", "Show Dala port map per device and detect/kill host-side port squatters.", "port", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          device: %{type: "string"},
-          kill: %{type: "boolean", description: "Kill host-side squatter PIDs"}
+        &cmd_trace/1
+      ),
+      tool(
+        "dala_bench",
+        "Run performance benchmarks on Dala nodes.",
+        "bench",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            node: %{type: "string"},
+            device: %{type: "string"},
+            profile: %{type: "string"},
+            duration: %{type: "integer"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_port/1),
-      tool("dala_reset", "Force-stop Dala app processes on devices; optionally wipe app data.", "reset", :sync, :confirm, %{
-        type: "object",
-        properties: %{
-          device: %{type: "string"},
-          platform: %{type: "string"},
-          data: %{type: "boolean", description: "Wipe app data (destructive)"},
-          confirm: %{type: "boolean", description: "Required for destructive reset actions"}
+        &cmd_bench/1
+      ),
+      tool(
+        "dala_shell",
+        "Run a command inside the app sandbox on a device, or return shell command info.",
+        "shell",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            device: %{type: "string"},
+            exec: %{type: "string", description: "One-shot command to run in app sandbox"},
+            platform: %{type: "string"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_reset/1),
-      tool("dala_link", "Open a URL/deep link on connected devices.", "link", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          url: %{type: "string"},
-          device: %{type: "string"},
-          platform: %{type: "string"}
+        &cmd_shell/1
+      ),
+      tool(
+        "dala_port",
+        "Show Dala port map per device and detect/kill host-side port squatters.",
+        "port",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            device: %{type: "string"},
+            kill: %{type: "boolean", description: "Kill host-side squatter PIDs"}
+          },
+          additionalProperties: false
         },
-        required: ["url"],
-        additionalProperties: false
-      }, &cmd_link/1),
-      tool("dala_clipboard", "Read or set the device clipboard (iOS Simulator).", "clipboard", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          action: %{type: "string", description: "get|set"},
-          text: %{type: "string"},
-          device: %{type: "string"}
+        &cmd_port/1
+      ),
+      tool(
+        "dala_reset",
+        "Force-stop Dala app processes on devices; optionally wipe app data.",
+        "reset",
+        :sync,
+        :confirm,
+        %{
+          type: "object",
+          properties: %{
+            device: %{type: "string"},
+            platform: %{type: "string"},
+            data: %{type: "boolean", description: "Wipe app data (destructive)"},
+            confirm: %{type: "boolean", description: "Required for destructive reset actions"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_clipboard/1),
-      tool("dala_location", "Spoof device location on emulators/simulators.", "location", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          action: %{type: "string", description: "set|clear"},
-          lat: %{type: "number"},
-          lng: %{type: "number"},
-          device: %{type: "string"},
-          platform: %{type: "string"}
+        &cmd_reset/1
+      ),
+      tool(
+        "dala_link",
+        "Open a URL/deep link on connected devices.",
+        "link",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            url: %{type: "string"},
+            device: %{type: "string"},
+            platform: %{type: "string"}
+          },
+          required: ["url"],
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_location/1),
-      tool("dala_push_file", "Push a file or directory to connected devices.", "push_file", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          local: %{type: "string"},
-          remote: %{type: "string"},
-          device: %{type: "string"},
-          platform: %{type: "string"},
-          on_conflict: %{type: "string", description: "overwrite|skip|rename"}
+        &cmd_link/1
+      ),
+      tool(
+        "dala_clipboard",
+        "Read or set the device clipboard (iOS Simulator).",
+        "clipboard",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            action: %{type: "string", description: "get|set"},
+            text: %{type: "string"},
+            device: %{type: "string"}
+          },
+          additionalProperties: false
         },
-        required: ["local"],
-        additionalProperties: false
-      }, &cmd_push_file/1),
-      tool("dala_pull_file", "Pull a file or directory from a connected device.", "pull_file", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          remote: %{type: "string"},
-          local: %{type: "string"},
-          device: %{type: "string"},
-          platform: %{type: "string"},
-          on_conflict: %{type: "string", description: "overwrite|skip|rename"}
+        &cmd_clipboard/1
+      ),
+      tool(
+        "dala_location",
+        "Spoof device location on emulators/simulators.",
+        "location",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            action: %{type: "string", description: "set|clear"},
+            lat: %{type: "number"},
+            lng: %{type: "number"},
+            device: %{type: "string"},
+            platform: %{type: "string"}
+          },
+          additionalProperties: false
         },
-        required: ["remote"],
-        additionalProperties: false
-      }, &cmd_pull_file/1),
-      tool("dala_sync", "Sync a local directory with a device directory.", "sync", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          local: %{type: "string"},
-          remote: %{type: "string"},
-          device: %{type: "string"},
-          platform: %{type: "string"},
-          direction: %{type: "string", description: "push|pull|both"},
-          delete: %{type: "boolean"}
+        &cmd_location/1
+      ),
+      tool(
+        "dala_push_file",
+        "Push a file or directory to connected devices.",
+        "push_file",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            local: %{type: "string"},
+            remote: %{type: "string"},
+            device: %{type: "string"},
+            platform: %{type: "string"},
+            on_conflict: %{type: "string", description: "overwrite|skip|rename"}
+          },
+          required: ["local"],
+          additionalProperties: false
         },
-        required: ["local", "remote"],
-        additionalProperties: false
-      }, &cmd_sync/1),
-      tool("dala_file_ls", "List files in a directory on a connected device.", "file_ls", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          path: %{type: "string"},
-          device: %{type: "string"},
-          platform: %{type: "string"}
+        &cmd_push_file/1
+      ),
+      tool(
+        "dala_pull_file",
+        "Pull a file or directory from a connected device.",
+        "pull_file",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            remote: %{type: "string"},
+            local: %{type: "string"},
+            device: %{type: "string"},
+            platform: %{type: "string"},
+            on_conflict: %{type: "string", description: "overwrite|skip|rename"}
+          },
+          required: ["remote"],
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_file_ls/1),
-      tool("dala_install", "Run first-time Dala project setup (OTP runtime, icons, dala.exs).", "install", :job, :normal, %{
-        type: "object",
-        properties: %{},
-        additionalProperties: false
-      }, &cmd_install/1),
-      tool("dala_doctor", "Diagnose Dala development setup and configuration.", "doctor", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          section: %{type: "string", description: "Optional section name"}
+        &cmd_pull_file/1
+      ),
+      tool(
+        "dala_sync",
+        "Sync a local directory with a device directory.",
+        "sync",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            local: %{type: "string"},
+            remote: %{type: "string"},
+            device: %{type: "string"},
+            platform: %{type: "string"},
+            direction: %{type: "string", description: "push|pull|both"},
+            delete: %{type: "boolean"}
+          },
+          required: ["local", "remote"],
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_doctor/1),
-      tool("dala_provision", "Manage iOS provisioning profiles/certificates (side-effectful).", "provision", :sync, :confirm, %{
-        type: "object",
-        properties: %{
-          action: %{type: "string", description: "status|list|setup"},
-          apple_id: %{type: "string"},
-          team_id: %{type: "string"},
-          confirm: %{type: "boolean"}
+        &cmd_sync/1
+      ),
+      tool(
+        "dala_file_ls",
+        "List files in a directory on a connected device.",
+        "file_ls",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            path: %{type: "string"},
+            device: %{type: "string"},
+            platform: %{type: "string"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_provision/1),
-      tool("dala_release", "Build a signed iOS .ipa for App Store/TestFlight.", "release", :job, :normal, %{
-        type: "object",
-        properties: %{
-          profile_uuid: %{type: "string"},
-          dry_run: %{type: "boolean"}
+        &cmd_file_ls/1
+      ),
+      tool(
+        "dala_install",
+        "Run first-time Dala project setup (OTP runtime, icons, dala.exs).",
+        "install",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{},
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_release/1),
-      tool("dala_release_android", "Build a signed Android .aab for Google Play.", "release.android", :job, :normal, %{
-        type: "object",
-        properties: %{
-          dry_run: %{type: "boolean"}
+        &cmd_install/1
+      ),
+      tool(
+        "dala_doctor",
+        "Diagnose Dala development setup and configuration.",
+        "doctor",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            section: %{type: "string", description: "Optional section name"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_release_android/1),
-      tool("dala_publish", "Upload iOS .ipa to App Store Connect/TestFlight (destructive upload).", "publish", :job, :confirm, %{
-        type: "object",
-        properties: %{
-          ipa: %{type: "string"},
-          api_key: %{type: "string"},
-          api_issuer: %{type: "string"},
-          confirm: %{type: "boolean"}
+        &cmd_doctor/1
+      ),
+      tool(
+        "dala_provision",
+        "Manage iOS provisioning profiles/certificates (side-effectful).",
+        "provision",
+        :sync,
+        :confirm,
+        %{
+          type: "object",
+          properties: %{
+            action: %{type: "string", description: "status|list|setup"},
+            apple_id: %{type: "string"},
+            team_id: %{type: "string"},
+            confirm: %{type: "boolean"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_publish/1),
-      tool("dala_publish_android", "Upload Android .aab to Google Play (destructive upload).", "publish.android", :job, :confirm, %{
-        type: "object",
-        properties: %{
-          aab: %{type: "string"},
-          track: %{type: "string"},
-          confirm: %{type: "boolean"}
+        &cmd_provision/1
+      ),
+      tool(
+        "dala_release",
+        "Build a signed iOS .ipa for App Store/TestFlight.",
+        "release",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            profile_uuid: %{type: "string"},
+            dry_run: %{type: "boolean"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_publish_android/1),
-      tool("dala_icon", "Regenerate app icons from a source image.", "icon", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          source: %{type: "string"}
+        &cmd_release/1
+      ),
+      tool(
+        "dala_release_android",
+        "Build a signed Android .aab for Google Play.",
+        "release.android",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            dry_run: %{type: "boolean"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_icon/1),
-      tool("dala_cache", "Show or clear DalaDev caches.", "cache", :sync, :confirm, %{
-        type: "object",
-        properties: %{
-          action: %{type: "string", description: "show|clean|clear"},
-          confirm: %{type: "boolean", description: "Required for clean/clear"}
+        &cmd_release_android/1
+      ),
+      tool(
+        "dala_publish",
+        "Upload iOS .ipa to App Store Connect/TestFlight (destructive upload).",
+        "publish",
+        :job,
+        :confirm,
+        %{
+          type: "object",
+          properties: %{
+            ipa: %{type: "string"},
+            api_key: %{type: "string"},
+            api_issuer: %{type: "string"},
+            confirm: %{type: "boolean"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_cache/1),
-      tool("dala_routes", "Validate navigation destinations across the codebase.", "routes", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          strict: %{type: "boolean"}
+        &cmd_publish/1
+      ),
+      tool(
+        "dala_publish_android",
+        "Upload Android .aab to Google Play (destructive upload).",
+        "publish.android",
+        :job,
+        :confirm,
+        %{
+          type: "object",
+          properties: %{
+            aab: %{type: "string"},
+            track: %{type: "string"},
+            confirm: %{type: "boolean"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_routes/1),
-      tool("dala_gen_live_screen", "Generate a LiveView + Dala.Screen pair.", "gen.live_screen", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          name: %{type: "string"}
+        &cmd_publish_android/1
+      ),
+      tool(
+        "dala_icon",
+        "Regenerate app icons from a source image.",
+        "icon",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            source: %{type: "string"}
+          },
+          additionalProperties: false
         },
-        required: ["name"],
-        additionalProperties: false
-      }, &cmd_gen_live_screen/1),
-      tool("dala_server", "Start Dala dev dashboard server (localhost).", "server", :job, :normal, %{
-        type: "object",
-        properties: %{
-          port: %{type: "integer"},
-          open: %{type: "boolean"}
+        &cmd_icon/1
+      ),
+      tool(
+        "dala_cache",
+        "Show or clear DalaDev caches.",
+        "cache",
+        :sync,
+        :confirm,
+        %{
+          type: "object",
+          properties: %{
+            action: %{type: "string", description: "show|clean|clear"},
+            confirm: %{type: "boolean", description: "Required for clean/clear"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_server/1),
-      tool("dala_web", "Start Dala web UI server.", "web", :job, :normal, %{
-        type: "object",
-        properties: %{
-          port: %{type: "integer"},
-          open: %{type: "boolean"}
+        &cmd_cache/1
+      ),
+      tool(
+        "dala_routes",
+        "Validate navigation destinations across the codebase.",
+        "routes",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            strict: %{type: "boolean"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_web/1),
-      tool("dala_enable", "Enable optional Dala features (camera, photo_library, etc.).", "enable", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          feature: %{type: "string", description: "Feature name to enable"},
-          list: %{type: "boolean", description: "List available features"}
+        &cmd_routes/1
+      ),
+      tool(
+        "dala_gen_live_screen",
+        "Generate a LiveView + Dala.Screen pair.",
+        "gen.live_screen",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            name: %{type: "string"}
+          },
+          required: ["name"],
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_enable/1),
-      tool("dala_otp", "Manage OTP runtime packages (status/import/build/clear).", "otp", :sync, :confirm, %{
-        type: "object",
-        properties: %{
-          action: %{type: "string", description: "status|import|build|clear"},
-          platform: %{type: "string"},
-          confirm: %{type: "boolean", description: "Required for clear"}
+        &cmd_gen_live_screen/1
+      ),
+      tool(
+        "dala_server",
+        "Start Dala dev dashboard server (localhost).",
+        "server",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            port: %{type: "integer"},
+            open: %{type: "boolean"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_otp/1),
-      tool("dala_mcp", "Start MCP server for AI agents (stdio).", "mcp", :job, :normal, %{
-        type: "object",
-        properties: %{},
-        additionalProperties: false
-      }, &cmd_mcp/1),
-      tool("dala_env", "Return a machine-readable snapshot of the dev environment.", "env", :sync, :normal, %{
-        type: "object",
-        properties: %{},
-        additionalProperties: false
-      }, &cmd_env/1),
-      tool("dala_battery_bench_android", "Run Android battery benchmark.", "battery_bench_android", :job, :normal, %{
-        type: "object",
-        properties: %{
-          device: %{type: "string"},
-          duration: %{type: "integer", description: "Duration in seconds"},
-          no_build: %{type: "boolean"}
+        &cmd_server/1
+      ),
+      tool(
+        "dala_web",
+        "Start Dala web UI server.",
+        "web",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            port: %{type: "integer"},
+            open: %{type: "boolean"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_battery_bench_android/1),
-      tool("dala_battery_bench_ios", "Run iOS battery benchmark.", "battery_bench_ios", :job, :normal, %{
-        type: "object",
-        properties: %{
-          device: %{type: "string"},
-          duration: %{type: "integer", description: "Duration in seconds"},
-          no_build: %{type: "boolean"},
-          wifi_ip: %{type: "string"}
+        &cmd_web/1
+      ),
+      tool(
+        "dala_enable",
+        "Enable optional Dala features (camera, photo_library, etc.).",
+        "enable",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            feature: %{type: "string", description: "Feature name to enable"},
+            list: %{type: "boolean", description: "List available features"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &cmd_battery_bench_ios/1)
+        &cmd_enable/1
+      ),
+      tool(
+        "dala_otp",
+        "Manage OTP runtime packages (status/import/build/clear).",
+        "otp",
+        :sync,
+        :confirm,
+        %{
+          type: "object",
+          properties: %{
+            action: %{type: "string", description: "status|import|build|clear"},
+            platform: %{type: "string"},
+            confirm: %{type: "boolean", description: "Required for clear"}
+          },
+          additionalProperties: false
+        },
+        &cmd_otp/1
+      ),
+      tool(
+        "dala_mcp",
+        "Start MCP server for AI agents (stdio).",
+        "mcp",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{},
+          additionalProperties: false
+        },
+        &cmd_mcp/1
+      ),
+      tool(
+        "dala_env",
+        "Return a machine-readable snapshot of the dev environment.",
+        "env",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{},
+          additionalProperties: false
+        },
+        &cmd_env/1
+      ),
+      tool(
+        "dala_battery_bench_android",
+        "Run Android battery benchmark.",
+        "battery_bench_android",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            device: %{type: "string"},
+            duration: %{type: "integer", description: "Duration in seconds"},
+            no_build: %{type: "boolean"}
+          },
+          additionalProperties: false
+        },
+        &cmd_battery_bench_android/1
+      ),
+      tool(
+        "dala_battery_bench_ios",
+        "Run iOS battery benchmark.",
+        "battery_bench_ios",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            device: %{type: "string"},
+            duration: %{type: "integer", description: "Duration in seconds"},
+            no_build: %{type: "boolean"},
+            wifi_ip: %{type: "string"}
+          },
+          additionalProperties: false
+        },
+        &cmd_battery_bench_ios/1
+      )
     ]
   end
 
   @spec runtime_tools() :: [Tool.t()]
   def runtime_tools do
     [
-      tool("dala_node_connect", "Connect to Dala runtime nodes (non-interactive) and return connected node info.", "node.connect", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          device: %{type: "string"},
-          timeout: %{type: "integer", description: "Seconds to wait per node"},
-          cookie: %{type: "string"},
-          name: %{type: "string", description: "Local node name"}
+      tool(
+        "dala_node_connect",
+        "Connect to Dala runtime nodes (non-interactive) and return connected node info.",
+        "node.connect",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            device: %{type: "string"},
+            timeout: %{type: "integer", description: "Seconds to wait per node"},
+            cookie: %{type: "string"},
+            name: %{type: "string", description: "Local node name"}
+          },
+          additionalProperties: false
         },
-        additionalProperties: false
-      }, &node_connect/1),
-      tool("dala_node_status", "Report Erlang distribution/node status for the local MCP session.", "node.status", :sync, :normal, %{
-        type: "object",
-        properties: %{},
-        additionalProperties: false
-      }, &node_status/1),
-      tool("dala_node_rpc", "Call an explicit MFA on a connected node with bounded timeout.", "node.rpc", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          node: %{type: "string"},
-          module: %{type: "string"},
-          function: %{type: "string"},
-          args: %{type: "array", items: %{}},
-          timeout_ms: %{type: "integer"}
+        &node_connect/1
+      ),
+      tool(
+        "dala_node_status",
+        "Report Erlang distribution/node status for the local MCP session.",
+        "node.status",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{},
+          additionalProperties: false
         },
-        required: ["node", "module", "function"],
-        additionalProperties: false
-      }, &node_rpc/1),
-      tool("dala_node_eval", "Evaluate a bounded RPC expression on a connected node (safe helper, explicit target).", "node.eval", :sync, :normal, %{
-        type: "object",
-        properties: %{
-          node: %{type: "string"},
-          expression: %{type: "string"},
-          timeout_ms: %{type: "integer"}
+        &node_status/1
+      ),
+      tool(
+        "dala_node_rpc",
+        "Call an explicit MFA on a connected node with bounded timeout.",
+        "node.rpc",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            node: %{type: "string"},
+            module: %{type: "string"},
+            function: %{type: "string"},
+            args: %{type: "array", items: %{}},
+            timeout_ms: %{type: "integer"}
+          },
+          required: ["node", "module", "function"],
+          additionalProperties: false
         },
-        required: ["node", "expression"],
-        additionalProperties: false
-      }, &node_eval/1),
-      tool("dala_test_screen", "Get current Dala screen on a connected node via Dala.Test.screen/1.", "test.screen", :sync, :normal, node_tool_schema(), &test_screen/1),
-      tool("dala_test_assigns", "Get current Dala assigns on a connected node via Dala.Test.assigns/1.", "test.assigns", :sync, :normal, node_tool_schema(), &test_assigns/1),
-      tool("dala_test_tree", "Get Dala render tree on a connected node via Dala.Test.tree/1.", "test.tree", :sync, :normal, node_tool_schema(), &test_tree/1),
-      tool("dala_test_find", "Find UI nodes by text on a connected node via Dala.Test.find/2.", "test.find", :sync, :normal, node_tool_schema(%{text: %{type: "string"}}, ["text"]), &test_find/1),
-      tool("dala_test_tap", "Tap a Dala element by tag on a connected node via Dala.Test.tap/2.", "test.tap", :sync, :normal, node_tool_schema(%{tag: %{type: "string", description: "Tag atom/name"}}, ["tag"]), &test_tap/1),
-      tool("dala_test_back", "Trigger back action on a connected node via Dala.Test.back/1.", "test.back", :sync, :normal, node_tool_schema(), &test_back/1),
-      tool("dala_test_navigate", "Navigate to a screen on a connected node via Dala.Test.navigate/3.", "test.navigate", :sync, :normal, node_tool_schema(%{screen: %{type: "string"}, args: %{type: "object"}}, ["screen"]), &test_navigate/1),
-      tool("dala_test_send_message", "Send a message to a Dala screen process via Dala.Test.send_message/2.", "test.send_message", :sync, :normal, node_tool_schema(%{message: %{type: "object", description: "Tagged message map, e.g. {\"type\":\"permission\",\"name\":\"camera\",\"result\":\"granted\"}"}}, ["message"]), &test_send_message/1)
+        &node_rpc/1
+      ),
+      tool(
+        "dala_node_eval",
+        "Evaluate a bounded RPC expression on a connected node (safe helper, explicit target).",
+        "node.eval",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            node: %{type: "string"},
+            expression: %{type: "string"},
+            timeout_ms: %{type: "integer"}
+          },
+          required: ["node", "expression"],
+          additionalProperties: false
+        },
+        &node_eval/1
+      ),
+      tool(
+        "dala_test_screen",
+        "Get current Dala screen on a connected node via Dala.Test.screen/1.",
+        "test.screen",
+        :sync,
+        :normal,
+        node_tool_schema(),
+        &test_screen/1
+      ),
+      tool(
+        "dala_test_assigns",
+        "Get current Dala assigns on a connected node via Dala.Test.assigns/1.",
+        "test.assigns",
+        :sync,
+        :normal,
+        node_tool_schema(),
+        &test_assigns/1
+      ),
+      tool(
+        "dala_test_tree",
+        "Get Dala render tree on a connected node via Dala.Test.tree/1.",
+        "test.tree",
+        :sync,
+        :normal,
+        node_tool_schema(),
+        &test_tree/1
+      ),
+      tool(
+        "dala_test_find",
+        "Find UI nodes by text on a connected node via Dala.Test.find/2.",
+        "test.find",
+        :sync,
+        :normal,
+        node_tool_schema(%{text: %{type: "string"}}, ["text"]),
+        &test_find/1
+      ),
+      tool(
+        "dala_test_tap",
+        "Tap a Dala element by tag on a connected node via Dala.Test.tap/2.",
+        "test.tap",
+        :sync,
+        :normal,
+        node_tool_schema(%{tag: %{type: "string", description: "Tag atom/name"}}, ["tag"]),
+        &test_tap/1
+      ),
+      tool(
+        "dala_test_back",
+        "Trigger back action on a connected node via Dala.Test.back/1.",
+        "test.back",
+        :sync,
+        :normal,
+        node_tool_schema(),
+        &test_back/1
+      ),
+      tool(
+        "dala_test_navigate",
+        "Navigate to a screen on a connected node via Dala.Test.navigate/3.",
+        "test.navigate",
+        :sync,
+        :normal,
+        node_tool_schema(%{screen: %{type: "string"}, args: %{type: "object"}}, ["screen"]),
+        &test_navigate/1
+      ),
+      tool(
+        "dala_test_send_message",
+        "Send a message to a Dala screen process via Dala.Test.send_message/2.",
+        "test.send_message",
+        :sync,
+        :normal,
+        node_tool_schema(
+          %{
+            message: %{
+              type: "object",
+              description:
+                "Tagged message map, e.g. {\"type\":\"permission\",\"name\":\"camera\",\"result\":\"granted\"}"
+            }
+          },
+          ["message"]
+        ),
+        &test_send_message/1
+      )
     ]
   end
 
   @spec job_tools() :: [Tool.t()]
   def job_tools do
     [
-      tool("dala_job_status", "Get status for a background Dala MCP job.", "job.status", :sync, :normal, %{
-        type: "object", properties: %{job_id: %{type: "string"}}, required: ["job_id"], additionalProperties: false
-      }, &job_status/1),
-      tool("dala_job_output", "Get output/result for a background Dala MCP job.", "job.output", :sync, :normal, %{
-        type: "object", properties: %{job_id: %{type: "string"}}, required: ["job_id"], additionalProperties: false
-      }, &job_output/1),
-      tool("dala_job_cancel", "Cancel a background Dala MCP job.", "job.cancel", :sync, :normal, %{
-        type: "object", properties: %{job_id: %{type: "string"}}, required: ["job_id"], additionalProperties: false
-      }, &job_cancel/1),
-      tool("dala_job_list", "List background Dala MCP jobs.", "job.list", :sync, :normal, %{
-        type: "object", properties: %{}, additionalProperties: false
-      }, &job_list/1)
+      tool(
+        "dala_job_status",
+        "Get status for a background Dala MCP job.",
+        "job.status",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{job_id: %{type: "string"}},
+          required: ["job_id"],
+          additionalProperties: false
+        },
+        &job_status/1
+      ),
+      tool(
+        "dala_job_output",
+        "Get output/result for a background Dala MCP job.",
+        "job.output",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{job_id: %{type: "string"}},
+          required: ["job_id"],
+          additionalProperties: false
+        },
+        &job_output/1
+      ),
+      tool(
+        "dala_job_cancel",
+        "Cancel a background Dala MCP job.",
+        "job.cancel",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{job_id: %{type: "string"}},
+          required: ["job_id"],
+          additionalProperties: false
+        },
+        &job_cancel/1
+      ),
+      tool(
+        "dala_job_list",
+        "List background Dala MCP jobs.",
+        "job.list",
+        :sync,
+        :normal,
+        %{
+          type: "object",
+          properties: %{},
+          additionalProperties: false
+        },
+        &job_list/1
+      )
     ]
   end
 
   defp tool(name, description, command, mode, safety, schema, handler) do
-    %Tool{name: name, description: description, command: command, mode: mode, safety: safety, input_schema: schema, handler: handler, group: group_for(command)}
+    %Tool{
+      name: name,
+      description: description,
+      command: command,
+      mode: mode,
+      safety: safety,
+      input_schema: schema,
+      handler: handler,
+      group: group_for(command)
+    }
   end
 
   defp group_for("test." <> _), do: :runtime_test
@@ -480,7 +976,14 @@ defmodule DalaDev.MCP.Catalog do
   defp node_tool_schema(extra \\ %{}, required_extra \\ []) do
     %{
       type: "object",
-      properties: Map.merge(%{node: %{type: "string", description: "Target connected node name"}, timeout_ms: %{type: "integer"}}, extra),
+      properties:
+        Map.merge(
+          %{
+            node: %{type: "string", description: "Target connected node name"},
+            timeout_ms: %{type: "integer"}
+          },
+          extra
+        ),
       required: ["node" | required_extra],
       additionalProperties: false
     }
@@ -490,27 +993,45 @@ defmodule DalaDev.MCP.Catalog do
 
   defp job_status(%{"job_id" => id}) do
     case DalaDev.MCP.Jobs.status(id) do
-      {:ok, job} -> {:ok, job}
-      {:error, :not_found} -> {:error, DalaDev.MCP.Result.error("Job not found", id: "mcp.job.not_found", data: %{job_id: id})}
+      {:ok, job} ->
+        {:ok, job}
+
+      {:error, :not_found} ->
+        {:error,
+         DalaDev.MCP.Result.error("Job not found", id: "mcp.job.not_found", data: %{job_id: id})}
     end
   end
-  defp job_status(_), do: {:error, DalaDev.MCP.Result.error("job_id is required", id: "mcp.input.invalid")}
+
+  defp job_status(_),
+    do: {:error, DalaDev.MCP.Result.error("job_id is required", id: "mcp.input.invalid")}
 
   defp job_output(%{"job_id" => id}) do
     case DalaDev.MCP.Jobs.output(id) do
-      {:ok, job} -> {:ok, job}
-      {:error, :not_found} -> {:error, DalaDev.MCP.Result.error("Job not found", id: "mcp.job.not_found", data: %{job_id: id})}
+      {:ok, job} ->
+        {:ok, job}
+
+      {:error, :not_found} ->
+        {:error,
+         DalaDev.MCP.Result.error("Job not found", id: "mcp.job.not_found", data: %{job_id: id})}
     end
   end
-  defp job_output(_), do: {:error, DalaDev.MCP.Result.error("job_id is required", id: "mcp.input.invalid")}
+
+  defp job_output(_),
+    do: {:error, DalaDev.MCP.Result.error("job_id is required", id: "mcp.input.invalid")}
 
   defp job_cancel(%{"job_id" => id}) do
     case DalaDev.MCP.Jobs.cancel(id) do
-      {:ok, job} -> {:ok, job}
-      {:error, :not_found} -> {:error, DalaDev.MCP.Result.error("Job not found", id: "mcp.job.not_found", data: %{job_id: id})}
+      {:ok, job} ->
+        {:ok, job}
+
+      {:error, :not_found} ->
+        {:error,
+         DalaDev.MCP.Result.error("Job not found", id: "mcp.job.not_found", data: %{job_id: id})}
     end
   end
-  defp job_cancel(_), do: {:error, DalaDev.MCP.Result.error("job_id is required", id: "mcp.input.invalid")}
+
+  defp job_cancel(_),
+    do: {:error, DalaDev.MCP.Result.error("job_id is required", id: "mcp.input.invalid")}
 
   defp job_list(_args), do: {:ok, %{"jobs" => DalaDev.MCP.Jobs.list()}}
 
@@ -531,19 +1052,27 @@ defmodule DalaDev.MCP.Catalog do
       end
     end
 
-    report = DalaDev.Connector.connect_all_report(cookie: cookie, device: device, timeout_ms: timeout, name: local_name)
+    report =
+      DalaDev.Connector.connect_all_report(
+        cookie: cookie,
+        device: device,
+        timeout_ms: timeout,
+        name: local_name
+      )
+
     {:ok, DalaDev.MCP.Result.normalize(DalaDev.Connect.Report.to_map(report))}
   rescue
     e -> {:error, DalaDev.MCP.Result.error(Exception.message(e), id: "mcp.node.connect_failed")}
   end
 
   defp node_status(_args) do
-    {:ok, %{
-      "node" => (if(Node.alive?(), do: Atom.to_string(Node.self()), else: nil)),
-      "alive" => Node.alive?(),
-      "cookie" => (if(Node.alive?(), do: Atom.to_string(Node.get_cookie()), else: nil)),
-      "connected_nodes" => Enum.map(Node.list(), &Atom.to_string/1)
-    }}
+    {:ok,
+     %{
+       "node" => if(Node.alive?(), do: Atom.to_string(Node.self()), else: nil),
+       "alive" => Node.alive?(),
+       "cookie" => if(Node.alive?(), do: Atom.to_string(Node.get_cookie()), else: nil),
+       "connected_nodes" => Enum.map(Node.list(), &Atom.to_string/1)
+     }}
   end
 
   defp node_rpc(args) do
@@ -592,6 +1121,7 @@ defmodule DalaDev.MCP.Catalog do
 
   defp test_send_message(args) do
     message = Map.get(args, "message")
+
     if is_map(message) do
       test_call(args, :send_message, [decode_message(message)])
     else
@@ -602,24 +1132,63 @@ defmodule DalaDev.MCP.Catalog do
   defp test_call(args, fun, extra_args) do
     with {:ok, node} <- fetch_node(args) do
       timeout = Map.get(args, "timeout_ms", 5000)
+
       case rpc_call_raw(node, Dala.Test, fun, [node | extra_args], timeout) do
-        {:ok, value} -> {:ok, %{"node" => Atom.to_string(node), "function" => Atom.to_string(fun), "result" => DalaDev.MCP.Result.normalize(value)}}
-        {:error, {:undef, _}} ->
-          {:error, DalaDev.MCP.Result.error("Dala.Test.#{fun} is unavailable on target node", id: "mcp.runtime.unavailable", remediation: ["Ensure the Dala app is running on the target node and includes Dala.Test"], data: %{node: Atom.to_string(node), function: Atom.to_string(fun)})}
-        {:error, reason} -> {:error, DalaDev.MCP.Result.error(reason, id: "mcp.runtime.call_failed", data: %{node: Atom.to_string(node), function: Atom.to_string(fun)})}
+        {:ok, value} ->
+          {:ok,
+           %{
+             "node" => Atom.to_string(node),
+             "function" => Atom.to_string(fun),
+             "result" => DalaDev.MCP.Result.normalize(value)
+           }}
+
+        {:error, {:badrpc, {:EXIT, {:undef, _}}}} ->
+          {:error,
+           DalaDev.MCP.Result.error("Dala.Test.#{fun} is unavailable on target node",
+             id: "mcp.runtime.unavailable",
+             remediation: [
+               "Ensure the Dala app is running on the target node and includes Dala.Test"
+             ],
+             data: %{node: Atom.to_string(node), function: Atom.to_string(fun)}
+           )}
+
+        {:error, reason} ->
+          {:error,
+           DalaDev.MCP.Result.error(reason,
+             id: "mcp.runtime.call_failed",
+             data: %{node: Atom.to_string(node), function: Atom.to_string(fun)}
+           )}
       end
     end
   end
 
   defp rpc_call(node, mod, fun, args, timeout) do
     case rpc_call_raw(node, mod, fun, args, timeout) do
-      {:ok, value} -> {:ok, %{"node" => Atom.to_string(node), "module" => inspect(mod), "function" => Atom.to_string(fun), "result" => DalaDev.MCP.Result.normalize(value)}}
-      {:error, reason} -> {:error, DalaDev.MCP.Result.error(reason, id: "mcp.rpc.failed", data: %{node: Atom.to_string(node), module: inspect(mod), function: Atom.to_string(fun)})}
+      {:ok, value} ->
+        {:ok,
+         %{
+           "node" => Atom.to_string(node),
+           "module" => inspect(mod),
+           "function" => Atom.to_string(fun),
+           "result" => DalaDev.MCP.Result.normalize(value)
+         }}
+
+      {:error, reason} ->
+        {:error,
+         DalaDev.MCP.Result.error(reason,
+           id: "mcp.rpc.failed",
+           data: %{
+             node: Atom.to_string(node),
+             module: inspect(mod),
+             function: Atom.to_string(fun)
+           }
+         )}
     end
   end
 
   defp rpc_call_raw(node, mod, fun, args, timeout) do
     ensure_distribution!()
+
     case :rpc.call(node, mod, fun, args, timeout) do
       {:badrpc, reason} -> {:error, {:badrpc, reason}}
       value -> {:ok, value}
@@ -632,6 +1201,7 @@ defmodule DalaDev.MCP.Catalog do
     unless Node.alive?() do
       _ = Node.start(:"dala_dev_mcp@127.0.0.1", :longnames)
     end
+
     :ok
   end
 
@@ -646,7 +1216,9 @@ defmodule DalaDev.MCP.Catalog do
     case Map.get(args, key) do
       value when is_binary(value) and value != "" ->
         {:ok, module_or_atom(value)}
-      _ -> {:error, DalaDev.MCP.Result.error("#{key} is required", id: "mcp.input.invalid")}
+
+      _ ->
+        {:error, DalaDev.MCP.Result.error("#{key} is required", id: "mcp.input.invalid")}
     end
   end
 
@@ -676,12 +1248,15 @@ defmodule DalaDev.MCP.Catalog do
   defp decode_message(%{"type" => "permission", "name" => name, "result" => result}) do
     {:permission, safe_tag(name), safe_tag(result)}
   end
+
   defp decode_message(%{"type" => "camera", "kind" => kind} = msg) do
     {:camera, safe_tag(kind), Map.drop(msg, ["type", "kind"]) |> atomize_simple()}
   end
+
   defp decode_message(%{"type" => "location"} = msg) do
     {:location, atomize_simple(Map.drop(msg, ["type"]))}
   end
+
   defp decode_message(msg) when is_map(msg) do
     # Generic fallback: convert to tagged tuple when "type" exists.
     case Map.pop(msg, "type") do
@@ -693,6 +1268,7 @@ defmodule DalaDev.MCP.Catalog do
   defp atomize_simple(map) when is_map(map) do
     Map.new(map, fn {k, v} -> {safe_key(k), atomize_simple(v)} end)
   end
+
   defp atomize_simple(list) when is_list(list), do: Enum.map(list, &atomize_simple/1)
   defp atomize_simple(v), do: v
 
@@ -701,6 +1277,7 @@ defmodule DalaDev.MCP.Catalog do
   rescue
     _ -> k
   end
+
   defp safe_key(k), do: k
 
   # ---- Command handlers ----
@@ -754,6 +1331,7 @@ defmodule DalaDev.MCP.Catalog do
   end
 
   defp cmd_watch_stop(_args), do: run_mix_task("dala.watch_stop", [])
+
   defp cmd_emulators(args) do
     argv = []
     argv = opt(argv, "--platform", args["platform"])
@@ -761,7 +1339,10 @@ defmodule DalaDev.MCP.Catalog do
     argv = opt(argv, "--recipe", args["recipe"])
     argv = opt(argv, "--emulator_args", args["emulator_args"])
     action = Map.get(args, "action")
-    argv = if is_binary(action) and action != "" and action != "list", do: argv ++ [action], else: argv
+
+    argv =
+      if is_binary(action) and action != "" and action != "list", do: argv ++ [action], else: argv
+
     run_mix_task("dala.emulators", argv)
   end
 
@@ -773,12 +1354,15 @@ defmodule DalaDev.MCP.Catalog do
     argv = opt(argv, "--baseline", args["baseline"])
     argv = opt(argv, "--compare", args["compare"])
     argv = int_opt(argv, "--duration", args["duration"])
-    argv = case action do
-      "record" -> ["record" | argv]
-      "baseline" -> argv
-      "compare" -> argv
-      _ -> argv
-    end
+
+    argv =
+      case action do
+        "record" -> ["record" | argv]
+        "baseline" -> argv
+        "compare" -> argv
+        _ -> argv
+      end
+
     run_mix_task("dala.screen", argv)
   end
 
@@ -855,6 +1439,7 @@ defmodule DalaDev.MCP.Catalog do
 
   defp cmd_link(args) do
     url = Map.get(args, "url")
+
     if is_binary(url) and url != "" do
       argv = [url]
       argv = opt(argv, "--device", args["device"])
@@ -867,23 +1452,31 @@ defmodule DalaDev.MCP.Catalog do
 
   defp cmd_clipboard(args) do
     action = Map.get(args, "action", "get")
-    argv = case action do
-      "set" -> ["set", Map.get(args, "text", "")]
-      _ -> ["get"]
-    end
+
+    argv =
+      case action do
+        "set" -> ["set", Map.get(args, "text", "")]
+        _ -> ["get"]
+      end
+
     argv = opt(argv, "--device", args["device"])
     run_mix_task("dala.clipboard", argv)
   end
 
   defp cmd_location(args) do
     action = Map.get(args, "action", "set")
-    argv = case action do
-      "clear" -> ["clear"]
-      _ ->
-        lat = args["lat"]
-        lng = args["lng"]
-        if is_number(lat) and is_number(lng), do: ["set", "#{lat},#{lng}"], else: ["set"]
-    end
+
+    argv =
+      case action do
+        "clear" ->
+          ["clear"]
+
+        _ ->
+          lat = args["lat"]
+          lng = args["lng"]
+          if is_number(lat) and is_number(lng), do: ["set", "#{lat},#{lng}"], else: ["set"]
+      end
+
     argv = opt(argv, "--device", args["device"])
     argv = opt(argv, "--platform", args["platform"])
     run_mix_task("dala.location", argv)
@@ -891,6 +1484,7 @@ defmodule DalaDev.MCP.Catalog do
 
   defp cmd_push_file(args) do
     local = Map.get(args, "local")
+
     if is_binary(local) do
       argv = [local]
       argv = if is_binary(args["remote"]), do: argv ++ [args["remote"]], else: argv
@@ -905,6 +1499,7 @@ defmodule DalaDev.MCP.Catalog do
 
   defp cmd_pull_file(args) do
     remote = Map.get(args, "remote")
+
     if is_binary(remote) do
       argv = [remote]
       argv = if is_binary(args["local"]), do: argv ++ [args["local"]], else: argv
@@ -920,6 +1515,7 @@ defmodule DalaDev.MCP.Catalog do
   defp cmd_sync(args) do
     local = Map.get(args, "local")
     remote = Map.get(args, "remote")
+
     if is_binary(local) and is_binary(remote) do
       argv = [local, remote]
       argv = opt(argv, "--device", args["device"])
@@ -992,8 +1588,13 @@ defmodule DalaDev.MCP.Catalog do
 
   defp cmd_cache(args) do
     action = Map.get(args, "action", "show")
+
     if action in ["clean", "clear"] and not truthy?(args["confirm"]) do
-      {:error, DalaDev.MCP.Result.error("Destructive action requires explicit confirmation", id: "mcp.confirm.required", detail: "Set confirm=true to clear caches.")}
+      {:error,
+       DalaDev.MCP.Result.error("Destructive action requires explicit confirmation",
+         id: "mcp.confirm.required",
+         detail: "Set confirm=true to clear caches."
+       )}
     else
       run_mix_task("dala.cache", if(action == "show", do: [], else: [action]))
     end
@@ -1007,6 +1608,7 @@ defmodule DalaDev.MCP.Catalog do
 
   defp cmd_gen_live_screen(args) do
     name = Map.get(args, "name")
+
     if is_binary(name) and name != "" do
       run_mix_task("dala.gen.live_screen", [name])
     else
@@ -1031,14 +1633,24 @@ defmodule DalaDev.MCP.Catalog do
   defp cmd_enable(args) do
     argv = []
     argv = flag(argv, "--list", truthy?(args["list"]))
-    argv = if is_binary(args["feature"]) and args["feature"] != "", do: argv ++ [args["feature"]], else: argv
+
+    argv =
+      if is_binary(args["feature"]) and args["feature"] != "",
+        do: argv ++ [args["feature"]],
+        else: argv
+
     run_mix_task("dala.enable", argv)
   end
 
   defp cmd_otp(args) do
     action = Map.get(args, "action", "status")
+
     if action == "clear" and not truthy?(args["confirm"]) do
-      {:error, DalaDev.MCP.Result.error("Destructive action requires explicit confirmation", id: "mcp.confirm.required", detail: "Set confirm=true to clear OTP packages.")}
+      {:error,
+       DalaDev.MCP.Result.error("Destructive action requires explicit confirmation",
+         id: "mcp.confirm.required",
+         detail: "Set confirm=true to clear OTP packages."
+       )}
     else
       argv = [action]
       argv = opt(argv, "--platform", args["platform"])
@@ -1047,7 +1659,12 @@ defmodule DalaDev.MCP.Catalog do
   end
 
   defp cmd_mcp(_args) do
-    {:ok, %{"message" => "MCP stdio server is started via `mix dala.mcp`. Use this tool only as a command mapping; starting a nested stdio server from inside MCP is not supported.", "command" => "mix dala.mcp"}}
+    {:ok,
+     %{
+       "message" =>
+         "MCP stdio server is started via `mix dala.mcp`. Use this tool only as a command mapping; starting a nested stdio server from inside MCP is not supported.",
+       "command" => "mix dala.mcp"
+     }}
   end
 
   defp cmd_env(_args) do
@@ -1094,10 +1711,33 @@ defmodule DalaDev.MCP.Catalog do
       end)
 
     case result do
-      :ok -> {:ok, %{"task" => task, "argv" => argv, "output" => output}}
-      {:ok, value} -> {:ok, %{"task" => task, "argv" => argv, "output" => output, "result" => DalaDev.MCP.Result.normalize(value)}}
-      {:error, msg} -> {:error, DalaDev.MCP.Result.error(msg, id: "mcp.task.failed", data: %{task: task, argv: argv, output: output})}
-      other -> {:ok, %{"task" => task, "argv" => argv, "output" => output, "result" => DalaDev.MCP.Result.normalize(other)}}
+      :ok ->
+        {:ok, %{"task" => task, "argv" => argv, "output" => output}}
+
+      {:ok, value} ->
+        {:ok,
+         %{
+           "task" => task,
+           "argv" => argv,
+           "output" => output,
+           "result" => DalaDev.MCP.Result.normalize(value)
+         }}
+
+      {:error, msg} ->
+        {:error,
+         DalaDev.MCP.Result.error(msg,
+           id: "mcp.task.failed",
+           data: %{task: task, argv: argv, output: output}
+         )}
+
+      other ->
+        {:ok,
+         %{
+           "task" => task,
+           "argv" => argv,
+           "output" => output,
+           "result" => DalaDev.MCP.Result.normalize(other)
+         }}
     end
   end
 
@@ -1134,7 +1774,10 @@ defmodule DalaDev.MCP.Catalog do
   defp opt(argv, flag, value), do: argv ++ [flag, to_string(value)]
 
   defp int_opt(argv, _flag, nil), do: argv
-  defp int_opt(argv, flag, value) when is_integer(value), do: argv ++ [flag, Integer.to_string(value)]
+
+  defp int_opt(argv, flag, value) when is_integer(value),
+    do: argv ++ [flag, Integer.to_string(value)]
+
   defp int_opt(argv, flag, value), do: argv ++ [flag, to_string(value)]
 
   defp truthy?(true), do: true
@@ -1150,8 +1793,9 @@ defmodule DalaDev.MCP.Catalog do
     _, _ -> []
   end
 
-  defp device_map(%_{} = device), do: device |> Map.from_struct() |> DalaDev.MCP.Result.normalize()
+  defp device_map(%_{} = device),
+    do: device |> Map.from_struct() |> DalaDev.MCP.Result.normalize()
+
   defp device_map(device) when is_map(device), do: DalaDev.MCP.Result.normalize(device)
   defp device_map(device), do: %{"value" => inspect(device)}
 end
-

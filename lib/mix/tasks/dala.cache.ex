@@ -228,26 +228,23 @@ defmodule Mix.Tasks.Dala.Cache do
     DalaDev.Output.step("OTP runtime packages")
     DalaDev.Output.info("")
 
-    case DalaDev.OtpDownloader.status(:all) do
-      {:ok, entries} ->
-        Enum.each(entries, fn e ->
-          icon =
-            case e.status do
-              :valid -> "●"
-              :invalid -> "!"
-              :missing -> "○"
-            end
+    {:ok, entries} = DalaDev.OtpDownloader.status(:all)
 
-          DalaDev.Output.info("  #{icon} #{e.id} (#{e.status})")
-          DalaDev.Output.info("    cache: #{e.cache_dir}")
-        end)
+    Enum.each(entries, fn e ->
+      icon =
+        case e.status do
+          :valid -> "●"
+          :invalid -> "!"
+          :missing -> "○"
+        end
 
-        DalaDev.Output.info("")
-        DalaDev.Output.hint("Manage OTP packages with `mix dala.otp status|import|build|clear`.")
+      DalaDev.Output.info("  #{icon} #{e.id} (#{e.status})")
+      DalaDev.Output.info("    cache: #{e.cache_dir}")
+    end)
 
-      _ ->
-        :ok
-    end
+    DalaDev.Output.info("")
+
+    DalaDev.Output.hint("Manage OTP packages with `mix dala.otp status|import|build|clear`.")
   end
 
   @doc false

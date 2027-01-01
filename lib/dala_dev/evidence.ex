@@ -56,7 +56,7 @@ defmodule DalaDev.Evidence do
     result =
       with :ok <- ensure_executable(cmd, opts),
            {:ok, {output, exit_code}} <- invoke(cmd, args, opts) do
-        output = to_string(output || "")
+        output = to_string(output)
         elapsed = System.monotonic_time(:millisecond) - start
         log_path = write_log(log_dir, cmd, args, output, exit_code, stage, opts)
         prune_logs(log_dir, retention)
