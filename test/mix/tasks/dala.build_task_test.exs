@@ -28,6 +28,7 @@ defmodule Mix.Tasks.Dala.BuildTaskTest do
   test "emits JSON build report and passes build-only options" do
     Application.put_env(:dala_dev, :build_task_hooks, %{
       preflight: fn _platforms -> [] end,
+      prebuild: fn _platforms -> %{ok: true, status: :noop, items: [], errors: []} end,
       build: fn args ->
         send(self(), {:build_args, args})
 
@@ -66,6 +67,7 @@ defmodule Mix.Tasks.Dala.BuildTaskTest do
       preflight: fn _platforms ->
         [Diagnostic.error("doctor.tools.adb", "adb missing", remediation: ["install adb"])]
       end,
+      prebuild: fn _platforms -> %{ok: true, status: :noop, items: [], errors: []} end,
       build: fn _args -> flunk("build must not run when preflight fails") end
     })
 
@@ -84,6 +86,7 @@ defmodule Mix.Tasks.Dala.BuildTaskTest do
   test "--quiet suppresses non-error human output" do
     Application.put_env(:dala_dev, :build_task_hooks, %{
       preflight: fn _platforms -> [] end,
+      prebuild: fn _platforms -> %{ok: true, status: :noop, items: [], errors: []} end,
       build: fn _args ->
         Report.new([
           Result.new(
@@ -104,6 +107,64 @@ defmodule Mix.Tasks.Dala.BuildTaskTest do
 
     refute output =~ "==>"
     refute output =~ "Building native artifacts"
+  end
+
+  test "runs prebuild before preflight so auto-fixable missing artifact does not fail build" do
+    parent = self()
+
+    Application.put_env(:dala_dev, :build_task_hooks, %{
+      prebuild: fn _platforms ->
+        send(parent, :prebuild_ran)
+        %{
+          ok: true,
+          status: :ok,
+          items: [%{platform: :android, kind: :android_rust, status: :built, message: "Built missing Android Rust libraries", detail: nil, remediation: [], path: nil, issue: nil}],
+          errors: []
+        }
+      end,
+      preflight: fn _platforms ->
+        send(parent, :preflight_ran)
+        []
+      end,
+      build: fn _args ->
+        send(parent, :build_ran)
+        Report.new([
+          Result.new(:android, :debug, :ok, :complete, Diagnostic.ok("build.android.artifact.ok", "Android debug APK built"))
+        ])
+      end
+    })
+
+    output = capture_io(fn -> Mix.Tasks.Dala.Build.run(["--android", "--json"]) end)
+    decoded = Jason.decode!(output)
+    assert decoded["ok"] == true
+    assert_received :prebuild_ran
+    assert_received :preflight_ran
+    assert_received :build_ran
+  end
+
+  test "prebuild failure stops before preflight and build" do
+    Application.put_env(:dala_dev, :build_task_hooks, %{
+      prebuild: fn _platforms ->
+        %{
+          ok: false,
+          status: :error,
+          items: [%{platform: :android, kind: :android_rust, status: :error, message: "Android NDK is missing; cannot build missing Dala Android Rust library", detail: nil, remediation: ["Install Android NDK"], path: nil, issue: %{kind: :missing_ndk}}],
+          errors: [%{platform: :android, kind: :android_rust, status: :error, message: "Android NDK is missing; cannot build missing Dala Android Rust library", detail: nil, remediation: ["Install Android NDK"], path: nil, issue: %{kind: :missing_ndk}}]
+        }
+      end,
+      preflight: fn _platforms -> flunk("preflight must not run when prebuild fails") end,
+      build: fn _args -> flunk("build must not run when prebuild fails") end
+    })
+
+    {output, err} =
+      capture_io_with_error(fn ->
+        Mix.Tasks.Dala.Build.run(["--android", "--json"])
+      end)
+
+    decoded = Jason.decode!(output)
+    assert decoded["ok"] == false
+    assert decoded["prebuild"]["status"] == "error"
+    assert err =~ "Native prebuild failed"
   end
 
   defp capture_io_with_error(fun) do

@@ -5,12 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.12.0]
+## [0.13.0] - Unreleased
+
+## [0.12.0] - 2027-01-01
 
 ### Added
 
 - Added `mix dala.build` for standalone native builds (Android/iOS, `--json`/`--quiet`/`--verbose`) that run build-scoped preflight and produce structured per-target build reports without device install or BEAM deploy.
 - Added doctor native-build readiness checks (`doctor.build.android_rust`, `doctor.build.ios_scaffold`, `doctor.build.ios_signing`) for Android Rust library/toolchain prerequisites and iOS physical signing/scaffold inputs.
+- Added `mix dala.prebuild` to prebuild missing native build artifacts (Android Dala Rust static libraries for required ABIs) with actionable diagnostics; `mix dala.install` now runs prebuild (warns when prerequisites are unavailable, fails on actual prebuild build failures).
 
 ### Changed
 
@@ -20,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mix dala.deploy --dry-run` JSON/human output now includes staged plan entries (build/install-provision/deploy) for native deploys.
 - `mix dala.deploy --native` now reports `mix deps.get` failures as structured diagnostics (command/exit/detail/remediation) and stops before compile/build.
 - Updated README and command guide to document `mix dala.build` and shared diagnostics output contract.
+- `mix dala.build` and `mix dala.deploy --native` now run the canonical native prebuild step before preflight so missing-but-buildable Android Rust libraries are prepared automatically.
+- Doctor/readiness remediation for missing Android Rust libraries now points to `mix dala.prebuild` while keeping doctor read-only.
+
+### Fixed
+
+- Fixed `mix dala.build` failing preflight on missing Android Dala Rust libraries (`libdala_beam.a`) when build prerequisites were already available, by running the canonical prebuild step before preflight.
 
 ## [0.11.1] - 2027-01-01
 

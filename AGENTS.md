@@ -46,6 +46,7 @@ These are the commands users run via `mix dala.<task>`:
 - **`mix dala.location`** — Spoof the device location on emulators/simulators
 
 **Build and release**:
+- **`mix dala.prebuild`** — Prebuild missing native artifacts (Android Rust libs; canonical prebuild step)
 - **`mix dala.release`** — Build a signed iOS .ipa for App Store / TestFlight
 - **`mix dala.release.android`** — Build a signed Android .aab for Google Play
 - **`mix dala.publish`** — Upload .ipa to App Store Connect / TestFlight
@@ -1263,6 +1264,7 @@ When writing new code in dala_dev that references dala internals, use the **new 
 - `lib/mix/tasks/dala.location.ex` — `mix dala.location` for location spoofing
 
 **Build and release**:
+- `lib/mix/tasks/dala.prebuild.ex` — `mix dala.prebuild` for missing native artifact prebuild
 - `lib/mix/tasks/dala.release.ex` — `mix dala.release` for iOS .ipa builds
 - `lib/mix/tasks/dala.release.android.ex` — `mix dala.release.android` for Android .aab builds
 - `lib/mix/tasks/dala.publish.ex` — `mix dala.publish` for TestFlight upload

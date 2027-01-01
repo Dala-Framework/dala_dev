@@ -95,6 +95,30 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
            )
   end
 
+  test "readiness reports missing library with prebuild remediation when prerequisites are available" do
+    root = tmp_dir()
+    dala_dir = make_dala_rust_project(root, [], create_libs: false)
+    ndk_home = fake_ndk(root)
+
+    exec = fn "rustup", ["target", "list", "--installed"], _opts ->
+      {"aarch64-linux-android\n", 0}
+    end
+
+    assert {:error, issue} =
+             AndroidRust.readiness(dala_dir,
+               abis: ["arm64-v8a"],
+               cargo: "/usr/bin/cargo",
+               rustup: "rustup",
+               ndk_home: ndk_home,
+               exec: exec,
+               log_dir: Path.join(root, "logs")
+             )
+
+    assert issue.kind == :missing_library
+    assert issue.message =~ "build prerequisites are available"
+    assert Enum.any?(issue.remediation, &String.contains?(&1, "mix dala.prebuild --android"))
+  end
+
   test "builds missing target with cargo and expected env" do
     root = tmp_dir()
     dala_dir = make_dala_rust_project(root, [], create_libs: false)

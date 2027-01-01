@@ -107,7 +107,8 @@ defmodule DalaDev.NativeBuild.AndroidRust do
              message:
                "Dala Android Rust library missing for #{first.abi} (#{first.target}); build prerequisites are available",
              remediation: [
-               "Run `mix dala.build --android` or `mix dala.deploy --native --android` to build it automatically.",
+               "Run `mix dala.prebuild --android` to prebuild missing Android Rust libraries.",
+               "Or run `mix dala.build --android` / `mix dala.deploy --native --android` (they prebuild automatically).",
                "Or run manually: `cd #{rust_source_dir(dala_dir)} && ./build_android.sh`"
              ]
            }}
@@ -234,7 +235,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
            "Rust cargo toolchain is missing; cannot build missing Dala Android Rust library",
          remediation: [
            "Install Rust (https://rustup.rs) and ensure `cargo` is on PATH.",
-           "Then rerun the Android build (`mix dala.deploy --native --android`)."
+           "Then rerun `mix dala.prebuild --android` (or `mix dala.deploy --native --android`)."
          ]
        }}
     end
@@ -315,7 +316,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
       remediation: [
         "Install Android NDK via Android Studio SDK Manager (NDK Side by side).",
         "Set ANDROID_NDK_HOME or ANDROID_HOME/ANDROID_SDK_ROOT so the NDK can be found.",
-        "Then rerun the Android build (`mix dala.deploy --native --android`)."
+        "Then rerun `mix dala.prebuild --android` (or `mix dala.deploy --native --android`)."
       ],
       detail:
         if(is_binary(detail_path) and detail_path != "",
@@ -366,7 +367,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
                  message: "Rust Android target(s) missing: #{Enum.join(missing_targets, ", ")}",
                  remediation: [
                    "Install the missing Rust target(s): `#{install_cmd}`.",
-                   "Then rerun the Android build (`mix dala.deploy --native --android`)."
+                   "Then rerun `mix dala.prebuild --android` (or `mix dala.deploy --native --android`)."
                  ]
                }}
             end

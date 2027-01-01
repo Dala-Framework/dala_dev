@@ -49,6 +49,7 @@ Compact index of `mix dala.*` commands. For full flags/options, run `mix help <t
 
 | Command | Purpose | Example / notes |
 | --- | --- | --- |
+| `mix dala.prebuild` | Prebuild missing native artifacts (canonical step used by build/deploy/install). | `mix dala.prebuild --android`; `--json/--quiet/--verbose` |
 | `mix dala.build` | Build native artifacts (no device install/BEAM push). | `mix dala.build --android`; `--ios --device <udid>`; `--release`; `--json/--quiet/--verbose` |
 | `mix dala.release` | Build signed iOS `.ipa`. | `mix dala.release` |
 | `mix dala.publish` | Upload iOS build to App Store Connect/TestFlight. | `mix dala.publish` |

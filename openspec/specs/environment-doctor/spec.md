@@ -70,7 +70,7 @@ Doctor SHALL check native-build prerequisites required by the selected platforms
 
 #### Scenario: Missing Android Rust build prerequisite is reported
 - **WHEN** doctor evaluates Android native-build readiness and a required Dala Android Rust library or Rust/NDK prerequisite is missing
-- **THEN** doctor reports an error diagnostic identifying the missing prerequisite and gives remediation that includes the command or configuration needed to provide it
+- **THEN** doctor reports an error diagnostic identifying the missing prerequisite and gives remediation that includes `mix dala.prebuild` as the canonical prebuild action (and any prerequisite configuration or manual build command needed)
 
 #### Scenario: Physical iOS signing input is missing
 - **WHEN** doctor evaluates a physical iOS native-build target and required signing or provisioning configuration is missing or invalid

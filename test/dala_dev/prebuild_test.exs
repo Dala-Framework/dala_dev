@@ -1,0 +1,106 @@
+defmodule DalaDev.PrebuildTest do
+  use ExUnit.Case, async: true
+
+  alias DalaDev.Prebuild
+
+  test "reports android rust artifacts as up to date when nothing is missing" do
+    project_dir = tmp_project!(android?: true)
+    dala_dir = fake_dala_with_android_libs!(project_dir, ["arm64-v8a"])
+
+    ensure = fn ^dala_dir, _opts -> :ok end
+
+    assert {:ok, report} =
+             Prebuild.run(
+               project_dir: project_dir,
+               platforms: [:android],
+               dala_dir: dala_dir,
+               android_abis: ["arm64-v8a"],
+               android_ensure: ensure
+             )
+
+    assert report.status == :noop
+    assert [%{platform: :android, kind: :android_rust, status: :ok}] = report.items
+  end
+
+  test "reports built when missing android rust artifacts were prebuilt" do
+    project_dir = tmp_project!(android?: true)
+
+    ensure = fn dala_dir, opts ->
+      assert dala_dir == project_dir
+      assert opts[:abis] == ["arm64-v8a"]
+      :ok
+    end
+
+    # Force missing_before by pointing to a dala_dir without libs and using default ensure? No.
+    # We use a custom ensure and a dala_dir that has no libs so missing_before is non-empty.
+    assert {:ok, report} =
+             Prebuild.run(
+               project_dir: project_dir,
+               platforms: [:android],
+               dala_dir: project_dir,
+               android_abis: ["arm64-v8a"],
+               android_ensure: ensure
+             )
+
+    assert report.status == :ok
+    assert [%{status: :built, message: "Built missing Android Rust libraries"}] = report.items
+  end
+
+  test "returns actionable error when prebuild cannot build missing artifact" do
+    project_dir = tmp_project!(android?: true)
+
+    ensure = fn _dala_dir, _opts ->
+      {:error,
+       %{
+         kind: :missing_ndk,
+         message: "Android NDK is missing; cannot build missing Dala Android Rust library",
+         remediation: ["Install Android NDK"],
+         path: "/fake/libdala_beam.a"
+       }}
+    end
+
+    assert {:error, report} =
+             Prebuild.run(
+               project_dir: project_dir,
+               platforms: [:android],
+               dala_dir: project_dir,
+               android_abis: ["arm64-v8a"],
+               android_ensure: ensure
+             )
+
+    assert report.status == :error
+    assert [item] = report.errors
+    assert item.kind == :android_rust
+    assert item.message =~ "NDK"
+    assert item.remediation == ["Install Android NDK"]
+    assert Prebuild.prerequisite_issue?(item)
+  end
+
+  test "skips android prebuild when project has no android dir" do
+    project_dir = tmp_project!(android?: false)
+
+    assert {:ok, report} = Prebuild.run(project_dir: project_dir, platforms: [:android])
+    assert [%{status: :skipped, platform: :android}] = report.items
+  end
+
+  defp tmp_project!(opts) do
+    dir = Path.join(System.tmp_dir!(), "dala_prebuild_#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    if opts[:android?], do: File.mkdir_p!(Path.join(dir, "android"))
+    dir
+  end
+
+  defp fake_dala_with_android_libs!(base_dir, abis) do
+    dala_dir = Path.join(base_dir, "deps/dala")
+    targets = %{"arm64-v8a" => "aarch64-linux-android", "armeabi-v7a" => "armv7-linux-androideabi"}
+
+    Enum.each(abis, fn abi ->
+      target = Map.fetch!(targets, abi)
+      path = Path.join([dala_dir, "android", "jni", "rust", "target", target, "release"])
+      File.mkdir_p!(path)
+      File.write!(Path.join(path, "libdala_beam.a"), "fake")
+    end)
+
+    dala_dir
+  end
+end

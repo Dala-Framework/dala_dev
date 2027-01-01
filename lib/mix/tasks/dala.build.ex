@@ -26,7 +26,7 @@ defmodule Mix.Tasks.Dala.Build do
       mix dala.build --android --release --json
   """
 
-  alias DalaDev.{Diagnostic, Diagnostics, Doctor, NativeBuild}
+  alias DalaDev.{Diagnostic, Diagnostics, Doctor, NativeBuild, Prebuild}
 
   @switches [
     android: :boolean,
@@ -50,11 +50,17 @@ defmodule Mix.Tasks.Dala.Build do
     device_id = opts[:device]
     all? = Keyword.get(opts, :all, false)
 
+    prebuild = run_prebuild(platforms, opts)
+
+    if prebuild.errors != [] do
+      emit_failure(prebuild, preflight: [], build: nil, opts: opts, message: "Native prebuild failed")
+    end
+
     preflight = run_preflight(platforms)
     preflight_errors = Enum.filter(preflight, &(&1.severity == :error))
 
     if preflight_errors != [] do
-      emit_failure(preflight, nil, opts, "Native build preflight failed")
+      emit_failure(prebuild, preflight: preflight, build: nil, opts: opts, message: "Native build preflight failed")
     end
 
     report =
@@ -66,6 +72,7 @@ defmodule Mix.Tasks.Dala.Build do
       "ok" => report.ok,
       "status" => Atom.to_string(report.status),
       "exit_code" => if(report.ok, do: 0, else: 1),
+      "prebuild" => prebuild_payload(prebuild),
       "preflight" => Diagnostics.to_map(preflight),
       "build" => report_to_map(report),
       "diagnostics" => Diagnostics.to_map(preflight ++ report.diagnostics)
@@ -90,11 +97,17 @@ defmodule Mix.Tasks.Dala.Build do
 
   defp report_to_map(report), do: DalaDev.NativeBuild.Report.to_map(report)
 
-  defp emit_failure(preflight, build, opts, message) do
+  defp emit_failure(prebuild, opts_kw) when is_map(prebuild) and is_list(opts_kw) do
+    preflight = Keyword.get(opts_kw, :preflight, [])
+    build = Keyword.get(opts_kw, :build)
+    opts = Keyword.get(opts_kw, :opts, [])
+    message = Keyword.get(opts_kw, :message, "Native build failed")
+
     payload = %{
       "ok" => false,
       "status" => "error",
       "exit_code" => 1,
+      "prebuild" => prebuild_payload(prebuild),
       "preflight" => Diagnostics.to_map(preflight || []),
       "build" => build && report_to_map(build),
       "diagnostics" =>
@@ -104,6 +117,8 @@ defmodule Mix.Tasks.Dala.Build do
     if opts[:json] do
       DalaDev.Output.json(payload)
     else
+      render_prebuild_errors(prebuild)
+
       Diagnostics.render(Enum.filter(preflight || [], &(&1.severity in [:error, :warn])),
         verbose: DalaDev.Output.verbose?()
       )
@@ -127,6 +142,75 @@ defmodule Mix.Tasks.Dala.Build do
           remediation: ["Run `mix dala.doctor` manually."]
         )
       ]
+  end
+
+  defp run_prebuild(platforms, _opts) do
+    hook = Application.get_env(:dala_dev, :build_task_hooks, %{})[:prebuild]
+
+    cond do
+      is_function(hook, 1) -> hook.(platforms)
+      is_function(hook, 2) -> hook.(platforms, File.cwd!())
+      true -> Prebuild.run(platforms: platforms, project_dir: File.cwd!())
+    end
+    |> normalize_prebuild_result()
+  rescue
+    e ->
+      %{
+        ok: false,
+        status: :error,
+        items: [],
+        errors: [
+          %{
+            platform: nil,
+            kind: :exception,
+            status: :error,
+            message: "Native prebuild crashed: #{Exception.message(e)}",
+            detail: nil,
+            remediation: ["Run `mix dala.prebuild` manually."],
+            path: nil,
+            issue: %{kind: :exception}
+          }
+        ]
+      }
+  end
+
+  defp normalize_prebuild_result({:ok, report}), do: report
+  defp normalize_prebuild_result({:error, report}), do: report
+  defp normalize_prebuild_result(report) when is_map(report), do: report
+
+  defp render_prebuild_errors(report) do
+    Enum.each(report.errors || [], fn item ->
+      DalaDev.Output.error(item.message)
+
+      if is_binary(item.detail) and item.detail != "" do
+        DalaDev.Output.info(item.detail)
+      end
+
+      Enum.each(item.remediation || [], &DalaDev.Output.hint/1)
+    end)
+  end
+
+  defp prebuild_payload(report) when is_map(report) do
+    %{
+      "ok" => report.ok,
+      "status" => to_string(report.status),
+      "items" => Enum.map(report.items || [], &prebuild_item_payload/1),
+      "errors" => Enum.map(report.errors || [], &prebuild_item_payload/1)
+    }
+  end
+
+  defp prebuild_payload(_), do: %{"ok" => true, "status" => "skipped", "items" => [], "errors" => []}
+
+  defp prebuild_item_payload(item) do
+    %{
+      "platform" => item[:platform] && to_string(item[:platform]),
+      "kind" => item[:kind] && to_string(item[:kind]),
+      "status" => item[:status] && to_string(item[:status]),
+      "message" => item[:message],
+      "detail" => item[:detail],
+      "remediation" => item[:remediation] || [],
+      "path" => item[:path]
+    }
   end
 
   defp build_report(platforms, explicit_platforms, device_id, all?, opts) do

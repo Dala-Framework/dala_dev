@@ -38,6 +38,7 @@ mix dala.install   # downloads OTP runtime, generates icons, writes dala.exs
 | `mix dala.doctor` | Diagnose setup and configuration issues |
 | `mix dala.devices` | List connected Android and iOS devices |
 | `mix dala.emulators` | Manage and launch emulators/simulators |
+| `mix dala.prebuild` | Prebuild missing native artifacts (e.g. Android Rust libs) |
 | `mix dala.build` | Build native artifacts without device install/BEAM deploy (`--json`/`--quiet`) |
 | `mix dala.deploy` | Build and deploy to connected devices (`--native` for full rebuild) |
 | `mix dala.push` | Hot-push changed modules (no restart) |

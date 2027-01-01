@@ -77,6 +77,7 @@ defmodule Mix.Tasks.Dala.Install do
     otp_opts = otp_opts(opts)
     configure_paths(project_dir)
     download_otp(otp_opts)
+    prebuild_native_artifacts(project_dir, opts)
     setup_icon(project_dir, opts[:icon])
 
     DalaDev.Output.info("""
@@ -144,6 +145,56 @@ defmodule Mix.Tasks.Dala.Install do
     DalaDev.Output.hint(
       "Use `mix dala.otp status` to inspect OTP runtimes, `mix dala.otp import --target <target> --tarball <path>` to use a local tarball, or `mix dala.otp build --target <target> --source <otp-source>` to build locally. Existing env vars (DALA_OTP_LOCAL_TARBALL_DIR, DALA_OTP_SOURCE) still work."
     )
+  end
+
+  defp prebuild_native_artifacts(project_dir, _opts) do
+    DalaDev.Output.step("Prebuilding native artifacts")
+
+    case run_prebuild(project_dir) do
+      {:ok, report} ->
+        Enum.each(report.items, &render_install_prebuild_item/1)
+
+      {:error, report} ->
+        Enum.each(report.items, &render_install_prebuild_item/1)
+        handle_prebuild_errors!(report.errors)
+    end
+  end
+
+  defp run_prebuild(project_dir) do
+    hook = Application.get_env(:dala_dev, :install_task_hooks, %{})[:prebuild]
+
+    cond do
+      is_function(hook, 1) -> hook.(project_dir)
+      true -> DalaDev.Prebuild.run(project_dir: project_dir)
+    end
+  end
+
+  defp render_install_prebuild_item(%{status: :ok, message: msg}), do: DalaDev.Output.success(msg)
+  defp render_install_prebuild_item(%{status: :built, message: msg}), do: DalaDev.Output.success(msg)
+  defp render_install_prebuild_item(%{status: :skipped, message: msg}), do: DalaDev.Output.info(msg)
+
+  defp render_install_prebuild_item(%{status: :error} = item) do
+    if DalaDev.Prebuild.prerequisite_issue?(item) do
+      DalaDev.Output.warn(item.message)
+      Enum.each(item.remediation || [], &DalaDev.Output.hint/1)
+    else
+      DalaDev.Output.error(item.message)
+      Enum.each(item.remediation || [], &DalaDev.Output.hint/1)
+    end
+  end
+
+  defp handle_prebuild_errors!(errors) do
+    {_prereq, hard} = Enum.split_with(errors, &DalaDev.Prebuild.prerequisite_issue?/1)
+
+    if hard == [] do
+      DalaDev.Output.warn(
+        "Native prebuild skipped due to missing prerequisites. Run `mix dala.prebuild` after installing them."
+      )
+
+      :ok
+    else
+      Mix.raise("Native prebuild failed. Run `mix dala.prebuild` for details.")
+    end
   end
 
   defp otp_opts(opts) do

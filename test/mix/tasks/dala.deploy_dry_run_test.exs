@@ -56,4 +56,50 @@ defmodule Mix.Tasks.Dala.DeployDryRunTest do
     assert Enum.any?(decoded["stages"], &(&1["name"] == "install"))
     assert Enum.any?(decoded["stages"], &(&1["name"] == "deploy"))
   end
+
+  test "native deploy runs prebuild and stops on prebuild failure" do
+    Application.put_env(:dala_dev, :deploy_task_hooks, %{
+      prebuild: fn _platforms ->
+        send(self(), :prebuild_ran)
+
+        %{
+          ok: false,
+          status: :error,
+          items: [
+            %{
+              platform: :android,
+              kind: :android_rust,
+              status: :error,
+              message: "Android NDK is missing; cannot build missing Dala Android Rust library",
+              detail: nil,
+              remediation: ["Install Android NDK"],
+              path: nil,
+              issue: %{kind: :missing_ndk}
+            }
+          ],
+          errors: [
+            %{
+              platform: :android,
+              kind: :android_rust,
+              status: :error,
+              message: "Android NDK is missing; cannot build missing Dala Android Rust library",
+              detail: nil,
+              remediation: ["Install Android NDK"],
+              path: nil,
+              issue: %{kind: :missing_ndk}
+            }
+          ]
+        }
+      end,
+      preflight: fn _platforms, _native -> flunk("preflight must not run when prebuild fails") end
+    })
+
+    on_exit(fn -> Application.delete_env(:dala_dev, :deploy_task_hooks) end)
+
+    assert_raise Mix.Error, ~r/Native prebuild failed/, fn ->
+      capture_io(fn -> Mix.Tasks.Dala.Deploy.run(["--native", "--android", "--no-restart"]) end)
+    end
+
+    assert_received :prebuild_ran
+  end
 end
