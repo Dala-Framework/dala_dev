@@ -5,18 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.13.3] - 2027-01-01
+## [0.14.1] - 2027-01-01
 
-### Fixed
+### Added
 
-- Fixed Android 16 KB page-size incompatibility for packaged OTP runtime helpers: Android OTP cache/import/download validation now rejects runtimes whose required ERTS executables (`erl_child_setup`, `epmd`, `inet_gethost`) are not 16 KB ELF-aligned, Android packaging guards against copying misaligned helpers into `jniLibs`, and `mix dala.otp status`/doctor report actionable 16 KB remediation (re-provision OTP runtime, rebuild app-owned NIFs with 16 KB linker flags, or upgrade third-party AARs such as CameraX/ML Kit).
-
-## [0.13.2] - 2027-01-01
+- Added MCP tools `dala_build` and `dala_prebuild` to the MCP catalog, exposing native build and prebuild workflows to MCP clients.
 
 ### Fixed
 
 - Fixed Android native prebuild missing `libdala_nif.a`: prebuild/doctor now handle both required Android Rust artifacts (`libdala_beam.a` from `android/jni/rust` and `libdala_nif.a` from `native/dala_nif`) and build the missing NIF library for the target ABI, so `mix dala.deploy --native --android` / `mix dala.prebuild --android` can auto-fix the Gradle/CMake "libdala_nif.a missing" failure.
 - Fixed Android Rust failure remediation for missing `libdala_nif.a` to point to the NIF build/prebuild commands (instead of the beam-only `build_android.sh` hint).
+- Fixed `mix dala.otp build` / OTP runtime import extraction for `.tar.lz` archives: extraction no longer passes unsupported `--strip-components` to the `tarlz` archiver (lzip/tarlz CLI) and now strips the single top-level archive directory with actionable layout errors.
+- Fixed Android OTP cross-compile scripts (`scripts/release/xcompile_android.sh`, `scripts/release/xcompile_android_arm32.sh`) to export the NDK LLVM toolchain bin on `PATH` and default `NDK_ABI_PLAT` only when unset (`android21` / `androideabi21`), preventing broken compiler names like `aarch64-linux--clang` during `otp_build configure`.
+
+## [0.14.0] - 2027-01-01
+
+### Added
+
+- Added `-h`/`--help` short help to all `mix` tasks in this repo (`lib/mix/tasks/*.ex`): prints a task-specific short guide (summary + usage example) and exits without running task work; centralized via `DalaDev.MixTaskHelp`.
+
+## [0.13.3] - 2027-01-01
+
+### Fixed
+
+- Fixed Android 16 KB page-size incompatibility for packaged OTP runtime helpers: Android OTP cache/import/download validation now rejects runtimes whose required ERTS executables (`erl_child_setup`, `epmd`, `inet_gethost`) are not 16 KB ELF-aligned, Android packaging guards against copying misaligned helpers into `jniLibs`, and `mix dala.otp status`/doctor report actionable 16 KB remediation (re-provision OTP runtime, rebuild app-owned NIFs with 16 KB linker flags, or upgrade third-party AARs such as CameraX/ML Kit).
 
 ## [0.13.1] - 2027-01-01
 
@@ -26,12 +38,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed `DalaDev.Prebuild` not reading `dala_dir` from `dala.exs` (it expected a `{:ok, cfg}` tuple while config loading returns a keyword list), which could prevent prebuild from locating the configured Dala source directory.
 - Fixed Android Rust prebuild for 32-bit ARM (`armeabi-v7a`) by resolving the NDK clang linker with the correct `armv7a-linux-androideabi` binary prefix (distinct from the Rust target triple).
 - Fixed Android Rust prebuild ABI support to include `x86_64` and `x86` (Rust target mapping) so emulator/x86 ABIs can be prebuilt via `--abis`, while keeping default required ABIs to `arm64-v8a`/`armeabi-v7a`.
-
-## [0.14.0] - 2027-01-01
-
-### Added
-
-- Added `-h`/`--help` short help to all `mix` tasks in this repo (`lib/mix/tasks/*.ex`): prints a task-specific short guide (summary + usage example) and exits without running task work; centralized via `DalaDev.MixTaskHelp`.
 
 ## [0.12.0] - 2027-01-01
 

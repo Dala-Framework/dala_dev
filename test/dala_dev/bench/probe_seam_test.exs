@@ -133,7 +133,13 @@ defmodule DalaDev.Bench.ProbeSeamTest do
 
   test "reachability helper predicates" do
     refute Probe.dist_connected?(:"nope@127.0.0.1")
-    refute Probe.rpc_responsive?(Node.self(), 100)
+
+    if Node.alive?() do
+      assert Probe.rpc_responsive?(Node.self(), 100)
+    else
+      refute Probe.rpc_responsive?(Node.self(), 100)
+    end
+
     refute Probe.rpc_responsive?(:"nope@127.0.0.1", 50)
   end
 

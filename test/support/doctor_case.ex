@@ -155,7 +155,7 @@ defmodule DalaDev.DoctorCase do
 
     if Keyword.get(opts, :android_rust_libs, true) do
       for target <- ["aarch64-linux-android", "armv7-linux-androideabi"] do
-        path =
+        beam_path =
           Path.join([
             tmp,
             "android",
@@ -167,9 +167,17 @@ defmodule DalaDev.DoctorCase do
             "libdala_beam.a"
           ])
 
-        File.mkdir_p!(Path.dirname(path))
-        File.write!(path, "ok")
+        File.mkdir_p!(Path.dirname(beam_path))
+        File.write!(beam_path, "ok")
+
+        nif_path = Path.join([tmp, "target", target, "release", "libdala_nif.a"])
+        File.mkdir_p!(Path.dirname(nif_path))
+        File.write!(nif_path, "ok")
       end
+
+      nif_manifest = Path.join([tmp, "native", "dala_nif", "Cargo.toml"])
+      File.mkdir_p!(Path.dirname(nif_manifest))
+      File.write!(nif_manifest, "[package]\nname = \"dala_nif\"\nversion = \"0.0.0\"\n")
     end
 
     :ok

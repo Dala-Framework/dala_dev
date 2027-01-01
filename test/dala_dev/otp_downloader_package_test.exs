@@ -428,4 +428,70 @@ defmodule DalaDev.OtpDownloaderPackageTest do
       assert out =~ "Running local OTP build script"
     end
   end
+
+  describe "tar.lz extraction" do
+    test "imports a valid .tar.lz tarball by stripping the single top-level dir", %{cache: cache} do
+      assert_tarlz_available!()
+
+      tar = make_tarlz_tarball(cache, "import-android.tar.lz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
+
+      assert {:ok, dir} = OtpDownloader.import_tarball("android-arm64", tar)
+      assert dir == Path.join(cache, "otp-android-73ba6e0f")
+      assert File.dir?(Path.join(dir, "erts-16.1"))
+      refute File.exists?(dir <> ".extract_tmp_1")
+    end
+
+    test "rejects .tar.lz tarball with unexpected top-level layout and cleans up", %{cache: cache} do
+      assert_tarlz_available!()
+
+      tar = make_tarlz_tarball_flat(cache, "bad-layout.tar.lz", ["erts-16.1/bin/beam.smp", "extra.txt"])
+
+      assert {:error, reason} = OtpDownloader.import_tarball("android-arm64", tar)
+      assert reason =~ "unexpected top-level layout"
+      refute File.exists?(Path.join(cache, "otp-android-73ba6e0f"))
+    end
+  end
+
+  defp make_tarlz_tarball(dir, name, files) do
+    root = Path.join(dir, "build-#{System.unique_integer([:positive])}")
+    wrapped = Path.join(root, "otp-top")
+    File.mkdir_p!(wrapped)
+
+    Enum.each(files, fn
+      {rel, content} ->
+        path = Path.join(wrapped, rel)
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, content)
+
+      rel when is_binary(rel) ->
+        path = Path.join(wrapped, rel)
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, "ok")
+    end)
+
+    tar = Path.join(dir, name)
+    {_, 0} = System.cmd("tarlz", ["-cf", tar, "-C", root, "otp-top"])
+    File.rm_rf!(root)
+    tar
+  end
+
+  defp make_tarlz_tarball_flat(dir, name, _files) do
+    root = Path.join(dir, "build-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(Path.join(root, "one"))
+    File.mkdir_p!(Path.join(root, "two"))
+    File.write!(Path.join(root, "one/file.txt"), "ok")
+    File.write!(Path.join(root, "two/file.txt"), "ok")
+
+    tar = Path.join(dir, name)
+    {_, 0} = System.cmd("tarlz", ["-cf", tar, "-C", root, "one", "two"])
+    File.rm_rf!(root)
+    tar
+  end
+
+  defp assert_tarlz_available! do
+    case System.find_executable("tarlz") do
+      nil -> flunk("tarlz is required for .tar.lz extraction tests")
+      _ -> :ok
+    end
+  end
 end

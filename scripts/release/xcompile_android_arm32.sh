@@ -31,6 +31,16 @@ log "XCOMP_CONF=$XCOMP_CONF"
 [ -d "$ANDROID_NDK" ] || fail "Android NDK not found at $ANDROID_NDK (set ANDROID_NDK/ANDROID_NDK_HOME)"
 [ -f "$OTP_SRC/$XCOMP_CONF" ] || fail "missing xcomp config: $OTP_SRC/$XCOMP_CONF"
 
+# NDK toolchain setup for OTP xcomp conf (expects NDK_ABI_PLAT and clang on PATH).
+NDK_HOST_TAG="$(uname -s | tr '[:upper:]' '[:lower:]')-x86_64"
+NDK_BIN="$ANDROID_NDK/toolchains/llvm/prebuilt/$NDK_HOST_TAG/bin"
+[ -d "$NDK_BIN" ] || fail "Android NDK LLVM toolchain bin not found at $NDK_BIN (check ANDROID_NDK/NDK host tag)"
+export PATH="$NDK_BIN:$PATH"
+: "${NDK_ABI_PLAT:=androideabi21}"
+export NDK_ABI_PLAT
+log "NDK_BIN=$NDK_BIN"
+log "NDK_ABI_PLAT=$NDK_ABI_PLAT"
+
 cd "$OTP_SRC"
 
 # 16 KB ELF page alignment for all linked Android binaries (.so executables/NIFs).

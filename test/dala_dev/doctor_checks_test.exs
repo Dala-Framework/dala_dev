@@ -465,7 +465,14 @@ defmodule DalaDev.DoctorChecksTest do
       assert incomplete.severity == :error
       assert incomplete.summary =~ "no erts-*"
 
-      File.mkdir_p!(Path.join(dir, "erts-14.0/bin"))
+      bin = Path.join(dir, "erts-14.0/bin")
+      File.mkdir_p!(bin)
+
+      for name <- ~w(erl_child_setup epmd inet_gethost) do
+        path = Path.join(bin, name)
+        File.write!(path, DalaDev.Test.AndroidElfFixtures.aligned_elf64())
+        File.chmod!(path, 0o755)
+      end
 
       ok =
         find_diagnostic(project_report(tmp, sections: ["OTP Cache"]), "doctor.otp_cache.android")

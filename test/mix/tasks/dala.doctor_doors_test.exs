@@ -63,9 +63,46 @@ defmodule Mix.Tasks.Dala.DoctorDoorsTest do
     """)
 
     # OTP cache dirs (path derives from DALA_CACHE_DIR)
-    for dir <- [DalaDev.OtpDownloader.android_otp_dir(), DalaDev.OtpDownloader.ios_sim_otp_dir()] do
+    android_cache = DalaDev.OtpDownloader.android_otp_dir()
+    ios_sim_cache = DalaDev.OtpDownloader.ios_sim_otp_dir()
+
+    for dir <- [android_cache, ios_sim_cache] do
       File.mkdir_p!(Path.join(dir, "erts-14.0/bin"))
     end
+
+    android_bin = Path.join(android_cache, "erts-14.0/bin")
+
+    for name <- ~w(erl_child_setup epmd inet_gethost) do
+      path = Path.join(android_bin, name)
+      File.write!(path, DalaDev.Test.AndroidElfFixtures.aligned_elf64())
+      File.chmod!(path, 0o755)
+    end
+
+    # Android Rust readiness (beam + nif) for both required ABIs.
+    for target <- ["aarch64-linux-android", "armv7-linux-androideabi"] do
+      beam_path =
+        Path.join([
+          tmp,
+          "android",
+          "jni",
+          "rust",
+          "target",
+          target,
+          "release",
+          "libdala_beam.a"
+        ])
+
+      File.mkdir_p!(Path.dirname(beam_path))
+      File.write!(beam_path, "ok")
+
+      nif_path = Path.join([tmp, "target", target, "release", "libdala_nif.a"])
+      File.mkdir_p!(Path.dirname(nif_path))
+      File.write!(nif_path, "ok")
+    end
+
+    nif_manifest = Path.join([tmp, "native", "dala_nif", "Cargo.toml"])
+    File.mkdir_p!(Path.dirname(nif_manifest))
+    File.write!(nif_manifest, "[package]\nname = \"dala_nif\"\nversion = \"0.0.0\"\n")
   end
 
   defp healthy_mocks(sim_json) do

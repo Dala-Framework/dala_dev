@@ -6,9 +6,50 @@ defmodule DalaDev.NativeBuildReportTest do
   alias DalaDev.NativeBuild.{FailureClassifier, Report, Result}
 
   defmodule FakeOtp do
-    def ensure_android(_abi, _opts \\ []), do: {:ok, "/tmp/fake-otp-android"}
-    def ensure_ios_sim(_opts \\ []), do: {:ok, "/tmp/fake-otp-ios-sim"}
-    def ensure_ios_device(_opts \\ []), do: {:ok, "/tmp/fake-otp-ios-device"}
+    def ensure_android(_abi, _opts \\ []), do: {:ok, fake_dir("android")}
+    def ensure_ios_sim(_opts \\ []), do: {:ok, fake_dir("ios-sim")}
+    def ensure_ios_device(_opts \\ []), do: {:ok, fake_dir("ios-device")}
+
+    def fake_dir(kind) do
+      dir = Process.get({:fake_otp_dir, kind}) || "/tmp/fake-otp-#{kind}"
+      ensure_fake_otp_dir!(dir)
+      dir
+    end
+
+    def ensure_fake_otp_dir!(dir) do
+      bin = Path.join([dir, "erts-14.0", "bin"])
+      File.mkdir_p!(bin)
+
+      for name <- ~w(erl_child_setup inet_gethost epmd) do
+        path = Path.join(bin, name)
+        File.write!(path, aligned_elf64())
+        File.chmod!(path, 0o755)
+      end
+
+      dir
+    end
+
+    # Minimal 16KB-aligned ELF64 (matches DalaDev.Test.AndroidElfFixtures.aligned_elf64/0).
+    defp aligned_elf64 do
+      phoff = 64
+      phentsize = 56
+      phnum = 1
+      ehsize = 64
+      p_align = 0x4000
+
+      ident = <<0x7F, ?E, ?L, ?F, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0>>
+
+      header =
+        <<2::16-little, 183::16-little, 1::32-little, 0::64-little, phoff::64-little,
+          0::64-little, 0::32-little, ehsize::16-little, phentsize::16-little, phnum::16-little,
+          0::16-little, 0::16-little, 0::16-little>>
+
+      phdr =
+        <<1::32-little, 5::32-little, 0::64-little, 0::64-little, 0::64-little, 0::64-little,
+          0::64-little, p_align::64-little>>
+
+      ident <> header <> phdr
+    end
   end
 
   defmodule FailOtp do
@@ -89,8 +130,12 @@ defmodule DalaDev.NativeBuildReportTest do
     bin_dir = Path.join([ndk_home, "toolchains", "llvm", "prebuilt", host, "bin"])
     File.mkdir_p!(bin_dir)
 
-    for target <- ["aarch64-linux-android", "armv7-linux-androideabi"] do
-      path = Path.join(bin_dir, "#{target}24-clang")
+    for {target, clang_prefix} <- [
+          {"aarch64-linux-android", "aarch64-linux-android"},
+          {"armv7-linux-androideabi", "armv7a-linux-androideabi"}
+        ] do
+      _ = target
+      path = Path.join(bin_dir, "#{clang_prefix}24-clang")
       File.write!(path, "")
       File.chmod!(path, 0o755)
     end
@@ -746,7 +791,7 @@ defmodule DalaDev.NativeBuildReportTest do
           send(parent, :rustup_called)
           {"aarch64-linux-android\narmv7-linux-androideabi\n", 0}
 
-        "bash", [gradlew, "assembleDebug", "--no-daemon"], _opts ->
+        "bash", [_gradlew, "assembleDebug", "--no-daemon"], _opts ->
           send(parent, :gradle_called)
           {"ok\n", 0}
 

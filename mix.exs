@@ -4,8 +4,9 @@ defmodule DalaDev.MixProject do
   def project do
     [
       app: :dala_dev,
-      version: "0.14.0",
+      version: "0.14.1",
       elixir: "~> 1.18",
+      elixirc_paths: elixirc_paths(Mix.env()),
       description: "Development tooling for the Dala framework",
       source_url: "https://github.com/Dala-Framework/dala_dev",
       deps: deps(),
@@ -18,6 +19,9 @@ defmodule DalaDev.MixProject do
   def application do
     [mod: {DalaDev.Application, []}, extra_applications: [:logger]]
   end
+
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_), do: ["lib"]
 
   defp deps do
     [

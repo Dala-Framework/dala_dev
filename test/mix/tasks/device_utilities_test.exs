@@ -3,6 +3,19 @@ defmodule Mix.Tasks.DeviceUtilitiesTest do
 
   import ExUnit.CaptureIO
 
+  setup do
+    prev_quiet = DalaDev.Output.quiet?()
+    prev_json = DalaDev.Output.json?()
+    prev_verbose = DalaDev.Output.verbose?()
+    DalaDev.Output.configure(quiet: false, json: false, verbose: false)
+
+    on_exit(fn ->
+      DalaDev.Output.configure(quiet: prev_quiet, json: prev_json, verbose: prev_verbose)
+    end)
+
+    :ok
+  end
+
   @bogus_device "DEFINITELY_NOT_A_DEVICE_XYZ"
 
   # Toolchain warnings may precede the JSON document on stdout; grab the line

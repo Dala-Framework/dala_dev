@@ -51,6 +51,43 @@ defmodule DalaDev.MCP.Catalog do
         &cmd_deploy/1
       ),
       tool(
+        "dala_build",
+        "Build native Dala artifacts without deploying.",
+        "build",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            android: %{type: "boolean"},
+            ios: %{type: "boolean"},
+            all: %{type: "boolean"},
+            device: %{type: "string"},
+            abis: %{type: "string", description: "Comma-separated Android ABIs"},
+            dry_run: %{type: "boolean"}
+          },
+          additionalProperties: false
+        },
+        &cmd_build/1
+      ),
+      tool(
+        "dala_prebuild",
+        "Prebuild missing native Dala artifacts (Android Rust libs).",
+        "prebuild",
+        :job,
+        :normal,
+        %{
+          type: "object",
+          properties: %{
+            android: %{type: "boolean"},
+            ios: %{type: "boolean"},
+            abis: %{type: "string", description: "Comma-separated Android ABIs"}
+          },
+          additionalProperties: false
+        },
+        &cmd_prebuild/1
+      ),
+      tool(
         "dala_push",
         "Hot-push changed BEAM modules to running devices via Erlang distribution.",
         "push",
@@ -1302,6 +1339,25 @@ defmodule DalaDev.MCP.Catalog do
     argv = opt(argv, "--beam-flags", args["beam_flags"])
     argv = int_opt(argv, "--schedulers", args["schedulers"])
     run_mix_task("dala.deploy", argv)
+  end
+
+  defp cmd_build(args) do
+    argv = []
+    argv = flag(argv, "--android", truthy?(args["android"]))
+    argv = flag(argv, "--ios", truthy?(args["ios"]))
+    argv = flag(argv, "--all", truthy?(args["all"]))
+    argv = flag(argv, "--dry-run", truthy?(args["dry_run"]))
+    argv = opt(argv, "--device", args["device"])
+    argv = opt(argv, "--abis", args["abis"])
+    run_mix_task("dala.build", argv)
+  end
+
+  defp cmd_prebuild(args) do
+    argv = []
+    argv = flag(argv, "--android", truthy?(args["android"]))
+    argv = flag(argv, "--ios", truthy?(args["ios"]))
+    argv = opt(argv, "--abis", args["abis"])
+    run_mix_task("dala.prebuild", argv)
   end
 
   defp cmd_push(args) do

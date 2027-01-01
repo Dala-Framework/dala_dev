@@ -440,20 +440,95 @@ defmodule DalaDev.OtpDownloader do
 
   defp extract(tarball, dest_dir) do
     File.mkdir_p!(dest_dir)
-    # The tarball extracts into a single top-level directory; strip it with --strip-components=1.
-    {cmd, args} = extract_command(tarball, dest_dir)
 
-    case System.cmd(cmd, args, stderr_to_stdout: true) do
-      {_, 0} -> :ok
-      {out, rc} -> {:error, "#{cmd} extract failed (exit #{rc}): #{String.trim(out)}"}
+    if String.ends_with?(tarball, ".tar.lz") do
+      extract_tar_lz(tarball, dest_dir)
+    else
+      {cmd, args} = extract_command(tarball, dest_dir)
+
+      case System.cmd(cmd, args, stderr_to_stdout: true) do
+        {_, 0} -> :ok
+        {out, rc} -> {:error, "#{cmd} extract failed (exit #{rc}): #{String.trim(out)}"}
+      end
+    end
+  end
+
+  defp extract_tar_lz(tarball, dest_dir) do
+    tmp_dir = dest_dir <> ".extract_tmp_#{System.unique_integer([:positive])}"
+    File.rm_rf(tmp_dir)
+    File.mkdir_p!(tmp_dir)
+
+    try do
+      case System.cmd("tarlz", ["-xf", tarball, "-C", tmp_dir], stderr_to_stdout: true) do
+        {_, 0} -> strip_single_top_level(tmp_dir, dest_dir)
+        {out, rc} -> {:error, "tarlz extract failed (exit #{rc}): #{String.trim(out)}"}
+      end
+    rescue
+      e in ErlangError ->
+        {:error, "tarlz extract failed: #{Exception.message(e)}. Ensure `tarlz` (lzip) is installed."}
+    after
+      File.rm_rf(tmp_dir)
+    end
+  end
+
+  defp strip_single_top_level(extracted_dir, dest_dir) do
+    case File.ls(extracted_dir) do
+      {:ok, [single]} ->
+        src = Path.join(extracted_dir, single)
+
+        case File.stat(src) do
+          {:ok, %File.Stat{type: :directory}} ->
+            move_dir_contents(src, dest_dir)
+
+          {:ok, _} ->
+            {:error,
+             "OTP tarball extraction produced a single top-level file #{inspect(single)}; expected a directory wrapper"}
+
+          {:error, reason} ->
+            {:error, "failed to stat extracted OTP tarball entry #{inspect(single)}: #{inspect(reason)}"}
+        end
+
+      {:ok, []} ->
+        {:error, "OTP tarball extraction produced no files"}
+
+      {:ok, entries} ->
+        {:error,
+         "OTP tarball extraction produced unexpected top-level layout (expected 1 directory, got #{length(entries)} entries: #{Enum.join(Enum.sort(entries), ", ")})"}
+
+      {:error, reason} ->
+        {:error, "failed to read extracted OTP tarball contents: #{inspect(reason)}"}
+    end
+  end
+
+  defp move_dir_contents(src_dir, dest_dir) do
+    with {:ok, entries} <- File.ls(src_dir) do
+      Enum.reduce_while(entries, :ok, fn entry, :ok ->
+        src = Path.join(src_dir, entry)
+        dst = Path.join(dest_dir, entry)
+
+        case File.rename(src, dst) do
+          :ok ->
+            {:cont, :ok}
+
+          {:error, _rename_reason} ->
+            # Fallback for cross-device moves.
+            case File.cp_r(src, dst) do
+              {:ok, _} ->
+                File.rm_rf(src)
+                {:cont, :ok}
+
+              {:error, reason, file} ->
+                {:halt, {:error, "failed to move extracted OTP runtime entry #{file}: #{inspect(reason)}"}}
+            end
+        end
+      end)
+    else
+      {:error, reason} -> {:error, "failed to list extracted OTP runtime directory: #{inspect(reason)}"}
     end
   end
 
   defp extract_command(tarball, dest_dir) do
     cond do
-      String.ends_with?(tarball, ".tar.lz") ->
-        {"tarlz", ["-xf", tarball, "-C", dest_dir, "--strip-components=1"]}
-
       String.ends_with?(tarball, ".tar.gz") or String.ends_with?(tarball, ".tgz") ->
         {"tar", ["xzf", tarball, "-C", dest_dir, "--strip-components=1"]}
 
