@@ -270,8 +270,20 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
   end
 
   defp rust_android_remediation(down, _output, result, context) do
+    manual_build =
+      cond do
+        String.contains?(down, "libdala_nif.a") ->
+          "Build the missing Dala NIF library from your Dala source: `cd <dala_dir> && cargo build --manifest-path native/dala_nif/Cargo.toml --target aarch64-linux-android --release --lib` (or rerun `mix dala.deploy --native --android` / `mix dala.prebuild --android` to auto-build missing libraries before Gradle)."
+
+        String.contains?(down, "libdala_beam.a") ->
+          "Build the Dala Android Rust libraries from your Dala source: `cd <dala_dir>/android/jni/rust && ./build_android.sh` (or rerun `mix dala.deploy --native --android` / `mix dala.prebuild --android` to auto-build missing libraries before Gradle)."
+
+        true ->
+          "Build the Dala Android Rust libraries from your Dala source (or rerun `mix dala.deploy --native --android` / `mix dala.prebuild --android` to auto-build missing libraries before Gradle)."
+      end
+
     base = [
-      "Build the Dala Android Rust libraries from your Dala source: `cd <dala_dir>/android/jni/rust && ./build_android.sh` (or rerun `mix dala.deploy --native --android` to auto-build missing libraries before Gradle).",
+      manual_build,
       "Install Rust targets: `rustup target add aarch64-linux-android armv7-linux-androideabi`.",
       "Ensure Android NDK is installed and visible to Gradle/CMake (ANDROID_NDK_HOME or SDK Manager).",
       "Ensure cargo is on PATH (install via https://rustup.rs).",

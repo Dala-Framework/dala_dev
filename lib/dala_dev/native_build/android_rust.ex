@@ -35,42 +35,52 @@ defmodule DalaDev.NativeBuild.AndroidRust do
   end
 
   @spec lib_path(String.t(), String.t()) :: String.t() | nil
-  def lib_path(dala_dir, abi) when is_binary(dala_dir) and is_binary(abi) do
+  def lib_path(dala_dir, abi), do: lib_path(dala_dir, abi, :beam)
+
+  @spec lib_path(String.t(), String.t(), :beam | :nif) :: String.t() | nil
+  def lib_path(dala_dir, abi, artifact)
+      when is_binary(dala_dir) and is_binary(abi) and artifact in [:beam, :nif] do
     case abi_to_rust_target(abi) do
       nil ->
         nil
 
       target ->
-        Path.join([rust_source_dir(dala_dir), "target", target, "release", "libdala_beam.a"])
+        case artifact do
+          :beam ->
+            Path.join([rust_source_dir(dala_dir), "target", target, "release", "libdala_beam.a"])
+
+          :nif ->
+            Path.join([Path.expand(dala_dir), "target", target, "release", "libdala_nif.a"])
+        end
     end
   end
 
-  @spec library_status(String.t(), [String.t()]) :: [
-          %{
-            abi: String.t(),
-            target: String.t() | nil,
-            path: String.t() | nil,
-            present?: boolean()
-          }
-        ]
-  def library_status(dala_dir, abis \\ @required_abis)
-      when is_binary(dala_dir) and is_list(abis) do
+  @spec library_status(String.t(), [String.t()]) :: [map()]
+  def library_status(dala_dir, abis \\ @required_abis), do: library_status(dala_dir, abis, :beam)
+
+  @spec library_status(String.t(), [String.t()], :beam | :nif) :: [map()]
+  def library_status(dala_dir, abis, artifact)
+      when is_binary(dala_dir) and is_list(abis) and artifact in [:beam, :nif] do
     Enum.map(abis, fn abi ->
-      path = lib_path(dala_dir, abi)
+      path = lib_path(dala_dir, abi, artifact)
 
       %{
         abi: abi,
         target: abi_to_rust_target(abi),
         path: path,
-        present?: is_binary(path) and File.exists?(path)
+        present?: is_binary(path) and File.exists?(path),
+        artifact: artifact
       }
     end)
   end
 
   @spec missing_libraries(String.t(), [String.t()]) :: [map()]
-  def missing_libraries(dala_dir, abis \\ @required_abis) do
+  def missing_libraries(dala_dir, abis \\ @required_abis), do: missing_libraries(dala_dir, abis, :beam)
+
+  @spec missing_libraries(String.t(), [String.t()], :beam | :nif) :: [map()]
+  def missing_libraries(dala_dir, abis, artifact) do
     dala_dir
-    |> library_status(abis)
+    |> library_status(abis, artifact)
     |> Enum.reject(& &1.present?)
   end
 
@@ -88,7 +98,8 @@ defmodule DalaDev.NativeBuild.AndroidRust do
 
   def readiness(dala_dir, opts) do
     abis = Keyword.get(opts, :abis, @required_abis)
-    missing = missing_libraries(dala_dir, abis)
+    artifact = Keyword.get(opts, :artifact, :beam)
+    missing = missing_libraries(dala_dir, abis, artifact)
 
     cond do
       missing == [] ->
@@ -97,7 +108,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
       true ->
         first = hd(missing)
 
-        with :ok <- validate_source_dir(dala_dir, missing),
+        with :ok <- validate_source_dir(dala_dir, missing, artifact),
              :ok <- validate_targets(missing),
              {:ok, _cargo} <- with_missing_context(resolve_cargo(opts), first),
              {:ok, _ndk_home} <- with_missing_context(resolve_ndk_home(opts), first),
@@ -108,13 +119,10 @@ defmodule DalaDev.NativeBuild.AndroidRust do
              abi: first.abi,
              target: first.target,
              path: first.path,
+             artifact: artifact,
              message:
                "Dala Android Rust library missing for #{first.abi} (#{first.target}); build prerequisites are available",
-             remediation: [
-               "Run `mix dala.prebuild --android` to prebuild missing Android Rust libraries.",
-               "Or run `mix dala.build --android` / `mix dala.deploy --native --android` (they prebuild automatically).",
-               "Or run manually: `cd #{rust_source_dir(dala_dir)} && ./build_android.sh`"
-             ]
+             remediation: missing_remediation(dala_dir, artifact)
            }}
         end
     end
@@ -140,7 +148,8 @@ defmodule DalaDev.NativeBuild.AndroidRust do
 
   def ensure(dala_dir, opts) do
     abis = Keyword.get(opts, :abis, @required_abis)
-    missing = missing_libraries(dala_dir, abis)
+    artifact = Keyword.get(opts, :artifact, :beam)
+    missing = missing_libraries(dala_dir, abis, artifact)
 
     cond do
       missing == [] ->
@@ -149,12 +158,12 @@ defmodule DalaDev.NativeBuild.AndroidRust do
       true ->
         first = hd(missing)
 
-        with :ok <- validate_source_dir(dala_dir, missing),
+        with :ok <- validate_source_dir(dala_dir, missing, artifact),
              :ok <- validate_targets(missing),
              {:ok, cargo} <- with_missing_context(resolve_cargo(opts), first),
              {:ok, ndk_home} <- with_missing_context(resolve_ndk_home(opts), first),
              :ok <- with_missing_context(ensure_rust_targets_installed(missing, opts), first) do
-          build_missing(dala_dir, missing, cargo, ndk_home, opts)
+          build_missing(dala_dir, missing, cargo, ndk_home, artifact, opts)
         end
     end
   end
@@ -170,7 +179,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
      |> Map.put(:path, issue[:path] || first.path)}
   end
 
-  defp validate_source_dir(dala_dir, missing) do
+  defp validate_source_dir(dala_dir, missing, :beam) do
     src = rust_source_dir(dala_dir)
 
     cond do
@@ -187,6 +196,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
            abi: first.abi,
            target: first.target,
            path: first.path,
+           artifact: :beam,
            message: "Dala Rust Android source was not found at #{src}",
            remediation: [
              "Ensure `dala_dir` in dala.exs points to a Dala checkout that contains android/jni/rust (current: #{Path.expand(dala_dir)}).",
@@ -196,6 +206,55 @@ defmodule DalaDev.NativeBuild.AndroidRust do
            detail: "Expected build script: #{script}"
          }}
     end
+  end
+
+  defp validate_source_dir(dala_dir, missing, :nif) do
+    manifest = nif_manifest_path(dala_dir)
+
+    cond do
+      File.exists?(manifest) ->
+        :ok
+
+      true ->
+        first = hd(missing)
+
+        {:error,
+         %{
+           kind: :missing_source,
+           abi: first.abi,
+           target: first.target,
+           path: first.path,
+           artifact: :nif,
+           message: "Dala NIF Rust source was not found at #{manifest}",
+           remediation: [
+             "Ensure `dala_dir` in dala.exs points to a Dala checkout that contains native/dala_nif (current: #{Path.expand(dala_dir)}).",
+             "If using deps, run `mix deps.get` and verify deps/dala is present.",
+             "Manual build command (once source is present): `cd #{Path.expand(dala_dir)} && cargo build --manifest-path native/dala_nif/Cargo.toml --target <android-target> --release --lib`"
+           ],
+           detail: "Expected manifest: #{manifest}"
+         }}
+    end
+  end
+
+  defp missing_remediation(dala_dir, :beam) do
+    [
+      "Run `mix dala.prebuild --android` to prebuild missing Android Rust libraries.",
+      "Or run `mix dala.build --android` / `mix dala.deploy --native --android` (they prebuild automatically).",
+      "Or run manually: `cd #{rust_source_dir(dala_dir)} && ./build_android.sh`"
+    ]
+  end
+
+  defp missing_remediation(dala_dir, :nif) do
+    [
+      "Run `mix dala.prebuild --android` to prebuild missing Android Rust libraries.",
+      "Or run `mix dala.deploy --native --android` (prebuild runs automatically before Gradle).",
+      "Or run manually: `cd #{Path.expand(dala_dir)} && cargo build --manifest-path native/dala_nif/Cargo.toml --target aarch64-linux-android --release --lib`"
+    ]
+  end
+
+  @spec nif_manifest_path(String.t()) :: String.t()
+  def nif_manifest_path(dala_dir) when is_binary(dala_dir) do
+    Path.join([Path.expand(dala_dir), "native", "dala_nif", "Cargo.toml"])
   end
 
   defp validate_targets(missing) do
@@ -383,8 +442,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
     end
   end
 
-  defp build_missing(dala_dir, missing, cargo, ndk_home, opts) do
-    source_dir = rust_source_dir(dala_dir)
+  defp build_missing(dala_dir, missing, cargo, ndk_home, artifact, opts) do
     host = ndk_host()
 
     Enum.reduce_while(missing, :ok, fn item, :ok ->
@@ -392,7 +450,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
 
       case resolve_ndk_linker(ndk_home, host, target) do
         {:ok, linker} ->
-          case run_cargo_build(cargo, source_dir, target, linker, item, opts) do
+          case run_cargo_build(cargo, dala_dir, target, linker, item, artifact, opts) do
             :ok -> {:cont, :ok}
             {:error, _} = err -> {:halt, err}
           end
@@ -403,17 +461,16 @@ defmodule DalaDev.NativeBuild.AndroidRust do
     end)
   end
 
-  defp run_cargo_build(cargo, source_dir, target, linker, item, opts) do
+  defp run_cargo_build(cargo, dala_dir, target, linker, item, artifact, opts) do
+    {args, cwd, extra_env, label} = cargo_build_spec(dala_dir, target, artifact)
+
     env =
       [
         {"CARGO_TARGET_#{cargo_target_env(target)}_LINKER", linker},
         {"RUSTFLAGS", rustflags()}
-      ] ++ Keyword.get(opts, :extra_env, [])
+      ] ++ extra_env ++ Keyword.get(opts, :extra_env, [])
 
-    args = ["build", "--release", "--target", target]
-    label = "android-rust-#{target}"
-
-    Output.info("  Building missing Dala Android Rust library (#{item.abi} -> #{target})...")
+    Output.info("  Building missing Dala Android Rust library (#{item.abi} -> #{target}, #{artifact})...")
 
     result =
       Evidence.run(
@@ -422,7 +479,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
         evidence_opts(opts,
           stage: :rust_build,
           label: label,
-          cd: source_dir,
+          cd: cwd,
           env: env,
           stderr_to_stdout: true
         )
@@ -443,9 +500,10 @@ defmodule DalaDev.NativeBuild.AndroidRust do
          abi: item.abi,
          target: target,
          path: item.path,
+         artifact: artifact,
          message: "Failed to build Dala Android Rust library for #{item.abi} (#{target})",
          remediation:
-           rust_build_remediation(result.output || "", target, source_dir) ++
+           rust_build_remediation(result.output || "", target, dala_dir, artifact) ++
              ["Inspect the full log: #{result.log_path || "(no log path)"}"],
          detail: detail,
          log_path: result.log_path,
@@ -456,13 +514,35 @@ defmodule DalaDev.NativeBuild.AndroidRust do
     end
   end
 
-  defp rust_build_remediation(output, target, source_dir) do
+  defp cargo_build_spec(dala_dir, target, :beam) do
+    source_dir = rust_source_dir(dala_dir)
+    {["build", "--release", "--target", target], source_dir, [], "android-rust-beam-#{target}"}
+  end
+
+  defp cargo_build_spec(dala_dir, target, :nif) do
+    manifest = nif_manifest_path(dala_dir)
+
+    {
+      ["build", "--manifest-path", manifest, "--target", target, "--release", "--lib"],
+      Path.expand(dala_dir),
+      [{"CARGO_TARGET_DIR", Path.join([Path.expand(dala_dir), "target"])}],
+      "android-rust-nif-#{target}"
+    }
+  end
+
+  defp rust_build_remediation(output, target, dala_dir, artifact) do
     down = String.downcase(output || "")
+
+    manual =
+      case artifact do
+        :beam -> "cd #{rust_source_dir(dala_dir)} && ./build_android.sh"
+        :nif -> "cd #{Path.expand(dala_dir)} && cargo build --manifest-path native/dala_nif/Cargo.toml --target #{target} --release --lib"
+      end
 
     base = [
       "Ensure Rust Android target is installed: `rustup target add #{target}`.",
       "Ensure Android NDK is installed and ANDROID_NDK_HOME/ANDROID_HOME is set.",
-      "Manual build command: `cd #{source_dir} && ./build_android.sh`"
+      "Manual build command: `#{manual}`"
     ]
 
     cond do

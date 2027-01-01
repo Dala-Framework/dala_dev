@@ -225,6 +225,60 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
     assert is_binary(issue.log_path)
   end
 
+  test "resolves expected nif lib path under dala_dir" do
+    dala_dir = "/tmp/dala"
+
+    assert AndroidRust.lib_path(dala_dir, "arm64-v8a", :nif) ==
+             "/tmp/dala/target/aarch64-linux-android/release/libdala_nif.a"
+  end
+
+  test "builds missing nif target with cargo using workspace manifest" do
+    root = tmp_dir()
+    dala_dir = make_dala_nif_project(root, [], create_libs: false)
+    ndk_home = fake_ndk(root)
+    linker = ndk_linker(ndk_home, "aarch64-linux-android")
+
+    exec = fn
+      "rustup", ["target", "list", "--installed"], _opts ->
+        {"aarch64-linux-android\n", 0}
+
+      "/usr/bin/cargo",
+      [
+        "build",
+        "--manifest-path",
+        manifest,
+        "--target",
+        "aarch64-linux-android",
+        "--release",
+        "--lib"
+      ],
+      opts ->
+        assert manifest == AndroidRust.nif_manifest_path(dala_dir)
+        assert opts[:cd] == Path.expand(dala_dir)
+        env = Map.new(opts[:env])
+        assert env["CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER"] == linker
+        assert env["CARGO_TARGET_DIR"] == Path.join([Path.expand(dala_dir), "target"])
+
+        lib = AndroidRust.lib_path(dala_dir, "arm64-v8a", :nif)
+        File.mkdir_p!(Path.dirname(lib))
+        File.write!(lib, "built")
+        {"ok", 0}
+    end
+
+    assert :ok ==
+             AndroidRust.ensure(dala_dir,
+               abis: ["arm64-v8a"],
+               artifact: :nif,
+               cargo: "/usr/bin/cargo",
+               rustup: "rustup",
+               ndk_home: ndk_home,
+               exec: exec,
+               log_dir: Path.join(root, "logs")
+             )
+
+    assert File.exists?(AndroidRust.lib_path(dala_dir, "arm64-v8a", :nif))
+  end
+
   defp make_dala_rust_project(root, present_abis, opts \\ []) do
     dala_dir = Path.join(root, "deps/dala")
     source_dir = Path.join([dala_dir, "android", "jni", "rust"])
@@ -234,6 +288,23 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
     if Keyword.get(opts, :create_libs, true) do
       Enum.each(present_abis, fn abi ->
         path = AndroidRust.lib_path(dala_dir, abi)
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, "prebuilt")
+      end)
+    end
+
+    dala_dir
+  end
+
+  defp make_dala_nif_project(root, present_abis, opts) do
+    dala_dir = Path.join(root, "deps/dala")
+    manifest = AndroidRust.nif_manifest_path(dala_dir)
+    File.mkdir_p!(Path.dirname(manifest))
+    File.write!(manifest, "[package]\nname = \"dala_nif\"\n")
+
+    if Keyword.get(opts, :create_libs, true) do
+      Enum.each(present_abis, fn abi ->
+        path = AndroidRust.lib_path(dala_dir, abi, :nif)
         File.mkdir_p!(Path.dirname(path))
         File.write!(path, "prebuilt")
       end)

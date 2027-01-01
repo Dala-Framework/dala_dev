@@ -90,7 +90,10 @@ defmodule DalaDev.Prebuild do
 
   defp prebuild_platform(:android, project_dir, opts) do
     if has_android_project?(project_dir) or Keyword.get(opts, :force, false) do
-      [prebuild_android_rust(project_dir, opts)]
+      [
+        prebuild_android_rust(project_dir, opts, :beam),
+        prebuild_android_rust(project_dir, opts, :nif)
+      ]
     else
       [
         %{
@@ -124,40 +127,54 @@ defmodule DalaDev.Prebuild do
 
   defp prebuild_platform(_other, _project_dir, _opts), do: []
 
-  defp prebuild_android_rust(project_dir, opts) do
+  defp prebuild_android_rust(project_dir, opts, artifact) do
     dala_dir = Keyword.get(opts, :dala_dir) || load_dala_dir(project_dir)
     abis = Keyword.get(opts, :android_abis, AndroidRust.required_abis())
-    missing_before = AndroidRust.missing_libraries(dala_dir || "", abis)
-    ensure_fun = Keyword.get(opts, :android_ensure, &AndroidRust.ensure/2)
+    missing_before = AndroidRust.missing_libraries(dala_dir || "", abis, artifact)
+
+    ensure_fun =
+      Keyword.get(opts, :android_ensure, fn dir, ensure_opts ->
+        AndroidRust.ensure(dir, ensure_opts)
+      end)
 
     rust_opts =
       opts
       |> Keyword.put_new(:project_dir, project_dir)
       |> Keyword.put(:abis, abis)
+      |> Keyword.put(:artifact, artifact)
 
     case ensure_fun.(dala_dir, rust_opts) do
       :ok ->
         if missing_before == [] do
-          ok_item(:android, :android_rust, "Android Rust libraries are up to date",
-            detail: present_detail(dala_dir, abis)
+          ok_item(
+            :android,
+            kind_for_artifact(artifact),
+            "Android Rust #{artifact} libraries are up to date",
+            detail: present_detail(dala_dir, abis, artifact)
           )
         else
-          built_item(:android, :android_rust, "Built missing Android Rust libraries",
+          built_item(
+            :android,
+            kind_for_artifact(artifact),
+            "Built missing Android Rust #{artifact} libraries",
             detail: built_detail(missing_before)
           )
         end
 
       {:error, issue} ->
-        error_item(:android, :android_rust, issue)
+        error_item(:android, kind_for_artifact(artifact), issue)
     end
   rescue
     e ->
-      error_item(:android, :android_rust, %{
+      error_item(:android, kind_for_artifact(artifact), %{
         kind: :exception,
         message: "Android Rust prebuild crashed: #{Exception.message(e)}",
         remediation: ["Run `mix dala.prebuild --android` to retry."]
       })
   end
+
+  defp kind_for_artifact(:beam), do: :android_rust_beam
+  defp kind_for_artifact(:nif), do: :android_rust_nif
 
   defp load_dala_dir(project_dir) do
     project_dir
@@ -165,15 +182,15 @@ defmodule DalaDev.Prebuild do
     |> Keyword.get(:dala_dir)
   end
 
-  defp present_detail(dala_dir, abis) when is_binary(dala_dir) do
+  defp present_detail(dala_dir, abis, artifact) when is_binary(dala_dir) do
     dala_dir
-    |> AndroidRust.library_status(abis)
+    |> AndroidRust.library_status(abis, artifact)
     |> Enum.filter(& &1.present?)
     |> Enum.map(fn item -> "#{item.abi}: #{item.path}" end)
     |> Enum.join("\n")
   end
 
-  defp present_detail(_, _), do: nil
+  defp present_detail(_, _, _), do: nil
 
   defp built_detail(items) do
     items

@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.2] - 2027-01-01
+
+### Fixed
+
+- Fixed Android native prebuild missing `libdala_nif.a`: prebuild/doctor now handle both required Android Rust artifacts (`libdala_beam.a` from `android/jni/rust` and `libdala_nif.a` from `native/dala_nif`) and build the missing NIF library for the target ABI, so `mix dala.deploy --native --android` / `mix dala.prebuild --android` can auto-fix the Gradle/CMake "libdala_nif.a missing" failure.
+- Fixed Android Rust failure remediation for missing `libdala_nif.a` to point to the NIF build/prebuild commands (instead of the beam-only `build_android.sh` hint).
+
 ## [0.13.1] - 2027-01-01
 
 ### Fixed

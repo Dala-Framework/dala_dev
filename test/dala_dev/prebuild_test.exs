@@ -19,7 +19,11 @@ defmodule DalaDev.PrebuildTest do
              )
 
     assert report.status == :noop
-    assert [%{platform: :android, kind: :android_rust, status: :ok}] = report.items
+
+    assert [
+             %{platform: :android, kind: :android_rust_beam, status: :ok},
+             %{platform: :android, kind: :android_rust_nif, status: :ok}
+           ] = report.items
   end
 
   test "reports built when missing android rust artifacts were prebuilt" do
@@ -28,11 +32,11 @@ defmodule DalaDev.PrebuildTest do
     ensure = fn dala_dir, opts ->
       assert dala_dir == project_dir
       assert opts[:abis] == ["arm64-v8a"]
+      assert opts[:artifact] in [:beam, :nif]
       :ok
     end
 
-    # Force missing_before by pointing to a dala_dir without libs and using default ensure? No.
-    # We use a custom ensure and a dala_dir that has no libs so missing_before is non-empty.
+    # Force missing_before by pointing to a dala_dir without libs and using custom ensure.
     assert {:ok, report} =
              Prebuild.run(
                project_dir: project_dir,
@@ -43,20 +47,28 @@ defmodule DalaDev.PrebuildTest do
              )
 
     assert report.status == :ok
-    assert [%{status: :built, message: "Built missing Android Rust libraries"}] = report.items
+
+    assert [
+             %{status: :built, message: "Built missing Android Rust beam libraries"},
+             %{status: :built, message: "Built missing Android Rust nif libraries"}
+           ] = report.items
   end
 
   test "returns actionable error when prebuild cannot build missing artifact" do
     project_dir = tmp_project!(android?: true)
 
-    ensure = fn _dala_dir, _opts ->
-      {:error,
-       %{
-         kind: :missing_ndk,
-         message: "Android NDK is missing; cannot build missing Dala Android Rust library",
-         remediation: ["Install Android NDK"],
-         path: "/fake/libdala_beam.a"
-       }}
+    ensure = fn _dala_dir, opts ->
+      if opts[:artifact] == :beam do
+        {:error,
+         %{
+           kind: :missing_ndk,
+           message: "Android NDK is missing; cannot build missing Dala Android Rust library",
+           remediation: ["Install Android NDK"],
+           path: "/fake/libdala_beam.a"
+         }}
+      else
+        :ok
+      end
     end
 
     assert {:error, report} =
@@ -70,7 +82,7 @@ defmodule DalaDev.PrebuildTest do
 
     assert report.status == :error
     assert [item] = report.errors
-    assert item.kind == :android_rust
+    assert item.kind == :android_rust_beam
     assert item.message =~ "NDK"
     assert item.remediation == ["Install Android NDK"]
     assert Prebuild.prerequisite_issue?(item)
@@ -121,9 +133,13 @@ defmodule DalaDev.PrebuildTest do
 
     Enum.each(abis, fn abi ->
       target = Map.fetch!(targets, abi)
-      path = Path.join([dala_dir, "android", "jni", "rust", "target", target, "release"])
-      File.mkdir_p!(path)
-      File.write!(Path.join(path, "libdala_beam.a"), "fake")
+      beam_path = Path.join([dala_dir, "android", "jni", "rust", "target", target, "release"])
+      File.mkdir_p!(beam_path)
+      File.write!(Path.join(beam_path, "libdala_beam.a"), "fake")
+
+      nif_path = Path.join([dala_dir, "target", target, "release"])
+      File.mkdir_p!(nif_path)
+      File.write!(Path.join(nif_path, "libdala_nif.a"), "fake")
     end)
 
     dala_dir

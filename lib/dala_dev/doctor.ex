@@ -1445,37 +1445,41 @@ defmodule DalaDev.Doctor do
 
   defp check_android_native_readiness(ctx) do
     if File.dir?(path(ctx, "android")) do
-      [check_android_rust_readiness(ctx)]
+      [
+        check_android_rust_readiness(ctx, :beam, "doctor.build.android_rust"),
+        check_android_rust_readiness(ctx, :nif, "doctor.build.android_rust_nif")
+      ]
     else
       []
     end
   end
 
-  defp check_android_rust_readiness(ctx) do
+  defp check_android_rust_readiness(ctx, artifact, id) do
     dala_dir =
       case load_dala_config(ctx, path(ctx, "dala.exs")) do
         {:ok, cfg} -> cfg[:dala_dir]
         _ -> nil
       end
 
-    opts = [project_dir: ctx.cwd]
+    opts = [project_dir: ctx.cwd, artifact: artifact]
 
     case DalaDev.NativeBuild.AndroidRust.readiness(dala_dir, opts) do
       :ok ->
         Diagnostic.ok(
-          "doctor.build.android_rust",
-          "Android Rust libraries — present for required ABIs",
-          data: %{platform: :android}
+          id,
+          "Android Rust #{artifact} libraries — present for required ABIs",
+          data: %{platform: :android, artifact: artifact}
         )
 
       {:error, issue} ->
         Diagnostic.error(
-          "doctor.build.android_rust",
+          id,
           issue[:message] || "Android Rust native build prerequisite is missing",
           detail: issue[:detail] || issue[:path],
           remediation: issue[:remediation] || ["Run `mix dala.doctor --section Build`."],
           data: %{
             platform: :android,
+            artifact: artifact,
             kind: issue[:kind],
             abi: issue[:abi],
             rust_target: issue[:target],
@@ -1486,13 +1490,13 @@ defmodule DalaDev.Doctor do
   rescue
     e ->
       Diagnostic.warn(
-        "doctor.build.android_rust",
-        "Android Rust readiness check could not be completed",
+        id,
+        "Android Rust #{artifact} readiness check could not be completed",
         detail: Exception.message(e),
         remediation: [
           "Run `mix dala.build --android` to verify Android native build prerequisites."
         ],
-        data: %{platform: :android}
+        data: %{platform: :android, artifact: artifact}
       )
   end
 

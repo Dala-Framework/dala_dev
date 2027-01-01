@@ -36,6 +36,23 @@ defmodule DalaDev.NativeBuild.FailureClassifierTest do
     assert classified.detail =~ "aarch64-linux-android/release/libdala_beam.a"
   end
 
+  test "classifies missing libdala_nif.a as rust android build issue with nif-specific remediation" do
+    output = """
+    > Task :app:buildCMakeDebug[arm64-v8a] FAILED
+    ninja: error: '/tmp/deps/dala/target/aarch64-linux-android/release/libdala_nif.a', needed by 'libhello.so', missing and no known rule to make it
+    """
+
+    classified =
+      FailureClassifier.classify_android(:gradle, result(output), %{label: "Gradle build"})
+
+    assert classified.data.cause == "rust_android"
+    assert classified.summary =~ "libdala_nif.a"
+    assert Enum.any?(classified.remediation, &(&1 =~ "mix dala.prebuild --android"))
+    assert Enum.any?(classified.remediation, &(&1 =~ "native/dala_nif/Cargo.toml"))
+    refute Enum.any?(classified.remediation, &(&1 =~ "build_android.sh"))
+    assert classified.detail =~ "libdala_nif.a"
+  end
+
   test "classifies Dala CMake cargo target hint as rust android build issue" do
     output = """
     CMake Error: Dala Android build: failed to build dala_beam for aarch64-linux-android (ABI arm64-v8a).
