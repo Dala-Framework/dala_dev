@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.3] - 2027-01-01
+
+### Fixed
+
+- Fixed Android 16 KB page-size incompatibility for packaged OTP runtime helpers: Android OTP cache/import/download validation now rejects runtimes whose required ERTS executables (`erl_child_setup`, `epmd`, `inet_gethost`) are not 16 KB ELF-aligned, Android packaging guards against copying misaligned helpers into `jniLibs`, and `mix dala.otp status`/doctor report actionable 16 KB remediation (re-provision OTP runtime, rebuild app-owned NIFs with 16 KB linker flags, or upgrade third-party AARs such as CameraX/ML Kit).
+
 ## [0.13.2] - 2027-01-01
 
 ### Fixed

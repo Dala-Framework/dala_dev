@@ -107,6 +107,10 @@ defmodule Mix.Tasks.Dala.Otp do
     DalaDev.Output.info("  #{icon} #{entry.id} (#{entry.status})")
     DalaDev.Output.info("    cache: #{entry.cache_dir}")
     DalaDev.Output.info("    tarball: #{entry.tarball}")
+
+    if is_binary(entry[:validation_error]) and entry[:validation_error] != "" do
+      DalaDev.Output.warn("    reason: #{entry.validation_error}")
+    end
   end
 
   defp do_import(nil, _opts), do: Mix.raise("--target is required for import")

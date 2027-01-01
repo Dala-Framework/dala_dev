@@ -310,28 +310,81 @@ defmodule DalaDev.NativeBuild do
 
   # ── Android install / OTP push ───────────────────────────────────────────────
 
-  defp ensure_jni_libs(otp_dir, abi, project_dir) do
+  @doc false
+  def ensure_jni_libs(otp_dir, abi, project_dir) do
     jni_libs = Path.join([project_dir, "android", "app", "src", "main", "jniLibs", abi])
     File.mkdir_p!(jni_libs)
 
     erts_bins = Path.wildcard("#{otp_dir}/erts-*/bin") |> List.first()
 
-    if erts_bins do
-      for {exe, lib} <- [
-            {"erl_child_setup", "liberl_child_setup.so"},
-            {"inet_gethost", "libinet_gethost.so"},
-            {"epmd", "libepmd.so"}
-          ] do
-        src = Path.join(erts_bins, exe)
-        dst = Path.join(jni_libs, lib)
-        if File.exists?(src), do: File.cp!(src, dst)
-      end
-    end
+    case android_erts_helper_copy_plan(erts_bins, otp_dir, abi) do
+      {:error, reason} ->
+        {:error, reason}
 
-    :ok
+      {:ok, copies} ->
+        Enum.each(copies, fn {src, dst_name} ->
+          File.cp!(src, Path.join(jni_libs, dst_name))
+        end)
+
+        :ok
+    end
   rescue
     e -> {:error, Exception.message(e)}
   end
+
+  defp android_erts_helper_copy_plan(nil, otp_dir, abi) do
+    {:error,
+     "Android OTP runtime (#{abi}) has no erts-*/bin directory in #{otp_dir}. " <>
+       "Re-provision with `mix dala.otp clear --target #{android_otp_target(abi)}` then " <>
+       "`mix dala.otp build --target #{android_otp_target(abi)} --otp-source <otp>` (or import a fixed tarball)."}
+  end
+
+  defp android_erts_helper_copy_plan(erts_bins, otp_dir, abi) do
+    helpers = [
+      {"erl_child_setup", "liberl_child_setup.so"},
+      {"inet_gethost", "libinet_gethost.so"},
+      {"epmd", "libepmd.so"}
+    ]
+
+    missing =
+      Enum.flat_map(helpers, fn {exe, _lib} ->
+        src = Path.join(erts_bins, exe)
+        if File.exists?(src), do: [], else: [exe]
+      end)
+
+    if missing != [] do
+      {:error,
+       "Android OTP runtime (#{abi}) is missing required ERTS helper executables (#{Enum.join(missing, ", ")}) in #{otp_dir}. " <>
+         "Re-provision with `mix dala.otp clear --target #{android_otp_target(abi)}` then " <>
+         "`mix dala.otp build --target #{android_otp_target(abi)} --otp-source <otp>` (or import a fixed tarball)."}
+    else
+      bad =
+        Enum.flat_map(helpers, fn {exe, _lib} ->
+          src = Path.join(erts_bins, exe)
+
+          case DalaDev.AndroidElf.check_file(src) do
+            {:ok, %{ok?: true}} -> []
+            {:ok, check} -> [check]
+            {:error, reason} -> [%{path: src, ok?: false, aligns: [], min_align: DalaDev.AndroidElf.min_align(), error: reason}]
+          end
+        end)
+
+      if bad == [] do
+        {:ok, Enum.map(helpers, fn {exe, lib} -> {Path.join(erts_bins, exe), lib} end)}
+      else
+        details = DalaDev.AndroidElf.misaligned_summary(bad)
+
+        {:error,
+         "Android OTP runtime (#{abi}) is not 16 KB ELF-aligned: #{details}. " <>
+           "Android 15+/Google Play requires 16 KB page-size compatible native libraries. " <>
+           "Re-provision with `mix dala.otp clear --target #{android_otp_target(abi)}` then " <>
+           "`mix dala.otp build --target #{android_otp_target(abi)} --otp-source <otp>` (or import a fixed tarball), then retry."}
+      end
+    end
+  end
+
+  defp android_otp_target("armeabi-v7a"), do: "android-arm32"
+  defp android_otp_target(_), do: "android-arm64"
 
   defp ensure_android_rust_libs(ctx, target) do
     dala_dir = ctx.cfg[:dala_dir]

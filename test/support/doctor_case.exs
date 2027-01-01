@@ -187,6 +187,15 @@ defmodule DalaDev.DoctorCase do
 
     File.mkdir_p!(Path.join(dir, "erts-14.0/bin"))
 
+    if kind in [:android, :android_arm32] do
+      bin = Path.join(dir, "erts-14.0/bin")
+      File.mkdir_p!(bin)
+
+      for name <- ["erl_child_setup", "epmd", "inet_gethost"] do
+        File.write!(Path.join(bin, name), DalaDev.Test.AndroidElfFixtures.aligned_elf64())
+      end
+    end
+
     if kind == :ios_device do
       epmd_dir = Path.join(dir, "erts/epmd/src")
       File.mkdir_p!(epmd_dir)

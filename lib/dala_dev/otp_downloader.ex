@@ -58,19 +58,24 @@ defmodule DalaDev.OtpDownloader do
 
   def status(target) do
     with {:ok, info} <- target_info(target) do
-      state =
+      {state, reason} =
         cond do
-          not File.exists?(info.cache_dir) -> :missing
-          valid_otp_dir?(info.cache_dir, info.name) -> :valid
-          File.dir?(info.cache_dir) -> :invalid
-          true -> :missing
+          not File.exists?(info.cache_dir) ->
+            {:missing, nil}
+
+          true ->
+            case validate_otp_dir(info.cache_dir, info.name) do
+              :ok -> {:valid, nil}
+              {:error, reason} -> if File.dir?(info.cache_dir), do: {:invalid, reason}, else: {:missing, nil}
+            end
         end
 
       {:ok,
        Map.merge(info, %{
          status: state,
          present?: state != :missing,
-         valid?: state == :valid
+         valid?: state == :valid,
+         validation_error: reason
        })}
     end
   end
@@ -286,15 +291,41 @@ defmodule DalaDev.OtpDownloader do
   # (without source) extract cleanly but fail at iOS device build time with
   # `clang: no such file or directory: epmd.c` — so we treat them as invalid
   # and force a re-download to pick up the schema-bumped asset.
+  # Android tarballs must also contain 16 KB ELF-aligned ERTS helper executables
+  # (erl_child_setup, epmd, inet_gethost) because they are packaged as APK
+  # jniLibs and Android 15+/Google Play requires 16 KB page-size compatibility.
   @doc false
   @spec valid_otp_dir?(String.t(), String.t()) :: boolean()
   def valid_otp_dir?(dir, name) do
+    match?(:ok, validate_otp_dir(dir, name))
+  end
+
+  @doc false
+  @spec validate_otp_dir(String.t(), String.t()) :: :ok | {:error, String.t()}
+  def validate_otp_dir(dir, name) do
     base_valid? = File.dir?(dir) and Path.wildcard(Path.join(dir, "erts-*")) != []
 
     cond do
-      not base_valid? -> false
-      String.starts_with?(name, "otp-ios-device-") -> ios_device_extras_present?(dir)
-      true -> true
+      not base_valid? ->
+        {:error, missing_erts_reason(dir)}
+
+      String.starts_with?(name, "otp-ios-device-") ->
+        if ios_device_extras_present?(dir) do
+          :ok
+        else
+          {:error,
+           "OTP runtime is missing required iOS device EPMD source files in #{dir}. " <>
+             "Re-download or re-import a valid ios-device OTP tarball (`mix dala.otp build --target ios-device --otp-source <otp>`)."}
+        end
+
+      String.starts_with?(name, "otp-android-") ->
+        case DalaDev.AndroidElf.android_otp_16kb_issue(dir, target: android_target_for_name(name)) do
+          nil -> :ok
+          reason -> {:error, reason}
+        end
+
+      true ->
+        :ok
     end
   end
 
@@ -318,6 +349,16 @@ defmodule DalaDev.OtpDownloader do
     )
   end
 
+  defp missing_erts_reason(dir) do
+    "OTP extraction produced no erts-* directory in #{dir}.\n" <>
+      "       The tarball may have an unexpected layout.\n" <>
+      "       Run `mix dala.doctor` for diagnosis, or report at https://github.com/ohhi-vn/dala/issues"
+  end
+
+  defp android_target_for_name("otp-android-arm32-" <> _), do: "android-arm32"
+  defp android_target_for_name("otp-android-" <> _), do: "android-arm64"
+  defp android_target_for_name(_), do: nil
+
   defp cache_dir(name) do
     base =
       System.get_env("DALA_CACHE_DIR") ||
@@ -337,7 +378,7 @@ defmodule DalaDev.OtpDownloader do
 
     with :ok <- download(url, tmp_file, opts),
          :ok <- extract(tmp_file, dest_dir),
-         :ok <- verify_erts(dest_dir) do
+         :ok <- validate_otp_dir(dest_dir, name) do
       File.rm(tmp_file)
       DalaDev.Output.success("  Cached at #{dest_dir}")
       {:ok, dest_dir}
@@ -462,22 +503,27 @@ defmodule DalaDev.OtpDownloader do
 
     case extract(tarball_path, dest_dir) do
       :ok ->
-        valid? =
-          if is_binary(name), do: valid_otp_dir?(dest_dir, name), else: match?(:ok, verify_erts(dest_dir))
-
-        if valid? do
-          DalaDev.Output.success("  Cached local OTP runtime at #{dest_dir}")
-          {:ok, dest_dir}
-        else
-          File.rm_rf(dest_dir)
-
+        validation =
           if is_binary(name) do
-            {:error,
-             "OTP extraction produced a runtime that is not valid for #{name} in #{dest_dir}. " <>
-               "The tarball may be for a different target or missing required files."}
+            validate_otp_dir(dest_dir, name)
           else
             verify_erts(dest_dir)
           end
+
+        case validation do
+          :ok ->
+            DalaDev.Output.success("  Cached local OTP runtime at #{dest_dir}")
+            {:ok, dest_dir}
+
+          {:error, reason} ->
+            File.rm_rf(dest_dir)
+
+            if is_binary(name) do
+              {:error,
+               "OTP runtime is not valid for #{name} in #{dest_dir}: #{format_reason(reason)}"}
+            else
+              {:error, reason}
+            end
         end
 
       {:error, _} = err ->

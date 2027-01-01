@@ -42,7 +42,7 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
 
   test "cache hit does not download or invoke fallback", %{cache: cache} do
     dir = Path.join(cache, Path.basename(OtpDownloader.android_otp_dir("arm64-v8a")))
-    File.mkdir_p!(Path.join(dir, "erts-16.1"))
+    DalaDev.Test.AndroidElfFixtures.write_android_runtime!(dir)
 
     exec = fn _cmd, _args, _opts -> raise "should not be called" end
 
@@ -64,7 +64,7 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
   end
 
   test "enabled fallback uses local tarball when download fails", %{tar_dir: tar_dir, cache: cache} do
-    make_tarball(tar_dir, "otp-android-73ba6e0f.tar.gz", ["erts-16.1/bin/beam.smp"])
+    make_tarball(tar_dir, "otp-android-73ba6e0f.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
 
     exec = fn "curl", _args, _opts -> {:ok, {"curl: (22) 404", 22}} end
 
@@ -215,10 +215,16 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
 
   defp make_tarball(dir, name, files) do
     root = Path.join(dir, "root_#{System.unique_integer([:positive])}")
-    Enum.each(files, fn rel ->
-      path = Path.join(root, rel)
-      File.mkdir_p!(Path.dirname(path))
-      File.write!(path, "x")
+    Enum.each(files, fn
+      {rel, content} ->
+        path = Path.join(root, rel)
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, content)
+
+      rel when is_binary(rel) ->
+        path = Path.join(root, rel)
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, "x")
     end)
     tar = Path.join(dir, name)
     {_, 0} = System.cmd("tar", ["czf", tar, "-C", root, "."])

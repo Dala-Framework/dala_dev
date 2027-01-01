@@ -225,6 +225,21 @@ python3 scripts/release/check_android_16kb.py /tmp/otp-android-arm32/erts-*/bin
 The `scripts/release/xcompile_android.sh` and `xcompile_android_arm32.sh`
 scripts set these flags and run the same directory scan automatically.
 
+If a user has an old cached Android OTP runtime built before 16 KB alignment was
+enabled, `mix dala.otp status` / `mix dala.doctor` will report the target as
+invalid. Re-provision with:
+
+```bash
+mix dala.otp clear --target android-arm64
+mix dala.otp build --target android-arm64 --otp-source <otp>   # or: mix dala.otp import android-arm64 <tarball>
+# repeat for android-arm32 if used
+```
+
+For app-owned Android NIFs (e.g. a Rustler/cargo-ndk `.so`), pass
+`-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384` in the native build
+linker flags. For third-party AAR JNI libs (CameraX/ML Kit etc.), upgrade the
+dependency to a version that ships 16 KB-aligned `.so` files.
+
 ### arm64
 
 ```bash

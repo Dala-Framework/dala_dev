@@ -1437,7 +1437,8 @@ defmodule DalaDev.Doctor do
       check_deps_fetched(ctx) ++
         check_compiled(ctx) ++
         check_android_native_readiness(ctx) ++
-        check_ios_native_readiness(ctx)
+        check_ios_native_readiness(ctx) ++
+        check_android_jnilibs_16kb(ctx)
     else
       []
     end
@@ -1452,6 +1453,58 @@ defmodule DalaDev.Doctor do
     else
       []
     end
+  end
+
+  defp check_android_jnilibs_16kb(ctx) do
+    jni_dir = path(ctx, "android/app/src/main/jniLibs")
+
+    if not File.dir?(jni_dir) do
+      []
+    else
+      results = DalaDev.AndroidElf.scan_paths([Path.join(jni_dir, "**/*.so")])
+      bad = Enum.reject(results, & &1.ok?)
+
+      data = %{
+        platform: :android,
+        jni_dir: jni_dir,
+        checked: length(results),
+        bad: length(bad)
+      }
+
+      cond do
+        results == [] ->
+          []
+
+        bad == [] ->
+          [
+            Diagnostic.ok(
+              "doctor.build.android_16kb",
+              "Android JNI libs are 16 KB ELF-aligned (#{length(results)} checked)",
+              data: data
+            )
+          ]
+
+        true ->
+          detail = bad |> DalaDev.AndroidElf.format_scan_diagnostics() |> Enum.join("\n")
+
+          [
+            Diagnostic.error(
+              "doctor.build.android_16kb",
+              "Android JNI libs are not 16 KB page-size compatible (#{length(bad)} of #{length(results)})",
+              detail: detail,
+              remediation: Enum.uniq(Enum.map(bad, & &1.remediation)),
+              data:
+                Map.put(
+                  data,
+                  :files,
+                  Enum.map(bad, &%{path: &1.path, aligns: &1.aligns, source: &1.source})
+                )
+            )
+          ]
+      end
+    end
+  rescue
+    _ -> []
   end
 
   defp check_android_rust_readiness(ctx, artifact, id) do
@@ -1871,23 +1924,26 @@ defmodule DalaDev.Doctor do
           data: data
         )
 
-      not OtpDownloader.valid_otp_dir?(dir, name) ->
-        Diagnostic.error(
-          id,
-          "OTP #{label} — cache structure is invalid or schema is outdated",
-          detail: dir,
-          remediation: [
-            "Remove the stale directory and re-download:",
-            "rm -rf #{dir}",
-            "mix dala.install"
-          ],
-          data: data
-        )
-
       true ->
-        erts = dir |> Path.join("erts-*") |> Path.wildcard() |> List.first() |> Path.basename()
+        case OtpDownloader.validate_otp_dir(dir, name) do
+          :ok ->
+            erts = dir |> Path.join("erts-*") |> Path.wildcard() |> List.first() |> Path.basename()
+            Diagnostic.ok(id, "OTP #{label} — #{name} (#{erts})", data: data)
 
-        Diagnostic.ok(id, "OTP #{label} — #{name} (#{erts})", data: data)
+          {:error, reason} ->
+            Diagnostic.error(
+              id,
+              "OTP #{label} — cache is invalid",
+              detail: reason,
+              remediation: [
+                "Remove the stale directory and re-provision:",
+                "rm -rf #{dir}",
+                "mix dala.install",
+                "or `mix dala.otp build --target <android-arm64|android-arm32> --otp-source <otp>`"
+              ],
+              data: Map.put(data, :validation_error, reason)
+            )
+        end
     end
   end
 
