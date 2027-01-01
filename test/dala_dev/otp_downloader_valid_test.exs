@@ -36,10 +36,17 @@ defmodule DalaDev.OtpDownloaderValidTest do
       end)
     end
 
-    test "valid for android when erts-* present" do
+    test "valid for android when runtime has required 16KB-aligned helpers" do
+      with_tmp_dir(fn dir ->
+        DalaDev.Test.AndroidElfFixtures.write_android_runtime!(dir)
+        assert OtpDownloader.valid_otp_dir?(dir, "otp-android-73ba6e0f")
+      end)
+    end
+
+    test "invalid for android when only erts-* is present (missing 16KB-aligned helpers)" do
       with_tmp_dir(fn dir ->
         File.mkdir_p!(Path.join(dir, "erts-15.2"))
-        assert OtpDownloader.valid_otp_dir?(dir, "otp-android-73ba6e0f")
+        refute OtpDownloader.valid_otp_dir?(dir, "otp-android-73ba6e0f")
       end)
     end
 

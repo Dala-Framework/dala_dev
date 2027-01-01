@@ -60,10 +60,10 @@ defmodule DalaDev.OtpDownloaderDownloadTest do
     {:ok, cache: cache, fail_marker: fail_marker}
   end
 
-  test "ensure_android downloads and extracts OTP into an empty cache", %{cache: cache} do
+  test "ensure_ios_sim downloads and extracts OTP into an empty cache", %{cache: cache} do
     capture_io(fn ->
-      assert {:ok, dir} = OtpDownloader.ensure_android("arm64-v8a")
-      assert dir == Path.join(cache, Path.basename(OtpDownloader.android_otp_dir("arm64-v8a")))
+      assert {:ok, dir} = OtpDownloader.ensure_ios_sim()
+      assert dir == Path.join(cache, Path.basename(OtpDownloader.ios_sim_otp_dir()))
       assert File.dir?(Path.join(dir, "erts-fake"))
     end)
   end

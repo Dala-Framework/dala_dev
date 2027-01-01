@@ -126,20 +126,25 @@ defmodule DalaDev.OtpDownloader do
 
   @doc """
   Builds and packages an OTP runtime for `target` from local source, then stores it
-  in the normal Dala OTP cache location.
+  in the normal Dala OTP cache location by default.
+
+  Pass `cache: false` (or `--no-cache` in `mix dala.otp build`) to skip cache
+  extraction/install and keep only the built tarball.
   """
   @spec build(target_id() | atom(), keyword()) :: {:ok, map()} | {:error, term()}
   def build(target, opts \\ []) do
     target_label = if is_binary(target), do: target, else: inspect(target)
+    install_cache? = Keyword.get(opts, :cache, true)
 
     with {:ok, info} <- target_info(target),
          {:ok, plan} <- local_build_plan(info.name, info.tarball, opts),
          {:ok, tarball_path} <- run_local_build_plan(plan, opts),
-         {:ok, _dir} <- extract_local_tarball(tarball_path, info.cache_dir, info.name) do
+         {:ok, cache_dir} <- maybe_install_built_cache(install_cache?, tarball_path, info) do
       {:ok,
        %{
          target: info.id,
-         cache_dir: info.cache_dir,
+         cache_dir: cache_dir,
+         cached?: install_cache?,
          tarball: tarball_path
        }}
     else
@@ -147,6 +152,14 @@ defmodule DalaDev.OtpDownloader do
         {:error, "OTP build failed for #{target_label}: #{format_reason(reason)}"}
     end
   end
+
+  defp maybe_install_built_cache(true, tarball_path, info) do
+    with {:ok, _dir} <- extract_local_tarball(tarball_path, info.cache_dir, info.name) do
+      {:ok, info.cache_dir}
+    end
+  end
+
+  defp maybe_install_built_cache(false, _tarball_path, _info), do: {:ok, nil}
 
   defp validate_import_source(tarball_path) when is_binary(tarball_path) do
     cond do
@@ -710,38 +723,35 @@ defmodule DalaDev.OtpDownloader do
     case name do
       @android_name ->
         release_dir = Keyword.get(opts, :android_release_dir, default_android_release_dir())
+        xcompile_env = Map.merge(base_env, %{"RELEASE_ROOT" => release_dir})
+        tar_env = Map.merge(base_env, %{"OTP_RELEASE" => release_dir})
 
         {:ok,
          [
-           %{
-             script: "tarball_android_arm64.sh",
-             env: Map.put(base_env, "OTP_RELEASE", release_dir),
-             preflight: {:dir, release_dir}
-           }
+           %{script: "xcompile_android.sh", env: xcompile_env, preflight: {:otp_source, otp_source}},
+           %{script: "tarball_android_arm64.sh", env: tar_env, preflight: :after_previous_step}
          ]}
 
       @android_arm32_name ->
         release_dir = Keyword.get(opts, :android_arm32_release_dir, default_android_arm32_release_dir())
+        xcompile_env = Map.merge(base_env, %{"RELEASE_ROOT" => release_dir})
+        tar_env = Map.merge(base_env, %{"OTP_RELEASE" => release_dir})
 
         {:ok,
          [
-           %{
-             script: "tarball_android_arm32.sh",
-             env: Map.put(base_env, "OTP_RELEASE", release_dir),
-             preflight: {:dir, release_dir}
-           }
+           %{script: "xcompile_android_arm32.sh", env: xcompile_env, preflight: {:otp_source, otp_source}},
+           %{script: "tarball_android_arm32.sh", env: tar_env, preflight: :after_previous_step}
          ]}
 
       @ios_sim_name ->
         release_dir = Keyword.get(opts, :ios_sim_release_dir, default_ios_sim_release_dir())
+        xcompile_env = Map.merge(base_env, %{"RELEASE_ROOT" => release_dir})
+        tar_env = Map.merge(base_env, %{"OTP_RELEASE" => release_dir})
 
         {:ok,
          [
-           %{
-             script: "tarball_ios_sim.sh",
-             env: Map.put(base_env, "OTP_RELEASE", release_dir),
-             preflight: {:dir, release_dir}
-           }
+           %{script: "xcompile_ios_sim.sh", env: xcompile_env, preflight: {:otp_source, otp_source}},
+           %{script: "tarball_ios_sim.sh", env: tar_env, preflight: :after_previous_step}
          ]}
 
       @ios_device_name ->
@@ -749,17 +759,11 @@ defmodule DalaDev.OtpDownloader do
         xcompile_env = Map.merge(base_env, %{"RELEASE_ROOT" => release_dir})
         tar_env = Map.merge(base_env, %{"OTP_RELEASE" => release_dir})
 
-        steps =
-          if ios_device_release_ready?(release_dir, otp_source) do
-            [%{script: "tarball_ios_device.sh", env: tar_env, preflight: {:dir, release_dir}}]
-          else
-            [
-              %{script: "xcompile_ios_device.sh", env: xcompile_env, preflight: {:ios_device_source, otp_source}},
-              %{script: "tarball_ios_device.sh", env: tar_env, preflight: :after_previous_step}
-            ]
-          end
-
-        {:ok, steps}
+        {:ok,
+         [
+           %{script: "xcompile_ios_device.sh", env: xcompile_env, preflight: {:otp_source, otp_source}},
+           %{script: "tarball_ios_device.sh", env: tar_env, preflight: :after_previous_step}
+         ]}
 
       _ ->
         {:error, "no local build mapping for OTP runtime #{name}"}
@@ -770,10 +774,6 @@ defmodule DalaDev.OtpDownloader do
   defp default_android_arm32_release_dir, do: "/tmp/otp-android-arm32"
   defp default_ios_sim_release_dir, do: "/tmp/otp-ios-sim"
   defp default_ios_device_release_dir, do: "/tmp/otp-ios-device"
-
-  defp ios_device_release_ready?(release_dir, otp_source) do
-    File.dir?(release_dir) and File.exists?(Path.join(otp_source, "erts/aarch64-apple-ios/config.h"))
-  end
 
   defp run_local_build_plan(plan, opts) do
     Enum.reduce_while(plan.steps, :ok, fn step, :ok ->
@@ -815,6 +815,8 @@ defmodule DalaDev.OtpDownloader do
          "or provide a local tarball via DALA_OTP_LOCAL_TARBALL_DIR."}
     end
   end
+
+  defp check_preflight({:otp_source, otp_source}, script), do: check_preflight({:ios_device_source, otp_source}, script)
 
   defp check_preflight({:ios_device_source, otp_source}, _script) do
     cond do

@@ -51,10 +51,15 @@ defmodule DalaDev.OtpDownloaderTest do
       {:ok, tmp: tmp}
     end
 
-    test "Android tarball: erts-* alone is enough", %{tmp: tmp} do
-      File.mkdir_p!(Path.join(tmp, "erts-16.1"))
+    test "Android tarball: requires erts-* and 16KB-aligned ERTS helpers", %{tmp: tmp} do
+      DalaDev.Test.AndroidElfFixtures.write_android_runtime!(tmp)
       assert OtpDownloader.valid_otp_dir?(tmp, "otp-android-73ba6e0f")
       assert OtpDownloader.valid_otp_dir?(tmp, "otp-android-arm32-73ba6e0f")
+
+      # erts-* alone is not enough for Android targets.
+      tmp2 = Path.join(tmp, "plain")
+      File.mkdir_p!(Path.join(tmp2, "erts-16.1"))
+      refute OtpDownloader.valid_otp_dir?(tmp2, "otp-android-73ba6e0f")
     end
 
     test "iOS sim tarball: erts-* alone is enough", %{tmp: tmp} do

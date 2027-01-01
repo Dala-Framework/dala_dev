@@ -120,13 +120,20 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
     otp_source: otp_source,
     tmp: tmp
   } do
+    write_script(scripts_dir, "xcompile_ios_sim.sh", "#!/bin/sh\nexit 0\n")
     write_script(scripts_dir, "tarball_ios_sim.sh", "#!/bin/sh\necho boom >&2\nexit 7\n")
     release_dir = Path.join(tmp, "otp-ios-sim")
     File.mkdir_p!(release_dir)
+    File.write!(Path.join(otp_source, "otp_build"), "#!/bin/sh\n")
 
     exec = fn
       "curl", _args, _opts -> {:ok, {"curl: (22) 404", 22}}
-      "bash", [_script], _opts -> {:ok, {"boom", 7}}
+      "bash", [script], _opts ->
+        if String.ends_with?(script, "xcompile_ios_sim.sh") do
+          {:ok, {"boom", 7}}
+        else
+          {:ok, {"", 0}}
+        end
     end
 
     capture_io(fn ->
@@ -141,7 +148,7 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
 
       assert reason =~ "curl failed (exit 22)"
       assert reason =~ "Local OTP build fallback also failed"
-      assert reason =~ "tarball_ios_sim.sh failed (exit 7)"
+      assert reason =~ "xcompile_ios_sim.sh failed (exit 7)"
       assert reason =~ "boom"
     end)
   end
@@ -252,10 +259,19 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
     path
   end
 
-  test "selects expected script per target", %{scripts_dir: scripts_dir, otp_source: otp_source, tmp: tmp} do
-    for script <- ["tarball_android_arm64.sh", "tarball_android_arm32.sh", "tarball_ios_sim.sh"] do
+  test "selects expected end-to-end scripts per target", %{scripts_dir: scripts_dir, otp_source: otp_source, tmp: tmp} do
+    for script <- [
+          "xcompile_android.sh",
+          "tarball_android_arm64.sh",
+          "xcompile_android_arm32.sh",
+          "tarball_android_arm32.sh",
+          "xcompile_ios_sim.sh",
+          "tarball_ios_sim.sh"
+        ] do
       write_script(scripts_dir, script, "#!/bin/sh\nexit 0\n")
     end
+
+    File.write!(Path.join(otp_source, "otp_build"), "#!/bin/sh\n")
 
     release_android = Path.join(tmp, "otp-android")
     release_android32 = Path.join(tmp, "otp-android-arm32")
@@ -263,20 +279,21 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
     Enum.each([release_android, release_android32, release_sim], &File.mkdir_p!/1)
 
     cases = [
-      {:android, "arm64-v8a", "tarball_android_arm64.sh", [android_release_dir: release_android]},
-      {:android, "armeabi-v7a", "tarball_android_arm32.sh", [android_arm32_release_dir: release_android32]},
-      {:ios_sim, nil, "tarball_ios_sim.sh", [ios_sim_release_dir: release_sim]}
+      {:android, "arm64-v8a", "xcompile_android.sh", "tarball_android_arm64.sh", [android_release_dir: release_android]},
+      {:android, "armeabi-v7a", "xcompile_android_arm32.sh", "tarball_android_arm32.sh", [android_arm32_release_dir: release_android32]},
+      {:ios_sim, nil, "xcompile_ios_sim.sh", "tarball_ios_sim.sh", [ios_sim_release_dir: release_sim]}
     ]
 
-    Enum.each(cases, fn {kind, abi, expected_script, extra} ->
-      calls = :ets.new(:calls, [:public, :bag])
+    Enum.each(cases, fn {kind, abi, xcompile_script, tarball_script, extra} ->
+      calls = :ets.new(:calls, [:public, :ordered_set])
 
       exec = fn
         "curl", _args, _opts ->
           {:ok, {"curl: (22) 404", 22}}
 
         "bash", [script], opts ->
-          :ets.insert(calls, {:bash, Path.basename(script), opts})
+          idx = :ets.info(calls, :size)
+          :ets.insert(calls, {idx, Path.basename(script), opts})
           {:ok, {"", 0}}
       end
 
@@ -298,10 +315,11 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
           end
       end)
 
-      basenames = :ets.tab2list(calls) |> Enum.map(fn {:bash, name, _} -> name end)
-      assert expected_script in basenames
-      [{:bash, _, opts}] = :ets.tab2list(calls)
-      env = Map.new(Keyword.get(opts, :env, []))
+      basenames = calls |> :ets.tab2list() |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1))
+      assert basenames == [xcompile_script, tarball_script]
+
+      [{_, _, x_opts} | _] = calls |> :ets.tab2list() |> Enum.sort_by(&elem(&1, 0))
+      env = Map.new(Keyword.get(x_opts, :env, []))
       assert env["OTP_SRC"] == otp_source
       assert env["HASH"] == "73ba6e0f"
       assert env["OUT_DIR"] == tmp

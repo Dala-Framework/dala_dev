@@ -49,7 +49,7 @@ defmodule Mix.Tasks.Dala.OtpTest do
   end
 
   test "import dispatches to importer", %{cache: cache, tmp: tmp} do
-    tar = make_tarball(tmp, "ok.tar.gz", ["erts-16.1/bin/beam.smp"])
+    tar = make_tarball(tmp, "ok.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
 
     out = capture_io(fn -> Otp.run(["import", "--target", "android-arm64", "--tarball", tar]) end)
     assert out =~ "Imported OTP runtime"
@@ -83,9 +83,11 @@ defmodule Mix.Tasks.Dala.OtpTest do
     File.mkdir_p!(otp_source)
     File.mkdir_p!(out_dir)
     File.mkdir_p!(release_dir)
+    File.write!(Path.join(otp_source, "otp_build"), "#!/bin/sh\n")
 
+    write_script(scripts, "xcompile_android.sh", "#!/bin/sh\nexit 0\n")
     write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\nexit 0\n")
-    make_tarball(out_dir, "otp-android-73ba6e0f.tar.gz", ["erts-16.1/bin/beam.smp"])
+    make_tarball(out_dir, "otp-android-73ba6e0f.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
 
     out = capture_io(fn ->
       Otp.run([
@@ -102,6 +104,38 @@ defmodule Mix.Tasks.Dala.OtpTest do
     assert File.dir?(Path.join(cache, "otp-android-73ba6e0f/erts-16.1"))
   end
 
+  test "build with --no-cache skips cache install", %{cache: cache, tmp: tmp} do
+    scripts = Path.join(tmp, "scripts")
+    otp_source = Path.join(tmp, "otp")
+    out_dir = Path.join(tmp, "out")
+    release_dir = Path.join(tmp, "release")
+    File.mkdir_p!(scripts)
+    File.mkdir_p!(otp_source)
+    File.mkdir_p!(out_dir)
+    File.mkdir_p!(release_dir)
+    File.write!(Path.join(otp_source, "otp_build"), "#!/bin/sh\n")
+
+    write_script(scripts, "xcompile_android.sh", "#!/bin/sh\nexit 0\n")
+    write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\nexit 0\n")
+    make_tarball(out_dir, "otp-android-73ba6e0f.tar.gz", ["erts-16.1/bin/beam.smp"])
+
+    out = capture_io(fn ->
+      Otp.run([
+        "build",
+        "--target", "android-arm64",
+        "--source", otp_source,
+        "--out-dir", out_dir,
+        "--scripts-dir", scripts,
+        "--release-dir", release_dir,
+        "--no-cache"
+      ])
+    end)
+
+    assert out =~ "Built OTP runtime for android-arm64 (cache install skipped)"
+    assert out =~ "tarball:"
+    refute File.exists?(Path.join(cache, "otp-android-73ba6e0f"))
+  end
+
   test "unknown action raises" do
     assert_raise Mix.Error, ~r/Unknown dala.otp action/, fn -> Otp.run(["nope"]) end
   end
@@ -110,10 +144,16 @@ defmodule Mix.Tasks.Dala.OtpTest do
     root = Path.join(dir, "root-#{System.unique_integer([:positive])}")
     File.mkdir_p!(root)
 
-    Enum.each(files, fn rel ->
-      path = Path.join(root, rel)
-      File.mkdir_p!(Path.dirname(path))
-      File.write!(path, "ok")
+    Enum.each(files, fn
+      {rel, content} ->
+        path = Path.join(root, rel)
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, content)
+
+      rel when is_binary(rel) ->
+        path = Path.join(root, rel)
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, "ok")
     end)
 
     tar = Path.join(dir, name)

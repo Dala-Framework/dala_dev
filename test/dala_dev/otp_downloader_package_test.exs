@@ -243,8 +243,9 @@ defmodule DalaDev.OtpDownloaderPackageTest do
     System.delete_env("DALA_OTP_LOCAL_TARBALL_DIR")
   end
 
+
   describe "build/2" do
-    test "builds target via release script and caches runtime", %{cache: cache} do
+    test "builds target end-to-end and caches runtime by default", %{cache: cache} do
       tmp = Path.join(cache, "tmp")
       scripts = Path.join(tmp, "scripts")
       otp_source = Path.join(tmp, "otp")
@@ -254,11 +255,12 @@ defmodule DalaDev.OtpDownloaderPackageTest do
       File.mkdir_p!(otp_source)
       File.mkdir_p!(out_dir)
       File.mkdir_p!(release_dir)
+      File.write!(Path.join(otp_source, "otp_build"), "#!/bin/sh\n")
 
+      write_script(scripts, "xcompile_android.sh", "#!/bin/sh\nexit 0\n")
       write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\nexit 0\n")
 
-      tar = make_tarball(out_dir, "otp-android-73ba6e0f.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
-      assert File.exists?(tar)
+      _tar = make_tarball(out_dir, "otp-android-73ba6e0f.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
 
       out = ExUnit.CaptureIO.capture_io(fn ->
         assert {:ok, result} =
@@ -272,12 +274,13 @@ defmodule DalaDev.OtpDownloaderPackageTest do
         assert result.target == "android-arm64"
         assert result.cache_dir == Path.join(cache, "otp-android-73ba6e0f")
         assert File.dir?(Path.join(result.cache_dir, "erts-16.1"))
+        assert is_binary(result.tarball)
       end)
 
       assert out =~ "Running local OTP build script"
     end
 
-    test "reports missing prerequisite", %{cache: cache} do
+    test "build plans end-to-end scripts for all supported targets", %{cache: cache} do
       tmp = Path.join(cache, "tmp")
       scripts = Path.join(tmp, "scripts")
       otp_source = Path.join(tmp, "otp")
@@ -285,7 +288,66 @@ defmodule DalaDev.OtpDownloaderPackageTest do
       File.mkdir_p!(scripts)
       File.mkdir_p!(otp_source)
       File.mkdir_p!(out_dir)
+      File.write!(Path.join(otp_source, "otp_build"), "#!/bin/sh\n")
 
+      targets = [
+        {"android-arm64", "xcompile_android.sh", "tarball_android_arm64.sh", "otp-android-73ba6e0f.tar.gz",
+         DalaDev.Test.AndroidElfFixtures.android_runtime_files()},
+        {"android-arm32", "xcompile_android_arm32.sh", "tarball_android_arm32.sh", "otp-android-arm32-73ba6e0f.tar.gz",
+         DalaDev.Test.AndroidElfFixtures.android_runtime_files()},
+        {"ios-sim", "xcompile_ios_sim.sh", "tarball_ios_sim.sh", "otp-ios-sim-73ba6e0f.tar.gz",
+         ["erts-16.1/bin/beam.smp"]},
+        {"ios-device", "xcompile_ios_device.sh", "tarball_ios_device.sh", "otp-ios-device-73ba6e0f.tar.gz",
+         ["erts-16.1/bin/beam.smp", "erts/epmd/src/epmd.c", "erts/epmd/src/epmd_srv.c", "erts/epmd/src/epmd_cli.c", "erts/epmd/src/epmd.h", "erts/epmd/src/epmd_int.h"]}
+      ]
+
+      Enum.each(targets, fn {target, xcompile, tar_script, tar_name, tar_files} ->
+        write_script(scripts, xcompile, "#!/bin/sh\nexit 0\n")
+        write_script(scripts, tar_script, "#!/bin/sh\nexit 0\n")
+        make_tarball(out_dir, tar_name, tar_files)
+
+        calls = :ets.new(:calls, [:public, :bag])
+
+        exec = fn _cmd, args, _opts ->
+          script = args |> List.first() |> Path.basename()
+          :ets.insert(calls, {:call, script})
+          {:ok, {"", 0}}
+        end
+
+        out = ExUnit.CaptureIO.capture_io(fn ->
+          assert {:ok, result} =
+                   OtpDownloader.build(target,
+                     scripts_dir: scripts,
+                     otp_source: otp_source,
+                     local_out_dir: out_dir,
+                     android_release_dir: Path.join(tmp, "android"),
+                     android_arm32_release_dir: Path.join(tmp, "android-arm32"),
+                     ios_sim_release_dir: Path.join(tmp, "ios-sim"),
+                     ios_device_release_dir: Path.join(tmp, "ios-device"),
+                     exec: exec
+                   )
+
+          assert result.target == target
+        end)
+
+        scripts_called = calls |> :ets.lookup(:call) |> Enum.map(fn {:call, s} -> s end)
+        :ets.delete(calls)
+
+        assert scripts_called == [xcompile, tar_script]
+        assert out =~ "Running local OTP build script: #{xcompile}"
+        assert out =~ "Running local OTP build script: #{tar_script}"
+      end)
+    end
+
+    test "reports missing source prerequisite before build", %{cache: cache} do
+      tmp = Path.join(cache, "tmp")
+      scripts = Path.join(tmp, "scripts")
+      otp_source = Path.join(tmp, "otp-missing")
+      out_dir = Path.join(tmp, "out")
+      File.mkdir_p!(scripts)
+      File.mkdir_p!(out_dir)
+
+      write_script(scripts, "xcompile_android.sh", "#!/bin/sh\nexit 0\n")
       write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\nexit 0\n")
 
       ExUnit.CaptureIO.capture_io(fn ->
@@ -294,11 +356,10 @@ defmodule DalaDev.OtpDownloaderPackageTest do
                    scripts_dir: scripts,
                    otp_source: otp_source,
                    local_out_dir: out_dir,
-                   android_release_dir: "/nope/release"
+                   android_release_dir: Path.join(tmp, "otp-android")
                  )
 
-        assert reason =~ "missing prerequisite directory"
-        assert reason =~ "tarball_android_arm64.sh"
+        assert reason =~ "local OTP source not found"
       end)
     end
 
@@ -312,7 +373,9 @@ defmodule DalaDev.OtpDownloaderPackageTest do
       File.mkdir_p!(otp_source)
       File.mkdir_p!(out_dir)
       File.mkdir_p!(release_dir)
+      File.write!(Path.join(otp_source, "otp_build"), "#!/bin/sh\n")
 
+      write_script(scripts, "xcompile_android.sh", "#!/bin/sh\nexit 0\n")
       write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\necho boom >&2\nexit 7\n")
 
       ExUnit.CaptureIO.capture_io(fn ->
@@ -327,6 +390,42 @@ defmodule DalaDev.OtpDownloaderPackageTest do
         assert reason =~ "tarball_android_arm64.sh failed (exit 7)"
         assert reason =~ "boom"
       end)
+    end
+
+    test "build with cache disabled skips cache install but returns tarball", %{cache: cache} do
+      tmp = Path.join(cache, "tmp")
+      scripts = Path.join(tmp, "scripts")
+      otp_source = Path.join(tmp, "otp")
+      out_dir = Path.join(tmp, "out")
+      release_dir = Path.join(tmp, "otp-android")
+      File.mkdir_p!(scripts)
+      File.mkdir_p!(otp_source)
+      File.mkdir_p!(out_dir)
+      File.mkdir_p!(release_dir)
+      File.write!(Path.join(otp_source, "otp_build"), "#!/bin/sh\n")
+
+      write_script(scripts, "xcompile_android.sh", "#!/bin/sh\nexit 0\n")
+      write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\nexit 0\n")
+      make_tarball(out_dir, "otp-android-73ba6e0f.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
+
+      out = ExUnit.CaptureIO.capture_io(fn ->
+        assert {:ok, result} =
+                 OtpDownloader.build("android-arm64",
+                   scripts_dir: scripts,
+                   otp_source: otp_source,
+                   local_out_dir: out_dir,
+                   android_release_dir: release_dir,
+                   cache: false
+                 )
+
+        assert result.target == "android-arm64"
+        assert result.cached? == false
+        assert result.cache_dir == nil
+        assert String.ends_with?(result.tarball, "otp-android-73ba6e0f.tar.gz")
+        refute File.exists?(Path.join(cache, "otp-android-73ba6e0f"))
+      end)
+
+      assert out =~ "Running local OTP build script"
     end
   end
 end

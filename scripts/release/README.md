@@ -9,7 +9,10 @@ narrative, the scripts carry the imperative.
 | Script | Mirrors `build_release.md` step | What it does |
 |---|---|---|
 | `_lib.sh` | — | Sourced helpers: env defaults, ERTS version detection, Elixir-stdlib bundler. |
-| `xcompile_ios_device.sh` | Step 3b.0 | One-time: cross-compile OTP for iOS arm64 (populates `erts/aarch64-apple-ios/` and `/tmp/otp-ios-device`). |
+| `xcompile_android.sh` | Step 2 (arm64) | Cross-compile OTP for Android arm64 (populates `/tmp/otp-android` and OTP source obj artifacts). |
+| `xcompile_android_arm32.sh` | Step 2 (arm32) | Cross-compile OTP for Android arm32 (populates `/tmp/otp-android-arm32` and OTP source obj artifacts). |
+| `xcompile_ios_sim.sh` | Step 3 | Cross-compile OTP for iOS arm64 simulator (populates `erts/aarch64-apple-iossimulator/` and `/tmp/otp-ios-sim`). |
+| `xcompile_ios_device.sh` | Step 3b.0 | Cross-compile OTP for iOS arm64 device (populates `erts/aarch64-apple-ios/` and `/tmp/otp-ios-device`). |
 | `tarball_ios_device.sh` | Step 3b | Stage + tar `otp-ios-device-<hash>.$OTP_ARCHIVE_EXT (default: .tar.lz)` (includes EPMD source for static-link). |
 | `tarball_ios_sim.sh` | Step 3 | Stage + tar `otp-ios-sim-<hash>.$OTP_ARCHIVE_EXT (default: .tar.lz)`. |
 | `tarball_android_arm64.sh` | Step 2 (arm64) | Stage + tar `otp-android-<hash>.$OTP_ARCHIVE_EXT (default: .tar.lz)`. |
@@ -37,11 +40,14 @@ are documented in each script's header.
 ```bash
 cd ~/code/dala_dev/scripts/release
 
-# (one time per OTP hash, ~10 min)
+# Cross-compile OTP for each target (end-to-end local build from OTP source).
+# Android requires NDK; iOS requires Xcode/iOS SDKs.
+./xcompile_android.sh
+./xcompile_android_arm32.sh
+./xcompile_ios_sim.sh
 ./xcompile_ios_device.sh
 
-# (assumes Android arm64/arm32 + iOS sim install dirs already exist —
-#  see build_release.md prerequisites for those cross-compiles)
+# Package tarballs
 ./tarball_android_arm64.sh
 ./tarball_android_arm32.sh
 ./tarball_ios_sim.sh
@@ -49,6 +55,17 @@ cd ~/code/dala_dev/scripts/release
 
 REPO=Dala-Framework/dala ./publish.sh   # canonical client download location
 ```
+
+From a Dala app/project, the same end-to-end local build + cache install is available via:
+
+```bash
+mix dala.otp build --target android-arm64 --source ~/code/otp
+mix dala.otp build --target android-arm32 --source ~/code/otp
+mix dala.otp build --target ios-sim --source ~/code/otp
+mix dala.otp build --target ios-device --source ~/code/otp
+```
+
+Add `--no-cache` to produce the tarball without extracting/installing it into `~/.dala/cache/`.
 
 `publish.sh` defaults to `REPO=Dala-Framework/dala` (must match
 `DalaDev.OtpDownloader.@base_url`). After upload it verifies each public
