@@ -34,11 +34,15 @@ defmodule Mix.Tasks.Dala.Mcp do
 
   @impl Mix.Task
   def run(args) do
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: [quiet: :boolean])
-    _ = opts
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: [quiet: :boolean])
+      _ = opts
 
-    Mix.Task.run("app.start")
-    DalaDev.Output.configure(quiet: true, json: false)
-    DalaDev.MCP.Server.start()
+      Mix.Task.run("app.start")
+      DalaDev.Output.configure(quiet: true, json: false)
+      DalaDev.MCP.Server.start()
+    end
   end
 end

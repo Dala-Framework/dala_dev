@@ -53,53 +53,57 @@ defmodule Mix.Tasks.Dala.Screen do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
 
-    {opts, _} =
-      DalaDev.CLI.parse!(args,
-        strict: [
-          capture: :boolean,
-          record: :boolean,
-          preview: :boolean,
-          node: :string,
-          duration: :integer,
-          save_as: :string,
-          list: :boolean,
-          port: :integer,
-          baseline: :string,
-          compare: :string
-        ],
-        aliases: [
-          c: :capture,
-          r: :record,
-          p: :preview,
-          n: :node,
-          d: :duration,
-          s: :save_as
-        ]
-      )
+      {opts, _} =
+        DalaDev.CLI.parse!(args,
+          strict: [
+            capture: :boolean,
+            record: :boolean,
+            preview: :boolean,
+            node: :string,
+            duration: :integer,
+            save_as: :string,
+            list: :boolean,
+            port: :integer,
+            baseline: :string,
+            compare: :string
+          ],
+          aliases: [
+            c: :capture,
+            r: :record,
+            p: :preview,
+            n: :node,
+            d: :duration,
+            s: :save_as
+          ]
+        )
 
-    cond do
-      Keyword.get(opts, :list, false) ->
-        list_devices()
+      cond do
+        Keyword.get(opts, :list, false) ->
+          list_devices()
 
-      Keyword.get(opts, :preview, false) ->
-        start_preview(opts)
+        Keyword.get(opts, :preview, false) ->
+          start_preview(opts)
 
-      Keyword.get(opts, :record, false) ->
-        record_screen(opts)
+        Keyword.get(opts, :record, false) ->
+          record_screen(opts)
 
-      name = opts[:baseline] ->
-        save_baseline(opts, name)
+        name = opts[:baseline] ->
+          save_baseline(opts, name)
 
-      name = opts[:compare] ->
-        compare_baseline(opts, name)
+        name = opts[:compare] ->
+          compare_baseline(opts, name)
 
-      Keyword.get(opts, :capture, false) or Keyword.has_key?(opts, :save_as) ->
-        capture_screen(opts)
+        Keyword.get(opts, :capture, false) or Keyword.has_key?(opts, :save_as) ->
+          capture_screen(opts)
 
-      true ->
-        show_usage()
+        true ->
+          show_usage()
+      end
     end
   end
 

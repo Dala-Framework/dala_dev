@@ -20,23 +20,27 @@ defmodule Mix.Tasks.Dala.Clipboard do
 
   @impl Mix.Task
   def run(args) do
-    {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    DalaDev.CLI.configure_output(opts)
+      DalaDev.CLI.configure_output(opts)
 
-    hooks = Application.get_env(:dala_dev, :clipboard_task_hooks, %{})
-    get = Map.get(hooks, :get, &DalaDev.DeviceClipboard.get/1)
-    put = Map.get(hooks, :put, &DalaDev.DeviceClipboard.put/2)
+      hooks = Application.get_env(:dala_dev, :clipboard_task_hooks, %{})
+      get = Map.get(hooks, :get, &DalaDev.DeviceClipboard.get/1)
+      put = Map.get(hooks, :put, &DalaDev.DeviceClipboard.put/2)
 
-    case positional do
-      ["get"] ->
-        handle_result(get.(opts[:device]))
+      case positional do
+        ["get"] ->
+          handle_result(get.(opts[:device]))
 
-      ["set", text] ->
-        handle_result(put.(text, opts[:device]))
+        ["set", text] ->
+          handle_result(put.(text, opts[:device]))
 
-      _ ->
-        Mix.raise("Usage: mix dala.clipboard <get | set \"text\"> [--device <id>]")
+        _ ->
+          Mix.raise("Usage: mix dala.clipboard <get | set \"text\"> [--device <id>]")
+      end
     end
   end
 

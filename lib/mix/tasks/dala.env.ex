@@ -19,14 +19,18 @@ defmodule Mix.Tasks.Dala.Env do
 
   @impl Mix.Task
   def run(args) do
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
-
-    DalaDev.CLI.configure_output(opts)
-
-    if opts[:json] do
-      DalaDev.Output.json(DalaDev.EnvSnapshot.collect_json())
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
     else
-      print_summary(DalaDev.EnvSnapshot.collect())
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
+
+      DalaDev.CLI.configure_output(opts)
+
+      if opts[:json] do
+        DalaDev.Output.json(DalaDev.EnvSnapshot.collect_json())
+      else
+        print_summary(DalaDev.EnvSnapshot.collect())
+      end
     end
   end
 

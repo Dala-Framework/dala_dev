@@ -3,6 +3,7 @@
 ## Purpose
 
 Compact index of `mix dala.*` commands. For full flags/options, run `mix help <task>`.
+For a short task-specific guide (summary + example) without running the task, use `-h` or `--help` (for example: `mix dala.deploy -h`).
 
 ## Setup / core
 

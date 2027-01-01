@@ -30,31 +30,35 @@ defmodule Mix.Tasks.Dala.PullFile do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
-    {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
+      {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    case positional do
-      [remote_path, local_path] ->
-        on_conflict = parse_conflict(Keyword.get(opts, :on_conflict, "overwrite"))
-        device_id = opts[:device]
-        progress? = Keyword.get(opts, :progress, false)
-        DalaDev.Output.info("")
-        hooks = Application.get_env(:dala_dev, :pull_file_task_hooks, %{})
-        pull = Map.get(hooks, :pull, &DalaDev.FileTransfer.pull/3)
+      case positional do
+        [remote_path, local_path] ->
+          on_conflict = parse_conflict(Keyword.get(opts, :on_conflict, "overwrite"))
+          device_id = opts[:device]
+          progress? = Keyword.get(opts, :progress, false)
+          DalaDev.Output.info("")
+          hooks = Application.get_env(:dala_dev, :pull_file_task_hooks, %{})
+          pull = Map.get(hooks, :pull, &DalaDev.FileTransfer.pull/3)
 
-        results =
-          pull.(remote_path, local_path,
-            device: device_id,
-            on_conflict: on_conflict,
-            progress: progress?
+          results =
+            pull.(remote_path, local_path,
+              device: device_id,
+              on_conflict: on_conflict,
+              progress: progress?
+            )
+
+          summarize(results)
+
+        _ ->
+          Mix.raise(
+            "Usage: mix dala.pull_file <remote_path> <local_path> [--device <id>] [--on_conflict overwrite|skip|rename] [--progress]"
           )
-
-        summarize(results)
-
-      _ ->
-        Mix.raise(
-          "Usage: mix dala.pull_file <remote_path> <local_path> [--device <id>] [--on_conflict overwrite|skip|rename] [--progress]"
-        )
+      end
     end
   end
 

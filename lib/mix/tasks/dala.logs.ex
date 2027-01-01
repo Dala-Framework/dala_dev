@@ -43,42 +43,46 @@ defmodule Mix.Tasks.Dala.Logs do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
-
-    {opts, _} =
-      DalaDev.CLI.parse!(args,
-        strict: [
-          node: [:string, :keep],
-          level: :string,
-          save: :string,
-          format: :string,
-          last: :integer,
-          follow: :boolean
-        ],
-        aliases: [
-          n: :node,
-          l: :level,
-          s: :save,
-          f: :format
-        ]
-      )
-
-    nodes = Keyword.get_values(opts, :node)
-    level = Keyword.get(opts, :level, "info") |> String.to_atom()
-    save_path = Keyword.get(opts, :save)
-    format = Keyword.get(opts, :format, "text") |> String.to_atom()
-    last = Keyword.get(opts, :last, 100)
-    follow = Keyword.get(opts, :follow, false)
-
-    node_ref = if nodes == [], do: :all_nodes, else: nodes
-
-    collect_opts = [level: level, last: last]
-    hooks = Application.get_env(:dala_dev, :logs_task_hooks, %{})
-
-    if follow do
-      stream_logs(node_ref, level, save_path, format, hooks)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
     else
-      collect_and_display(node_ref, collect_opts, save_path, format, hooks)
+      DalaDev.CLI.configure_output([])
+
+      {opts, _} =
+        DalaDev.CLI.parse!(args,
+          strict: [
+            node: [:string, :keep],
+            level: :string,
+            save: :string,
+            format: :string,
+            last: :integer,
+            follow: :boolean
+          ],
+          aliases: [
+            n: :node,
+            l: :level,
+            s: :save,
+            f: :format
+          ]
+        )
+
+      nodes = Keyword.get_values(opts, :node)
+      level = Keyword.get(opts, :level, "info") |> String.to_atom()
+      save_path = Keyword.get(opts, :save)
+      format = Keyword.get(opts, :format, "text") |> String.to_atom()
+      last = Keyword.get(opts, :last, 100)
+      follow = Keyword.get(opts, :follow, false)
+
+      node_ref = if nodes == [], do: :all_nodes, else: nodes
+
+      collect_opts = [level: level, last: last]
+      hooks = Application.get_env(:dala_dev, :logs_task_hooks, %{})
+
+      if follow do
+        stream_logs(node_ref, level, save_path, format, hooks)
+      else
+        collect_and_display(node_ref, collect_opts, save_path, format, hooks)
+      end
     end
   end
 

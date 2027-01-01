@@ -13,7 +13,7 @@ defmodule Mix.Tasks.Dala.Otp do
       mix dala.otp                         # show OTP runtime cache status (default: status)
       mix dala.otp status [--target ID]     # show status for one or all targets
       mix dala.otp import --target ID --tarball PATH
-      mix dala.otp build --target ID [--source PATH] [--out-dir PATH] [--scripts-dir PATH]
+      mix dala.otp build --target ID [--source PATH] [--out-dir PATH] [--scripts-dir PATH] [--no-cache]
       mix dala.otp clear [--target ID|all] [--yes]
 
   ## Options
@@ -23,6 +23,7 @@ defmodule Mix.Tasks.Dala.Otp do
     * `--source`   - OTP source checkout path for build (defaults to `DALA_OTP_SOURCE` or `~/code/otp`)
     * `--out-dir`  - Build output directory (defaults to `DALA_OTP_LOCAL_OUT_DIR` or `/tmp`)
     * `--scripts-dir` - Directory containing release scripts (defaults to packaged/source scripts/release)
+    * `--no-cache` - Build/package the tarball but do not extract/install it into `~/.dala/cache` (default: cache installed)
     * `--yes`      - Skip confirmation for clear
 
   ## Environment variables (still supported)
@@ -50,24 +51,29 @@ defmodule Mix.Tasks.Dala.Otp do
     ios_sim_release_dir: :string,
     ios_device_release_dir: :string,
     yes: :boolean,
-    force: :boolean
+    force: :boolean,
+    no_cache: :boolean
   ]
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
-    {opts, argv, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
+      {opts, argv, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    action = List.first(argv) || "status"
-    target = opts[:target] || Enum.at(argv, 1)
+      action = List.first(argv) || "status"
+      target = opts[:target] || Enum.at(argv, 1)
 
-    case action do
-      "status" -> do_status(target)
-      "list" -> do_status(target)
-      "import" -> do_import(target, opts)
-      "build" -> do_build(target, opts)
-      "clear" -> do_clear(target, opts)
-      other -> Mix.raise("Unknown dala.otp action #{inspect(other)}. Use: status, import, build, clear")
+      case action do
+        "status" -> do_status(target)
+        "list" -> do_status(target)
+        "import" -> do_import(target, opts)
+        "build" -> do_build(target, opts)
+        "clear" -> do_clear(target, opts)
+        other -> Mix.raise("Unknown dala.otp action #{inspect(other)}. Use: status, import, build, clear")
+      end
     end
   end
 
@@ -138,8 +144,14 @@ defmodule Mix.Tasks.Dala.Otp do
       |> maybe_put(:local_out_dir, opts[:out_dir])
       |> maybe_put(:scripts_dir, opts[:scripts_dir])
       |> maybe_put_release_dirs(opts)
+      |> Keyword.put(:cache, !opts[:no_cache])
 
     case OtpDownloader.build(normalize_target_arg(target), build_opts) do
+      {:ok, %{cached?: false} = result} ->
+        DalaDev.Output.success("Built OTP runtime for #{result.target} (cache install skipped)")
+        DalaDev.Output.info("  tarball: #{result.tarball}")
+        DalaDev.Output.hint("Re-run without --no-cache to install this runtime into the local cache.")
+
       {:ok, result} ->
         DalaDev.Output.success("Built OTP runtime for #{result.target}")
         DalaDev.Output.info("  cache: #{result.cache_dir}")

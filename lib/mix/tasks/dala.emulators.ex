@@ -61,13 +61,17 @@ defmodule Mix.Tasks.Dala.Emulators do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    cond do
-      opts[:start] -> do_start(opts)
-      opts[:stop] -> do_stop(opts)
-      true -> do_list(opts)
+      cond do
+        opts[:start] -> do_start(opts)
+        opts[:stop] -> do_stop(opts)
+        true -> do_list(opts)
+      end
     end
   end
 

@@ -143,360 +143,364 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
-
-    unless match?({:unix, :darwin}, :os.type()) do
-      Mix.raise("dala.battery_bench_ios requires macOS.")
-    end
-
-    if opts[:dry_run] do
-      dry_run!(opts)
-      exit(:normal)
-    end
-
-    check_prerequisites!()
-
-    duration = opts[:duration] || 1800
-    no_build = opts[:no_build] || false
-
-    # hw_udid: hardware UDID for libimobiledevice tools (USB only, may be nil over WiFi).
-    # device_id: identifier for xcrun devicectl (works over WiFi for paired devices).
-    # --device accepts either; if given, use it for both.
-    {hw_udid, device_id} =
-      case opts[:device] do
-        given when is_binary(given) ->
-          # Hardware UDID has no hyphens in the first segment (e.g. 00008110-...)
-          # CoreDevice UUID has the standard 8-4-4-4-12 UUID format.
-          hw =
-            if String.match?(
-                 given,
-                 Regex.compile!("^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}")
-               ),
-               do: nil,
-               else: given
-
-          {hw, given}
-
-        nil ->
-          case {auto_detect_usb(), auto_detect_wifi()} do
-            {nil, nil} ->
-              Mix.raise("""
-              No iOS device found. Options:
-                Connect an iPhone/iPad via USB and accept "Trust This Computer"
-                mix dala.battery_bench_ios --device UDID
-              List connected devices with: idevice_id -l
-              """)
-
-            {usb, nil} ->
-              {usb, usb}
-
-            {nil, wifi} ->
-              {nil, wifi}
-
-            {usb, wifi} ->
-              {usb, wifi}
-          end
-      end
-
-    # device_id is what we pass to xcrun devicectl (install, launch, terminate).
-    udid = device_id
-
-    pkg = DalaDev.Config.bundle_id()
-    cfg = DalaDev.Config.load_dala_config()
-
-    # Workspace discovery is only needed when building. Skip it with --no-build.
-    {workspace_kind, workspace_path, scheme} =
-      if no_build do
-        {:none, nil, opts[:scheme] || cfg[:ios_scheme] || Macro.camelize(app_name())}
-      else
-        {wk, wp} = find_workspace!()
-        {wk, wp, opts[:scheme] || cfg[:ios_scheme] || detect_scheme!(wk, wp)}
-      end
-
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Dala Battery Benchmark (iOS)")
-    DalaDev.Output.info("")
-    DalaDev.Output.info("Device:   #{udid}")
-    DalaDev.Output.info("Bundle:   #{pkg}")
-    DalaDev.Output.info("Scheme:   #{scheme}")
-    DalaDev.Output.info("Duration: #{duration}s (#{div(duration, 60)} min)")
-    DalaDev.Output.info("Mode:     #{describe_mode(opts)}")
-    DalaDev.Output.info("")
-
-    unless device_ok?(udid) do
-      Mix.raise("Cannot reach device #{udid} — check it is paired and on the same network.")
-    end
-
-    # ── Build ──────────────────────────────────────────────────────────────────
-
-    derived_data = Path.join(System.tmp_dir!(), "dala_bench_ios_#{System.os_time(:second)}")
-
-    unless no_build do
-      {other_cflags, header_dir} = resolve_build_flags(opts)
-
-      DalaDev.Output.step("Building iOS app")
-      app_path = build_app(workspace_kind, workspace_path, scheme, other_cflags, derived_data)
-
-      DalaDev.Output.step("Installing on device")
-      install_app!(udid, app_path)
-
-      if header_dir, do: File.rm_rf!(header_dir)
-    end
-
-    # ── Launch app first so the BEAM is reachable for all battery reads ──────────
-
-    DalaDev.Output.step("Launching app")
-    pid = launch_app!(udid, pkg)
-    :timer.sleep(3000)
-
-    # ── Pre-run checks ─────────────────────────────────────────────────────────
-
-    # Connect to the phone's BEAM — used as fallback when ideviceinfo is
-    # unavailable (WiFi-only mode) and for battery reads when screen is locked.
-    # Best-effort: nil means RPC won't be available.
-    DalaDev.Output.step("Connecting to device BEAM")
-    node = connect_beam_node(device_id, opts[:wifi_ip])
-
-    if node do
-      DalaDev.Output.success("BEAM connected: #{node}")
-
-      # If the user *didn't* pass --wifi-ip but we found the device anyway
-      # (devicectl + ARP/EPMD scan, which can take 5–15 s on a cold network),
-      # surface the IP so the next run can short-circuit straight to it.
-      hint_wifi_ip(node, opts[:wifi_ip])
-
-      DalaDev.Output.info(
-        "Background keep-alive: Dala does not use a silent-audio session. " <>
-          "Keep the device awake/unlocked for this benchmark unless the app " <>
-          "provides a legitimate app-owned iOS background mode."
-      )
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
     else
-      DalaDev.Output.warn("(BEAM not reachable — will use ideviceinfo only, screen must stay on)")
-      hint_wifi_ip_on_failure(opts[:wifi_ip])
-    end
+      DalaDev.CLI.configure_output([])
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    # ── Preflight ─────────────────────────────────────────────────────────────
+      unless match?({:unix, :darwin}, :os.type()) do
+        Mix.raise("dala.battery_bench_ios requires macOS.")
+      end
 
-    unless opts[:skip_preflight] do
+      if opts[:dry_run] do
+        dry_run!(opts)
+        exit(:normal)
+      end
+
+      check_prerequisites!()
+
+      duration = opts[:duration] || 1800
+      no_build = opts[:no_build] || false
+
+      # hw_udid: hardware UDID for libimobiledevice tools (USB only, may be nil over WiFi).
+      # device_id: identifier for xcrun devicectl (works over WiFi for paired devices).
+      # --device accepts either; if given, use it for both.
+      {hw_udid, device_id} =
+        case opts[:device] do
+          given when is_binary(given) ->
+            # Hardware UDID has no hyphens in the first segment (e.g. 00008110-...)
+            # CoreDevice UUID has the standard 8-4-4-4-12 UUID format.
+            hw =
+              if String.match?(
+                   given,
+                   Regex.compile!("^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}")
+                 ),
+                 do: nil,
+                 else: given
+
+            {hw, given}
+
+          nil ->
+            case {auto_detect_usb(), auto_detect_wifi()} do
+              {nil, nil} ->
+                Mix.raise("""
+                No iOS device found. Options:
+                  Connect an iPhone/iPad via USB and accept "Trust This Computer"
+                  mix dala.battery_bench_ios --device UDID
+                List connected devices with: idevice_id -l
+                """)
+
+              {usb, nil} ->
+                {usb, usb}
+
+              {nil, wifi} ->
+                {nil, wifi}
+
+              {usb, wifi} ->
+                {usb, wifi}
+            end
+        end
+
+      # device_id is what we pass to xcrun devicectl (install, launch, terminate).
+      udid = device_id
+
+      pkg = DalaDev.Config.bundle_id()
+      cfg = DalaDev.Config.load_dala_config()
+
+      # Workspace discovery is only needed when building. Skip it with --no-build.
+      {workspace_kind, workspace_path, scheme} =
+        if no_build do
+          {:none, nil, opts[:scheme] || cfg[:ios_scheme] || Macro.camelize(app_name())}
+        else
+          {wk, wp} = find_workspace!()
+          {wk, wp, opts[:scheme] || cfg[:ios_scheme] || detect_scheme!(wk, wp)}
+        end
+
       DalaDev.Output.info("")
-      DalaDev.Output.step("Preflight checks")
+      DalaDev.Output.step("Dala Battery Benchmark (iOS)")
+      DalaDev.Output.info("")
+      DalaDev.Output.info("Device:   #{udid}")
+      DalaDev.Output.info("Bundle:   #{pkg}")
+      DalaDev.Output.info("Scheme:   #{scheme}")
+      DalaDev.Output.info("Duration: #{duration}s (#{div(duration, 60)} min)")
+      DalaDev.Output.info("Mode:     #{describe_mode(opts)}")
+      DalaDev.Output.info("")
 
-      preflight_results =
-        Preflight.run(
-          node: node,
-          cookie: :dala_secret,
-          bundle_id: pkg,
-          device_id: device_id,
-          hw_udid: hw_udid,
-          require_keep_alive: false
+      unless device_ok?(udid) do
+        Mix.raise("Cannot reach device #{udid} — check it is paired and on the same network.")
+      end
+
+      # ── Build ──────────────────────────────────────────────────────────────────
+
+      derived_data = Path.join(System.tmp_dir!(), "dala_bench_ios_#{System.os_time(:second)}")
+
+      unless no_build do
+        {other_cflags, header_dir} = resolve_build_flags(opts)
+
+        DalaDev.Output.step("Building iOS app")
+        app_path = build_app(workspace_kind, workspace_path, scheme, other_cflags, derived_data)
+
+        DalaDev.Output.step("Installing on device")
+        install_app!(udid, app_path)
+
+        if header_dir, do: File.rm_rf!(header_dir)
+      end
+
+      # ── Launch app first so the BEAM is reachable for all battery reads ──────────
+
+      DalaDev.Output.step("Launching app")
+      pid = launch_app!(udid, pkg)
+      :timer.sleep(3000)
+
+      # ── Pre-run checks ─────────────────────────────────────────────────────────
+
+      # Connect to the phone's BEAM — used as fallback when ideviceinfo is
+      # unavailable (WiFi-only mode) and for battery reads when screen is locked.
+      # Best-effort: nil means RPC won't be available.
+      DalaDev.Output.step("Connecting to device BEAM")
+      node = connect_beam_node(device_id, opts[:wifi_ip])
+
+      if node do
+        DalaDev.Output.success("BEAM connected: #{node}")
+
+        # If the user *didn't* pass --wifi-ip but we found the device anyway
+        # (devicectl + ARP/EPMD scan, which can take 5–15 s on a cold network),
+        # surface the IP so the next run can short-circuit straight to it.
+        hint_wifi_ip(node, opts[:wifi_ip])
+
+        DalaDev.Output.info(
+          "Background keep-alive: Dala does not use a silent-audio session. " <>
+            "Keep the device awake/unlocked for this benchmark unless the app " <>
+            "provides a legitimate app-owned iOS background mode."
         )
+      else
+        DalaDev.Output.warn("(BEAM not reachable — will use ideviceinfo only, screen must stay on)")
+        hint_wifi_ip_on_failure(opts[:wifi_ip])
+      end
 
-      DalaDev.Output.info(Preflight.pretty(preflight_results))
+      # ── Preflight ─────────────────────────────────────────────────────────────
 
-      unless Preflight.all_ok?(preflight_results) do
+      unless opts[:skip_preflight] do
         DalaDev.Output.info("")
-        DalaDev.Output.warn("Preflight checks reported issues. Continue anyway? (y/N)")
+        DalaDev.Output.step("Preflight checks")
+
+        preflight_results =
+          Preflight.run(
+            node: node,
+            cookie: :dala_secret,
+            bundle_id: pkg,
+            device_id: device_id,
+            hw_udid: hw_udid,
+            require_keep_alive: false
+          )
+
+        DalaDev.Output.info(Preflight.pretty(preflight_results))
+
+        unless Preflight.all_ok?(preflight_results) do
+          DalaDev.Output.info("")
+          DalaDev.Output.warn("Preflight checks reported issues. Continue anyway? (y/N)")
+
+          case IO.gets("") |> String.trim() do
+            "y" -> :ok
+            _ -> Mix.raise("Aborted at preflight.")
+          end
+        end
+      end
+
+      max_mah = read_max_capacity_mah(hw_udid)
+      battery = read_battery_required(hw_udid, max_mah, node)
+      unit = if max_mah, do: "mAh", else: "%"
+
+      DalaDev.Output.info("")
+      DalaDev.Output.info("Battery:    #{format_battery(battery, max_mah)}")
+
+      if battery.pct < 80 do
+        DalaDev.Output.warn("Battery below 80%. Charge to >90% for comparable results.")
+        DalaDev.Output.info("Continue? (y/N)")
 
         case IO.gets("") |> String.trim() do
           "y" -> :ok
-          _ -> Mix.raise("Aborted at preflight.")
+          _ -> Mix.raise("Aborted.")
         end
       end
-    end
 
-    max_mah = read_max_capacity_mah(hw_udid)
-    battery = read_battery_required(hw_udid, max_mah, node)
-    unit = if max_mah, do: "mAh", else: "%"
+      DalaDev.Output.info("")
 
-    DalaDev.Output.info("")
-    DalaDev.Output.info("Battery:    #{format_battery(battery, max_mah)}")
+      total_min = div(duration, 60)
+      start_b = read_battery_required(hw_udid, max_mah, node)
+      start_val = battery_value(start_b, max_mah)
+      start_time = System.monotonic_time(:second)
 
-    if battery.pct < 80 do
-      DalaDev.Output.warn("Battery below 80%. Charge to >90% for comparable results.")
-      DalaDev.Output.info("Continue? (y/N)")
+      DalaDev.Output.info("Start:  #{format_battery(start_b, max_mah)}")
+      DalaDev.Output.info("")
 
-      case IO.gets("") |> String.trim() do
-        "y" -> :ok
-        _ -> Mix.raise("Aborted.")
-      end
-    end
-
-    DalaDev.Output.info("")
-
-    total_min = div(duration, 60)
-    start_b = read_battery_required(hw_udid, max_mah, node)
-    start_val = battery_value(start_b, max_mah)
-    start_time = System.monotonic_time(:second)
-
-    DalaDev.Output.info("Start:  #{format_battery(start_b, max_mah)}")
-    DalaDev.Output.info("")
-
-    screen_locked =
-      if node do
-        DalaDev.Output.step(
-          "Step 1 of 2 — Unplug the USB cable (if connected), then press Enter."
-        )
-
-        IO.gets("")
-        DalaDev.Output.info("")
-        DalaDev.Output.step("Step 2 of 2 — Locking the screen now...")
-        result = lock_screen_auto(hw_udid)
-        DalaDev.Output.info("")
-        result
-      else
-        DalaDev.Output.info(
-          ">>> Unplug the USB cable (if connected), keep the screen ON, then press Enter."
-        )
-
-        DalaDev.Output.warn(
-          "(BEAM not connected — battery reads require USB or an active screen.)"
-        )
-
-        IO.gets("")
-        false
-      end
-
-    DalaDev.Output.info("Running for #{div(duration, 60)} min...")
-    DalaDev.Output.info("")
-    DalaDev.Output.info("")
-
-    # ── Open CSV log unless --no-csv ───────────────────────────────────────
-    log =
-      if opts[:no_csv] do
-        nil
-      else
-        log_path =
-          opts[:log_path] ||
-            Path.join([
-              File.cwd!(),
-              "_build",
-              "bench",
-              "run_#{System.os_time(:second)}.csv"
-            ])
-
-        DalaDev.Output.info("Logging samples to #{log_path}")
-        Logger.open(log_path, start_ts_ms: System.monotonic_time(:millisecond))
-      end
-
-    reconnector = Reconnector.new(node || :unset@unset, :dala_secret)
-
-    expected_screen = if screen_locked, do: :off, else: :on
-
-    # Subscribe to Dala.Device.Device events on the device. If the app supports it,
-    # we'll get ground-truth screen + app-state events as they happen (via
-    # `:rpc.call(node, Dala.Device.Device, :subscribe, ...)`). If not, the observer
-    # falls back to passing through `expected_screen`.
-    observer = DeviceObserver.subscribe(node, categories: [:app, :display, :memory])
-
-    if observer.subscribed? do
-      DalaDev.Output.info("Subscribed to Dala.Device.Device events on #{inspect(node)}")
-    else
-      DalaDev.Output.warn(
-        "(Dala.Device.Device events not available — using expected screen state)"
-      )
-    end
-
-    {final_log, final_reconnector, _final_observer} =
-      Enum.reduce(1..duration, {log, reconnector, observer}, fn i,
-                                                                {log_acc, recon_acc, obs_acc} ->
-        :timer.sleep(1000)
-
-        if rem(i, 10) == 0 do
-          poll_tick(
-            i,
-            log_acc,
-            recon_acc,
-            obs_acc,
-            %{
-              node: node,
-              wifi_ip: opts[:wifi_ip],
-              hw_udid: hw_udid,
-              device_id: device_id,
-              app_pid: pid,
-              expected_screen: expected_screen,
-              start_time: start_time,
-              start_val: start_val,
-              unit: unit,
-              total_min: total_min
-            }
+      screen_locked =
+        if node do
+          DalaDev.Output.step(
+            "Step 1 of 2 — Unplug the USB cable (if connected), then press Enter."
           )
+
+          IO.gets("")
+          DalaDev.Output.info("")
+          DalaDev.Output.step("Step 2 of 2 — Locking the screen now...")
+          result = lock_screen_auto(hw_udid)
+          DalaDev.Output.info("")
+          result
         else
-          # Even on non-poll iterations, drain device events into the observer.
-          {log_acc, recon_acc, DeviceObserver.consume_messages(obs_acc)}
+          DalaDev.Output.info(
+            ">>> Unplug the USB cable (if connected), keep the screen ON, then press Enter."
+          )
+
+          DalaDev.Output.warn(
+            "(BEAM not connected — battery reads require USB or an active screen.)"
+          )
+
+          IO.gets("")
+          false
         end
-      end)
 
-    log = final_log
-    _ = final_reconnector
-
-    # ── Results ────────────────────────────────────────────────────────────────
-
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Collecting results")
-    if node, do: :rpc.call(node, :dala_nif, :background_stop, [], 5000)
-    if pid, do: terminate_app(udid, pid)
-    :timer.sleep(1000)
-
-    DalaDev.Output.info("Unlock the phone to read final battery level...")
-    end_b = read_battery_required(hw_udid, max_mah, node, 1, 60)
-    end_val = battery_value(end_b, max_mah)
-    drain = start_val - end_val
-    elapsed_actual = System.monotonic_time(:second) - start_time
-
-    rate =
-      if elapsed_actual > 0,
-        do: Float.round(drain * 3600 / elapsed_actual, 1),
-        else: 0.0
-
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Summary", describe_mode(opts))
-    DalaDev.Output.info("")
-    DalaDev.Output.info("Duration: #{div(elapsed_actual, 60)} min #{rem(elapsed_actual, 60)} sec")
-    DalaDev.Output.info("Start:    #{format_battery(start_b, max_mah)}")
-    DalaDev.Output.info("End:      #{format_battery(end_b, max_mah)}")
-    DalaDev.Output.info("Drain:    #{Float.round(drain * 1.0, 1)} #{unit}")
-    DalaDev.Output.info("Rate:     #{rate} #{unit}/hr")
-
-    if is_nil(max_mah) do
+      DalaDev.Output.info("Running for #{div(duration, 60)} min...")
+      DalaDev.Output.info("")
       DalaDev.Output.info("")
 
-      DalaDev.Output.info(
-        "Note: BatteryMaxCapacity unavailable; showing percentage. 1% ≈ 40–60 mAh."
-      )
-    end
+      # ── Open CSV log unless --no-csv ───────────────────────────────────────
+      log =
+        if opts[:no_csv] do
+          nil
+        else
+          log_path =
+            opts[:log_path] ||
+              Path.join([
+                File.cwd!(),
+                "_build",
+                "bench",
+                "run_#{System.os_time(:second)}.csv"
+              ])
 
-    DalaDev.Output.info("")
+          DalaDev.Output.info("Logging samples to #{log_path}")
+          Logger.open(log_path, start_ts_ms: System.monotonic_time(:millisecond))
+        end
 
-    # ── Optional: precise USB read for 1% resolution ─────────────────────
-    # iOS UIDevice.batteryLevel is clamped to 5% increments at the OS level
-    # (privacy measure). ideviceinfo over USB exposes the raw 1% reading
-    # via the battery domain. After a screen-off bench where the phone was
-    # unplugged, plug it back in here for a more precise final number.
-    precise_final_read(hw_udid)
+      reconnector = Reconnector.new(node || :unset@unset, :dala_secret)
 
-    # ── CSV-based summary (probes, reconnects, gap analysis) ─────────────
-    if log do
-      log_path = log.path
-      Logger.close(log)
+      expected_screen = if screen_locked, do: :off, else: :on
 
-      DalaDev.Output.step("Probe-based summary")
+      # Subscribe to Dala.Device.Device events on the device. If the app supports it,
+      # we'll get ground-truth screen + app-state events as they happen (via
+      # `:rpc.call(node, Dala.Device.Device, :subscribe, ...)`). If not, the observer
+      # falls back to passing through `expected_screen`.
+      observer = DeviceObserver.subscribe(node, categories: [:app, :display, :memory])
+
+      if observer.subscribed? do
+        DalaDev.Output.info("Subscribed to Dala.Device.Device events on #{inspect(node)}")
+      else
+        DalaDev.Output.warn(
+          "(Dala.Device.Device events not available — using expected screen state)"
+        )
+      end
+
+      {final_log, final_reconnector, _final_observer} =
+        Enum.reduce(1..duration, {log, reconnector, observer}, fn i,
+                                                                  {log_acc, recon_acc, obs_acc} ->
+          :timer.sleep(1000)
+
+          if rem(i, 10) == 0 do
+            poll_tick(
+              i,
+              log_acc,
+              recon_acc,
+              obs_acc,
+              %{
+                node: node,
+                wifi_ip: opts[:wifi_ip],
+                hw_udid: hw_udid,
+                device_id: device_id,
+                app_pid: pid,
+                expected_screen: expected_screen,
+                start_time: start_time,
+                start_val: start_val,
+                unit: unit,
+                total_min: total_min
+              }
+            )
+          else
+            # Even on non-poll iterations, drain device events into the observer.
+            {log_acc, recon_acc, DeviceObserver.consume_messages(obs_acc)}
+          end
+        end)
+
+      log = final_log
+      _ = final_reconnector
+
+      # ── Results ────────────────────────────────────────────────────────────────
+
       DalaDev.Output.info("")
+      DalaDev.Output.step("Collecting results")
+      if node, do: :rpc.call(node, :dala_nif, :background_stop, [], 5000)
+      if pid, do: terminate_app(udid, pid)
+      :timer.sleep(1000)
 
-      try do
-        metrics = Summary.from_csv(log_path)
-        DalaDev.Output.info(Summary.pretty(metrics))
+      DalaDev.Output.info("Unlock the phone to read final battery level...")
+      end_b = read_battery_required(hw_udid, max_mah, node, 1, 60)
+      end_val = battery_value(end_b, max_mah)
+      drain = start_val - end_val
+      elapsed_actual = System.monotonic_time(:second) - start_time
+
+      rate =
+        if elapsed_actual > 0,
+          do: Float.round(drain * 3600 / elapsed_actual, 1),
+          else: 0.0
+
+      DalaDev.Output.info("")
+      DalaDev.Output.step("Summary", describe_mode(opts))
+      DalaDev.Output.info("")
+      DalaDev.Output.info("Duration: #{div(elapsed_actual, 60)} min #{rem(elapsed_actual, 60)} sec")
+      DalaDev.Output.info("Start:    #{format_battery(start_b, max_mah)}")
+      DalaDev.Output.info("End:      #{format_battery(end_b, max_mah)}")
+      DalaDev.Output.info("Drain:    #{Float.round(drain * 1.0, 1)} #{unit}")
+      DalaDev.Output.info("Rate:     #{rate} #{unit}/hr")
+
+      if is_nil(max_mah) do
         DalaDev.Output.info("")
-        DalaDev.Output.info("Full log: #{log_path}")
-      rescue
-        e ->
-          DalaDev.Output.warn("(could not parse #{log_path}: #{Exception.message(e)})")
+
+        DalaDev.Output.info(
+          "Note: BatteryMaxCapacity unavailable; showing percentage. 1% ≈ 40–60 mAh."
+        )
       end
 
       DalaDev.Output.info("")
-    end
 
-    File.rm_rf!(derived_data)
+      # ── Optional: precise USB read for 1% resolution ─────────────────────
+      # iOS UIDevice.batteryLevel is clamped to 5% increments at the OS level
+      # (privacy measure). ideviceinfo over USB exposes the raw 1% reading
+      # via the battery domain. After a screen-off bench where the phone was
+      # unplugged, plug it back in here for a more precise final number.
+      precise_final_read(hw_udid)
+
+      # ── CSV-based summary (probes, reconnects, gap analysis) ─────────────
+      if log do
+        log_path = log.path
+        Logger.close(log)
+
+        DalaDev.Output.step("Probe-based summary")
+        DalaDev.Output.info("")
+
+        try do
+          metrics = Summary.from_csv(log_path)
+          DalaDev.Output.info(Summary.pretty(metrics))
+          DalaDev.Output.info("")
+          DalaDev.Output.info("Full log: #{log_path}")
+        rescue
+          e ->
+            DalaDev.Output.warn("(could not parse #{log_path}: #{Exception.message(e)})")
+        end
+
+        DalaDev.Output.info("")
+      end
+
+      File.rm_rf!(derived_data)
+    end
   end
 
   # ── Probe-driven poll tick ────────────────────────────────────────────────

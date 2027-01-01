@@ -48,52 +48,56 @@ defmodule Mix.Tasks.Dala.Routes do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
-
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: [strict: :boolean])
-    strict = Keyword.get(opts, :strict, false)
-
-    hooks = Application.get_env(:dala_dev, :routes_task_hooks, %{})
-    compile = Map.get(hooks, :compile, fn -> Mix.Task.run("compile") end)
-    compile.()
-
-    refs = collect_nav_refs()
-    {ok, bad} = Enum.split_with(refs, fn r -> r.valid end)
-    skipped = Enum.filter(refs, fn r -> r.skipped end)
-
-    total = length(refs) - length(skipped)
-    DalaDev.Output.info("")
-
-    if refs == [] do
-      DalaDev.Output.warn("No navigation calls found in lib/.")
-      DalaDev.Output.info("")
-      return(false, strict)
-    end
-
-    if bad == [] do
-      DalaDev.Output.success("#{total} navigation reference(s) valid" <> skipped_note(skipped))
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
     else
-      DalaDev.Output.error("#{length(bad)} unresolvable navigation destination(s):")
+      DalaDev.CLI.configure_output([])
 
-      Enum.each(bad, fn %{file: file, line: line, fn_name: fn_name, dest: dest} ->
-        DalaDev.Output.warn("#{file}:#{line}  #{fn_name}(socket, #{inspect(dest)})")
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: [strict: :boolean])
+      strict = Keyword.get(opts, :strict, false)
 
-        DalaDev.Output.info("    Module #{inspect(dest)} could not be loaded.")
-      end)
+      hooks = Application.get_env(:dala_dev, :routes_task_hooks, %{})
+      compile = Map.get(hooks, :compile, fn -> Mix.Task.run("compile") end)
+      compile.()
 
-      if skipped != [] do
+      refs = collect_nav_refs()
+      {ok, bad} = Enum.split_with(refs, fn r -> r.valid end)
+      skipped = Enum.filter(refs, fn r -> r.skipped end)
+
+      total = length(refs) - length(skipped)
+      DalaDev.Output.info("")
+
+      if refs == [] do
+        DalaDev.Output.warn("No navigation calls found in lib/.")
         DalaDev.Output.info("")
-
-        DalaDev.Output.info(
-          "#{length(skipped)} dynamic/named destination(s) skipped " <>
-            "(cannot verify at compile time)"
-        )
+        return(false, strict)
       end
-    end
 
-    DalaDev.Output.info("")
-    _ = ok
-    return(bad != [], strict)
+      if bad == [] do
+        DalaDev.Output.success("#{total} navigation reference(s) valid" <> skipped_note(skipped))
+      else
+        DalaDev.Output.error("#{length(bad)} unresolvable navigation destination(s):")
+
+        Enum.each(bad, fn %{file: file, line: line, fn_name: fn_name, dest: dest} ->
+          DalaDev.Output.warn("#{file}:#{line}  #{fn_name}(socket, #{inspect(dest)})")
+
+          DalaDev.Output.info("    Module #{inspect(dest)} could not be loaded.")
+        end)
+
+        if skipped != [] do
+          DalaDev.Output.info("")
+
+          DalaDev.Output.info(
+            "#{length(skipped)} dynamic/named destination(s) skipped " <>
+              "(cannot verify at compile time)"
+          )
+        end
+      end
+
+      DalaDev.Output.info("")
+      _ = ok
+      return(bad != [], strict)
+    end
   end
 
   # ── AST extraction ───────────────────────────────────────────────────────────

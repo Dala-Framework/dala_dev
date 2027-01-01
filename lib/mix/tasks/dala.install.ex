@@ -64,33 +64,37 @@ defmodule Mix.Tasks.Dala.Install do
 
   @impl Mix.Task
   def run(argv) do
-    DalaDev.CLI.configure_output([])
+    if DalaDev.MixTaskHelp.maybe_print_help(argv, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
 
-    {opts, _args, _} = DalaDev.CLI.parse(argv, strict: @switches)
+      {opts, _args, _} = DalaDev.CLI.parse(argv, strict: @switches)
 
-    project_dir = File.cwd!()
+      project_dir = File.cwd!()
 
-    unless File.exists?(Path.join(project_dir, "mix.exs")) do
-      Mix.raise("No mix.exs found. Run mix dala.install from your project root.")
+      unless File.exists?(Path.join(project_dir, "mix.exs")) do
+        Mix.raise("No mix.exs found. Run mix dala.install from your project root.")
+      end
+
+      otp_opts = otp_opts(opts)
+      configure_paths(project_dir)
+      download_otp(otp_opts)
+      prebuild_native_artifacts(project_dir, opts)
+      setup_icon(project_dir, opts[:icon])
+
+      DalaDev.Output.info("""
+
+      Dala project ready!
+
+          mix dala.deploy --native   # first deploy: build APK + iOS app, install + push BEAMs
+          mix dala.deploy            # fast push + restart (day-to-day)
+          mix dala.watch             # auto-push changes while developing
+          mix dala.connect           # connect IEx to running device nodes
+
+      Run `mix dala.icon` to replace the placeholder icon with a custom one.
+      """)
     end
-
-    otp_opts = otp_opts(opts)
-    configure_paths(project_dir)
-    download_otp(otp_opts)
-    prebuild_native_artifacts(project_dir, opts)
-    setup_icon(project_dir, opts[:icon])
-
-    DalaDev.Output.info("""
-
-    Dala project ready!
-
-        mix dala.deploy --native   # first deploy: build APK + iOS app, install + push BEAMs
-        mix dala.deploy            # fast push + restart (day-to-day)
-        mix dala.watch             # auto-push changes while developing
-        mix dala.connect           # connect IEx to running device nodes
-
-    Run `mix dala.icon` to replace the placeholder icon with a custom one.
-    """)
   end
 
   # ── OTP download ─────────────────────────────────────────────────────────────

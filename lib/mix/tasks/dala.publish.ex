@@ -39,71 +39,75 @@ defmodule Mix.Tasks.Dala.Publish do
 
   @impl Mix.Task
   def run(argv) do
-    DalaDev.CLI.configure_output([])
+    if DalaDev.MixTaskHelp.maybe_print_help(argv, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
 
-    {opts, args, _} = DalaDev.CLI.parse(argv, strict: @switches)
+      {opts, args, _} = DalaDev.CLI.parse(argv, strict: @switches)
 
-    hooks = Application.get_env(:dala_dev, :publish_task_hooks, %{})
+      hooks = Application.get_env(:dala_dev, :publish_task_hooks, %{})
 
-    case Map.get(hooks, :os_type, &:os.type/0).() do
-      {:unix, :darwin} -> :ok
-      _ -> Mix.raise("mix dala.publish is only supported on macOS (xcrun altool is required).")
-    end
+      case Map.get(hooks, :os_type, &:os.type/0).() do
+        {:unix, :darwin} -> :ok
+        _ -> Mix.raise("mix dala.publish is only supported on macOS (xcrun altool is required).")
+      end
 
-    find_executable = Map.get(hooks, :find_executable, &System.find_executable/1)
+      find_executable = Map.get(hooks, :find_executable, &System.find_executable/1)
 
-    unless find_executable.("xcrun") do
-      Mix.raise("xcrun not found — install Xcode and run `xcode-select --install`.")
-    end
+      unless find_executable.("xcrun") do
+        Mix.raise("xcrun not found — install Xcode and run `xcode-select --install`.")
+      end
 
-    ipa_path = resolve_ipa_path(args)
-    asc = load_asc_config!()
+      ipa_path = resolve_ipa_path(args)
+      asc = load_asc_config!()
 
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Uploading to App Store Connect")
-    DalaDev.Output.info("IPA:        #{ipa_path}")
-    DalaDev.Output.info("Key ID:     #{asc[:key_id]}")
-    DalaDev.Output.info("Issuer ID:  #{asc[:issuer_id]}")
-    DalaDev.Output.info("Key path:   #{asc[:key_path]}")
-    DalaDev.Output.info("")
+      DalaDev.Output.info("")
+      DalaDev.Output.step("Uploading to App Store Connect")
+      DalaDev.Output.info("IPA:        #{ipa_path}")
+      DalaDev.Output.info("Key ID:     #{asc[:key_id]}")
+      DalaDev.Output.info("Issuer ID:  #{asc[:issuer_id]}")
+      DalaDev.Output.info("Key path:   #{asc[:key_path]}")
+      DalaDev.Output.info("")
 
-    DalaDev.Output.info(
-      "(altool may take a few minutes — IPA is uploaded then validated by Apple.)"
-    )
+      DalaDev.Output.info(
+        "(altool may take a few minutes — IPA is uploaded then validated by Apple.)"
+      )
 
-    DalaDev.Output.info("")
+      DalaDev.Output.info("")
 
-    install_p8 = Map.get(hooks, :install_p8, &install_p8_for_altool!/2)
-    install_p8.(asc[:key_path], asc[:key_id])
+      install_p8 = Map.get(hooks, :install_p8, &install_p8_for_altool!/2)
+      install_p8.(asc[:key_path], asc[:key_id])
 
-    altool_args = [
-      "altool",
-      "--upload-app",
-      "--type",
-      "ios",
-      "--file",
-      ipa_path,
-      "--apiKey",
-      asc[:key_id],
-      "--apiIssuer",
-      asc[:issuer_id]
-    ]
+      altool_args = [
+        "altool",
+        "--upload-app",
+        "--type",
+        "ios",
+        "--file",
+        ipa_path,
+        "--apiKey",
+        asc[:key_id],
+        "--apiIssuer",
+        asc[:issuer_id]
+      ]
 
-    altool_args = if opts[:verbose], do: altool_args ++ ["--verbose"], else: altool_args
+      altool_args = if opts[:verbose], do: altool_args ++ ["--verbose"], else: altool_args
 
-    cmd = Map.get(hooks, :cmd, &System.cmd/3)
+      cmd = Map.get(hooks, :cmd, &System.cmd/3)
 
-    case cmd.("xcrun", altool_args, stderr_to_stdout: true, into: IO.stream()) do
-      {_, 0} ->
-        DalaDev.Output.info("")
-        DalaDev.Output.success("Upload accepted by App Store Connect")
-        DalaDev.Output.info("")
-        DalaDev.Output.info("Apple is processing the build now (~5-15 minutes).")
-        DalaDev.Output.info("Once processed, the build appears in TestFlight at:")
-        DalaDev.Output.info("https://appstoreconnect.apple.com/apps")
+      case cmd.("xcrun", altool_args, stderr_to_stdout: true, into: IO.stream()) do
+        {_, 0} ->
+          DalaDev.Output.info("")
+          DalaDev.Output.success("Upload accepted by App Store Connect")
+          DalaDev.Output.info("")
+          DalaDev.Output.info("Apple is processing the build now (~5-15 minutes).")
+          DalaDev.Output.info("Once processed, the build appears in TestFlight at:")
+          DalaDev.Output.info("https://appstoreconnect.apple.com/apps")
 
-      {_, rc} ->
-        Mix.raise("altool exited #{rc} — see output above.")
+        {_, rc} ->
+          Mix.raise("altool exited #{rc} — see output above.")
+      end
     end
   end
 

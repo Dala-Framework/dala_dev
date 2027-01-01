@@ -38,50 +38,54 @@ defmodule Mix.Tasks.Dala.Debug do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
 
-    {opts, _} =
-      DalaDev.CLI.parse!(args,
-        strict: [
-          inspect: :string,
-          eval: :string,
-          memory: :boolean,
-          tree: :boolean,
-          node: :string,
-          trace: :string,
-          duration: :integer
-        ],
-        aliases: [
-          i: :inspect,
-          e: :eval,
-          m: :memory,
-          t: :tree,
-          n: :node,
-          d: :duration
-        ]
-      )
+      {opts, _} =
+        DalaDev.CLI.parse!(args,
+          strict: [
+            inspect: :string,
+            eval: :string,
+            memory: :boolean,
+            tree: :boolean,
+            node: :string,
+            trace: :string,
+            duration: :integer
+          ],
+          aliases: [
+            i: :inspect,
+            e: :eval,
+            m: :memory,
+            t: :tree,
+            n: :node,
+            d: :duration
+          ]
+        )
 
-    hooks = Application.get_env(:dala_dev, :debug_task_hooks, %{})
-    node = resolve_node(Keyword.get(opts, :node), hooks)
+      hooks = Application.get_env(:dala_dev, :debug_task_hooks, %{})
+      node = resolve_node(Keyword.get(opts, :node), hooks)
 
-    cond do
-      Keyword.get(opts, :inspect) ->
-        inspect_process(node, Keyword.get(opts, :inspect), hooks)
+      cond do
+        Keyword.get(opts, :inspect) ->
+          inspect_process(node, Keyword.get(opts, :inspect), hooks)
 
-      Keyword.get(opts, :eval) ->
-        eval_remote(node, Keyword.get(opts, :eval), hooks)
+        Keyword.get(opts, :eval) ->
+          eval_remote(node, Keyword.get(opts, :eval), hooks)
 
-      Keyword.get(opts, :memory) ->
-        show_memory_report(node, hooks)
+        Keyword.get(opts, :memory) ->
+          show_memory_report(node, hooks)
 
-      Keyword.get(opts, :tree) ->
-        show_supervision_tree(node, hooks)
+        Keyword.get(opts, :tree) ->
+          show_supervision_tree(node, hooks)
 
-      Keyword.get(opts, :trace) ->
-        trace_messages(node, Keyword.get(opts, :trace), opts, hooks)
+        Keyword.get(opts, :trace) ->
+          trace_messages(node, Keyword.get(opts, :trace), opts, hooks)
 
-      true ->
-        start_interactive_shell(node, hooks)
+        true ->
+          start_interactive_shell(node, hooks)
+      end
     end
   end
 

@@ -54,94 +54,98 @@ defmodule Mix.Tasks.Dala.Provision do
 
   @impl Mix.Task
   def run(argv) do
-    argv = DalaDev.Utils.normalize_cli_args(argv || [])
+    if DalaDev.MixTaskHelp.maybe_print_help(argv, __MODULE__) do
+      :ok
+    else
+      argv = DalaDev.Utils.normalize_cli_args(argv || [])
 
-    DalaDev.Output.configure([])
+      DalaDev.Output.configure([])
 
-    {opts, _, _} = OptionParser.parse(argv, strict: @switches)
-    mode = if opts[:distribution], do: :distribution, else: :development
+      {opts, _, _} = OptionParser.parse(argv, strict: @switches)
+      mode = if opts[:distribution], do: :distribution, else: :development
 
-    unless macos?() do
-      Mix.raise("mix dala.provision is only supported on macOS.")
-    end
-
-    unless File.dir?("ios") do
-      Mix.raise("No ios/ directory found. Run from the root of a dala iOS project.")
-    end
-
-    DalaDev.Output.info("")
-    label = if mode == :distribution, do: "Distribution", else: "Development"
-    DalaDev.Output.step("iOS Provisioning (#{label})")
-    DalaDev.Output.info("")
-    DalaDev.Output.info("What you need before this step:")
-    DalaDev.Output.info("")
-    DalaDev.Output.info("1. Apple ID — free at https://appleid.apple.com")
-    DalaDev.Output.info("2. Xcode signed in with that Apple ID")
-    DalaDev.Output.info("Open Xcode → Settings → Accounts → [+] → Apple ID")
-    DalaDev.Output.info("3. (App Store only) Apple Developer Program — $99/year")
-    DalaDev.Output.info("Free accounts work for deploying to your own devices.")
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Checking")
-    DalaDev.Output.info("")
-
-    check_signing_identity!(mode)
-    team_id = resolve_team_id()
-    bundle_id = check_bundle_id!()
-
-    DalaDev.Output.info("")
-    DalaDev.Output.info("Bundle ID : #{bundle_id}")
-    DalaDev.Output.info("Team ID   : #{team_id}")
-    DalaDev.Output.info("")
-
-    # For distribution mode: if the user already has an App Store profile
-    # for this bundle ID locally, use its actual UUID rather than guessing
-    # the name. xcodebuild's PROVISIONING_PROFILE_SPECIFIER accepts both
-    # names and UUIDs; UUIDs are unambiguous and survive any naming
-    # convention the user picked when they downloaded the profile from
-    # developer.apple.com or via Xcode UI.
-    #
-    # For dev mode the Release config isn't used (build action defaults
-    # to Debug), but the pbxproj template always emits both configs, so
-    # we pass the predicted name as a harmless placeholder.
-    profile_specifier =
-      case mode do
-        :distribution ->
-          discover_dist_profile(bundle_id, team_id) || default_profile_name(bundle_id)
-
-        _ ->
-          default_profile_name(bundle_id)
+      unless macos?() do
+        Mix.raise("mix dala.provision is only supported on macOS.")
       end
 
-    generate_xcodeproj(bundle_id, team_id, profile_specifier)
-    generate_swift_stub()
+      unless File.dir?("ios") do
+        Mix.raise("No ios/ directory found. Run from the root of a dala iOS project.")
+      end
 
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Contacting Apple to register App ID and download profile")
-    DalaDev.Output.info("(requires internet — may take 10–30 seconds)")
-    DalaDev.Output.info("")
+      DalaDev.Output.info("")
+      label = if mode == :distribution, do: "Distribution", else: "Development"
+      DalaDev.Output.step("iOS Provisioning (#{label})")
+      DalaDev.Output.info("")
+      DalaDev.Output.info("What you need before this step:")
+      DalaDev.Output.info("")
+      DalaDev.Output.info("1. Apple ID — free at https://appleid.apple.com")
+      DalaDev.Output.info("2. Xcode signed in with that Apple ID")
+      DalaDev.Output.info("Open Xcode → Settings → Accounts → [+] → Apple ID")
+      DalaDev.Output.info("3. (App Store only) Apple Developer Program — $99/year")
+      DalaDev.Output.info("Free accounts work for deploying to your own devices.")
+      DalaDev.Output.info("")
+      DalaDev.Output.step("Checking")
+      DalaDev.Output.info("")
 
-    run_xcodebuild!(mode)
-    verify_profile!(bundle_id, mode)
+      check_signing_identity!(mode)
+      team_id = resolve_team_id()
+      bundle_id = check_bundle_id!()
 
-    DalaDev.Output.info("")
-    DalaDev.Output.success("Provisioning complete!")
-    DalaDev.Output.info("")
+      DalaDev.Output.info("")
+      DalaDev.Output.info("Bundle ID : #{bundle_id}")
+      DalaDev.Output.info("Team ID   : #{team_id}")
+      DalaDev.Output.info("")
 
-    case mode do
-      :distribution ->
-        DalaDev.Output.info("Next step: mix dala.release")
+      # For distribution mode: if the user already has an App Store profile
+      # for this bundle ID locally, use its actual UUID rather than guessing
+      # the name. xcodebuild's PROVISIONING_PROFILE_SPECIFIER accepts both
+      # names and UUIDs; UUIDs are unambiguous and survive any naming
+      # convention the user picked when they downloaded the profile from
+      # developer.apple.com or via Xcode UI.
+      #
+      # For dev mode the Release config isn't used (build action defaults
+      # to Debug), but the pbxproj template always emits both configs, so
+      # we pass the predicted name as a harmless placeholder.
+      profile_specifier =
+        case mode do
+          :distribution ->
+            discover_dist_profile(bundle_id, team_id) || default_profile_name(bundle_id)
 
-      _ ->
-        DalaDev.Output.info("Next step: mix dala.deploy --native")
+          _ ->
+            default_profile_name(bundle_id)
+        end
+
+      generate_xcodeproj(bundle_id, team_id, profile_specifier)
+      generate_swift_stub()
+
+      DalaDev.Output.info("")
+      DalaDev.Output.step("Contacting Apple to register App ID and download profile")
+      DalaDev.Output.info("(requires internet — may take 10–30 seconds)")
+      DalaDev.Output.info("")
+
+      run_xcodebuild!(mode)
+      verify_profile!(bundle_id, mode)
+
+      DalaDev.Output.info("")
+      DalaDev.Output.success("Provisioning complete!")
+      DalaDev.Output.info("")
+
+      case mode do
+        :distribution ->
+          DalaDev.Output.info("Next step: mix dala.release")
+
+        _ ->
+          DalaDev.Output.info("Next step: mix dala.deploy --native")
+      end
+
+      DalaDev.Output.info("")
+
+      DalaDev.Output.hint(
+        "Free Apple ID profiles expire every 7 days — re-run mix dala.provision when that happens."
+      )
+
+      DalaDev.Output.hint("Paid Developer Program profiles last 1 year.")
     end
-
-    DalaDev.Output.info("")
-
-    DalaDev.Output.hint(
-      "Free Apple ID profiles expire every 7 days — re-run mix dala.provision when that happens."
-    )
-
-    DalaDev.Output.hint("Paid Developer Program profiles last 1 year.")
   end
 
   # ── Prerequisite checks ───────────────────────────────────────────────────────

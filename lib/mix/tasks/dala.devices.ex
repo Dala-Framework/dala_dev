@@ -32,34 +32,38 @@ defmodule Mix.Tasks.Dala.Devices do
 
   @impl Mix.Task
   def run(args) do
-    {opts, _, _} =
-      DalaDev.CLI.parse(args,
-        switches: [quiet: :boolean, json: :boolean],
-        aliases: [q: :quiet]
-      )
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      {opts, _, _} =
+        DalaDev.CLI.parse(args,
+          switches: [quiet: :boolean, json: :boolean],
+          aliases: [q: :quiet]
+        )
 
-    DalaDev.Output.configure(quiet: opts[:quiet], json: opts[:json])
-    Mix.Task.run("app.config")
+      DalaDev.Output.configure(quiet: opts[:quiet], json: opts[:json])
+      Mix.Task.run("app.config")
 
-    android = list_android(opts)
-    ios = list_ios(opts)
+      android = list_android(opts)
+      ios = list_ios(opts)
 
-    DalaDev.Output.info("")
-    print_section("Android", android)
-    DalaDev.Output.info("")
-    print_section("iOS", ios)
-
-    all = device_list(android) ++ device_list(ios)
-
-    if all != [] do
       DalaDev.Output.info("")
-      DalaDev.Output.hint("Pass the ID to --device to target a specific device:")
-      DalaDev.Output.info("  mix dala.deploy --device #{Device.display_id(hd(all))}")
+      print_section("Android", android)
+      DalaDev.Output.info("")
+      print_section("iOS", ios)
 
-      print_bench_hints(all)
+      all = device_list(android) ++ device_list(ios)
+
+      if all != [] do
+        DalaDev.Output.info("")
+        DalaDev.Output.hint("Pass the ID to --device to target a specific device:")
+        DalaDev.Output.info("  mix dala.deploy --device #{Device.display_id(hd(all))}")
+
+        print_bench_hints(all)
+      end
+
+      DalaDev.Output.info("")
     end
-
-    DalaDev.Output.info("")
   end
 
   defp print_bench_hints(all) do

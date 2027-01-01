@@ -33,35 +33,39 @@ defmodule Mix.Tasks.Dala.Bench do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
 
-    {opts, _} =
-      DalaDev.CLI.parse!(args,
-        strict: [
-          test: :string,
-          compare: :string,
-          report: :string,
-          format: :string,
-          iterations: :integer
-        ],
-        aliases: [
-          t: :test,
-          c: :compare,
-          r: :report,
-          f: :format,
-          i: :iterations
-        ]
-      )
+      {opts, _} =
+        DalaDev.CLI.parse!(args,
+          strict: [
+            test: :string,
+            compare: :string,
+            report: :string,
+            format: :string,
+            iterations: :integer
+          ],
+          aliases: [
+            t: :test,
+            c: :compare,
+            r: :report,
+            f: :format,
+            i: :iterations
+          ]
+        )
 
-    cond do
-      Keyword.has_key?(opts, :compare) ->
-        run_comparison(opts)
+      cond do
+        Keyword.has_key?(opts, :compare) ->
+          run_comparison(opts)
 
-      Keyword.has_key?(opts, :test) ->
-        run_custom_benchmark(opts)
+        Keyword.has_key?(opts, :test) ->
+          run_custom_benchmark(opts)
 
-      true ->
-        run_standard_benchmark(opts)
+        true ->
+          run_standard_benchmark(opts)
+      end
     end
   end
 

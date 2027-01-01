@@ -73,33 +73,37 @@ defmodule Mix.Tasks.Dala.Cache do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    targets = resolve_targets(opts)
+      targets = resolve_targets(opts)
 
-    print_header()
-    print_targets(targets)
-    print_otp_targets()
+      print_header()
+      print_targets(targets)
+      print_otp_targets()
 
-    cond do
-      opts[:clear] != true ->
-        DalaDev.Output.info("")
+      cond do
+        opts[:clear] != true ->
+          DalaDev.Output.info("")
 
-        DalaDev.Output.hint(
-          "(read-only — pass --clear to delete; add --include-transitive to widen; use `mix dala.otp` for OTP package import/build/clear)"
-        )
+          DalaDev.Output.hint(
+            "(read-only — pass --clear to delete; add --include-transitive to widen; use `mix dala.otp` for OTP package import/build/clear)"
+          )
 
-      opts[:dry_run] == true ->
-        DalaDev.Output.info("")
-        DalaDev.Output.info("(--dry-run: nothing was deleted)")
+        opts[:dry_run] == true ->
+          DalaDev.Output.info("")
+          DalaDev.Output.info("(--dry-run: nothing was deleted)")
 
-      opts[:yes] == true or confirm_delete?(targets) ->
-        delete_targets(targets)
+        opts[:yes] == true or confirm_delete?(targets) ->
+          delete_targets(targets)
 
-      true ->
-        DalaDev.Output.info("")
-        DalaDev.Output.warn("Aborted.")
+        true ->
+          DalaDev.Output.info("")
+          DalaDev.Output.warn("Aborted.")
+      end
     end
   end
 

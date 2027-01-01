@@ -72,37 +72,41 @@ defmodule Mix.Tasks.Dala.Deploy do
 
   @impl Mix.Task
   def run(args) do
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
-
-    DalaDev.CLI.configure_output(opts)
-
-    restart = Keyword.get(opts, :restart, true)
-    native = Keyword.get(opts, :native, false)
-    device_id = opts[:device]
-    deploy_all_devices? = Keyword.get(opts, :all, false)
-    platforms = resolve_platforms(opts)
-    explicit_platforms = explicit_platforms(opts)
-
-    platforms =
-      if deploy_all_devices? do
-        platforms
-      else
-        DalaDev.NativeBuild.narrow_platforms_for_device(platforms, device_id)
-      end
-
-    # Dry-run is side-effect free: no deps.get, no compile, no beam flag save, no build, no device commands.
-    if opts[:dry_run] do
-      run_dry_run(opts, platforms, explicit_platforms, device_id, deploy_all_devices?, native)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
     else
-      run_real(
-        opts,
-        platforms,
-        explicit_platforms,
-        device_id,
-        deploy_all_devices?,
-        native,
-        restart
-      )
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
+
+      DalaDev.CLI.configure_output(opts)
+
+      restart = Keyword.get(opts, :restart, true)
+      native = Keyword.get(opts, :native, false)
+      device_id = opts[:device]
+      deploy_all_devices? = Keyword.get(opts, :all, false)
+      platforms = resolve_platforms(opts)
+      explicit_platforms = explicit_platforms(opts)
+
+      platforms =
+        if deploy_all_devices? do
+          platforms
+        else
+          DalaDev.NativeBuild.narrow_platforms_for_device(platforms, device_id)
+        end
+
+      # Dry-run is side-effect free: no deps.get, no compile, no beam flag save, no build, no device commands.
+      if opts[:dry_run] do
+        run_dry_run(opts, platforms, explicit_platforms, device_id, deploy_all_devices?, native)
+      else
+        run_real(
+          opts,
+          platforms,
+          explicit_platforms,
+          device_id,
+          deploy_all_devices?,
+          native,
+          restart
+        )
+      end
     end
   end
 

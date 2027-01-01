@@ -27,7 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed Android Rust prebuild for 32-bit ARM (`armeabi-v7a`) by resolving the NDK clang linker with the correct `armv7a-linux-androideabi` binary prefix (distinct from the Rust target triple).
 - Fixed Android Rust prebuild ABI support to include `x86_64` and `x86` (Rust target mapping) so emulator/x86 ABIs can be prebuilt via `--abis`, while keeping default required ABIs to `arm64-v8a`/`armeabi-v7a`.
 
-## [0.13.0] - Unreleased
+## [0.14.0] - 2027-01-01
+
+### Added
+
+- Added `-h`/`--help` short help to all `mix` tasks in this repo (`lib/mix/tasks/*.ex`): prints a task-specific short guide (summary + usage example) and exits without running task work; centralized via `DalaDev.MixTaskHelp`.
 
 ## [0.12.0] - 2027-01-01
 

@@ -47,50 +47,54 @@ defmodule Mix.Tasks.Dala.Icon do
 
   @impl Mix.Task
   def run(argv) do
-    DalaDev.CLI.configure_output([])
-    {opts, _args, _} = DalaDev.CLI.parse(argv, strict: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(argv, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
+      {opts, _args, _} = DalaDev.CLI.parse(argv, strict: @switches)
 
-    project_dir = File.cwd!()
-    hooks = Application.get_env(:dala_dev, :icon_task_hooks, %{})
+      project_dir = File.cwd!()
+      hooks = Application.get_env(:dala_dev, :icon_task_hooks, %{})
 
-    unless File.exists?(Path.join(project_dir, "mix.exs")) do
-      Mix.raise("No mix.exs found. Run mix dala.icon from your project root.")
-    end
-
-    generator = Map.get(hooks, :generator, DalaDev.IconGenerator)
-
-    source =
-      case opts[:source] do
-        nil ->
-          DalaDev.Output.step("Generating random robot icon")
-          generator.generate_random(project_dir)
-          Path.join(project_dir, "icon_source.png")
-
-        source ->
-          unless File.exists?(source) do
-            Mix.raise("Source file not found: #{source}")
-          end
-
-          DalaDev.Output.step("Resizing icon from #{source}")
-          generator.generate_from_source(source, project_dir)
-          source
+      unless File.exists?(Path.join(project_dir, "mix.exs")) do
+        Mix.raise("No mix.exs found. Run mix dala.icon from your project root.")
       end
 
-    if opts[:adaptive] do
-      DalaDev.Output.step("Generating adaptive Android icons")
-      adaptive_opts = if opts[:adaptive_bg], do: [background_color: opts[:adaptive_bg]], else: []
-      generator.generate_adaptive(source, project_dir, adaptive_opts)
+      generator = Map.get(hooks, :generator, DalaDev.IconGenerator)
+
+      source =
+        case opts[:source] do
+          nil ->
+            DalaDev.Output.step("Generating random robot icon")
+            generator.generate_random(project_dir)
+            Path.join(project_dir, "icon_source.png")
+
+          source ->
+            unless File.exists?(source) do
+              Mix.raise("Source file not found: #{source}")
+            end
+
+            DalaDev.Output.step("Resizing icon from #{source}")
+            generator.generate_from_source(source, project_dir)
+            source
+        end
+
+      if opts[:adaptive] do
+        DalaDev.Output.step("Generating adaptive Android icons")
+        adaptive_opts = if opts[:adaptive_bg], do: [background_color: opts[:adaptive_bg]], else: []
+        generator.generate_adaptive(source, project_dir, adaptive_opts)
+      end
+
+      DalaDev.Output.success("Icons written to #{project_dir}")
+      DalaDev.Output.info("  Android: android/app/src/main/res/mipmap-*/ic_launcher.png")
+
+      if opts[:adaptive] do
+        DalaDev.Output.info(
+          "  Android (adaptive): mipmap-anydpi-v26/, ic_launcher_foreground.png, values/ic_launcher_background.xml"
+        )
+      end
+
+      DalaDev.Output.info("  iOS:     ios/Assets.xcassets/AppIcon.appiconset/")
     end
-
-    DalaDev.Output.success("Icons written to #{project_dir}")
-    DalaDev.Output.info("  Android: android/app/src/main/res/mipmap-*/ic_launcher.png")
-
-    if opts[:adaptive] do
-      DalaDev.Output.info(
-        "  Android (adaptive): mipmap-anydpi-v26/, ic_launcher_foreground.png, values/ic_launcher_background.xml"
-      )
-    end
-
-    DalaDev.Output.info("  iOS:     ios/Assets.xcassets/AppIcon.appiconset/")
   end
 end

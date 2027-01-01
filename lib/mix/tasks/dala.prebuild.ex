@@ -33,29 +33,33 @@ defmodule Mix.Tasks.Dala.Prebuild do
 
   @impl Mix.Task
   def run(args) do
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
-    DalaDev.CLI.configure_output(opts)
-
-    platforms = resolve_platforms(opts)
-    project_dir = File.cwd!()
-    prebuild_opts = build_prebuild_opts(opts)
-
-    {status, report} =
-      DalaDev.Output.timed("Prebuilding native artifacts", fn ->
-        run_prebuild(project_dir, platforms, prebuild_opts)
-      end)
-
-    payload = report_payload(report)
-
-    if opts[:json] do
-      DalaDev.Output.json(payload)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
     else
-      render_report(report)
-    end
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
+      DalaDev.CLI.configure_output(opts)
 
-    case status do
-      :ok -> :ok
-      :error -> Mix.raise("Native prebuild failed")
+      platforms = resolve_platforms(opts)
+      project_dir = File.cwd!()
+      prebuild_opts = build_prebuild_opts(opts)
+
+      {status, report} =
+        DalaDev.Output.timed("Prebuilding native artifacts", fn ->
+          run_prebuild(project_dir, platforms, prebuild_opts)
+        end)
+
+      payload = report_payload(report)
+
+      if opts[:json] do
+        DalaDev.Output.json(payload)
+      else
+        render_report(report)
+      end
+
+      case status do
+        :ok -> :ok
+        :error -> Mix.raise("Native prebuild failed")
+      end
     end
   end
 

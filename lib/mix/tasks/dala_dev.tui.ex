@@ -24,12 +24,16 @@ defmodule Mix.Tasks.DalaDev.Tui do
   use Mix.Task
 
   @impl Mix.Task
-  def run(_args) do
-    hooks = Application.get_env(:dala_dev, :tui_task_hooks, %{})
-    ensure_started = Map.get(hooks, :ensure_started, &Application.ensure_all_started/1)
-    explore = Map.get(hooks, :explore, &DalaDev.Tui.explore/0)
+  def run(args) do
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      hooks = Application.get_env(:dala_dev, :tui_task_hooks, %{})
+      ensure_started = Map.get(hooks, :ensure_started, &Application.ensure_all_started/1)
+      explore = Map.get(hooks, :explore, &DalaDev.Tui.explore/0)
 
-    {:ok, _apps} = ensure_started.(:dala_dev)
-    explore.()
+      {:ok, _apps} = ensure_started.(:dala_dev)
+      explore.()
+    end
   end
 end

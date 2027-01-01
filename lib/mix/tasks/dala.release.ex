@@ -42,38 +42,42 @@ defmodule Mix.Tasks.Dala.Release do
   """
 
   @impl Mix.Task
-  def run(_args) do
-    DalaDev.Output.configure([])
-    hooks = Application.get_env(:dala_dev, :release_task_hooks, %{})
+  def run(args) do
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.Output.configure([])
+      hooks = Application.get_env(:dala_dev, :release_task_hooks, %{})
 
-    case Map.get(hooks, :os_type, &:os.type/0).() do
-      {:unix, :darwin} ->
-        :ok
+      case Map.get(hooks, :os_type, &:os.type/0).() do
+        {:unix, :darwin} ->
+          :ok
 
-      _ ->
-        Mix.raise("mix dala.release is only supported on macOS.")
-    end
+        _ ->
+          Mix.raise("mix dala.release is only supported on macOS.")
+      end
 
-    unless File.dir?("ios") do
-      Mix.raise("No ios/ directory found. Run from the root of a dala iOS project.")
-    end
+      unless File.dir?("ios") do
+        Mix.raise("No ios/ directory found. Run from the root of a dala iOS project.")
+      end
 
-    compile = Map.get(hooks, :compile, fn -> Mix.Task.run("compile") end)
-    compile.()
+      compile = Map.get(hooks, :compile, fn -> Mix.Task.run("compile") end)
+      compile.()
 
-    build_ipa = Map.get(hooks, :build_ipa, &DalaDev.Release.build_ipa/0)
+      build_ipa = Map.get(hooks, :build_ipa, &DalaDev.Release.build_ipa/0)
 
-    case build_ipa.() do
-      {:ok, path} ->
-        DalaDev.Output.info("")
-        DalaDev.Output.success("Release build complete")
-        DalaDev.Output.info("IPA: #{path}")
-        DalaDev.Output.info("Size: #{file_size_human(path)}")
-        DalaDev.Output.info("")
-        DalaDev.Output.info("Next: mix dala.publish to upload to TestFlight.")
+      case build_ipa.() do
+        {:ok, path} ->
+          DalaDev.Output.info("")
+          DalaDev.Output.success("Release build complete")
+          DalaDev.Output.info("IPA: #{path}")
+          DalaDev.Output.info("Size: #{file_size_human(path)}")
+          DalaDev.Output.info("")
+          DalaDev.Output.info("Next: mix dala.publish to upload to TestFlight.")
 
-      {:error, reason} ->
-        Mix.raise(reason)
+        {:error, reason} ->
+          Mix.raise(reason)
+      end
     end
   end
 

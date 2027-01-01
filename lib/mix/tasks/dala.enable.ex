@@ -93,40 +93,44 @@ defmodule Mix.Tasks.Dala.Enable do
   end
 
   def run(argv) do
-    DalaDev.CLI.configure_output([])
+    if DalaDev.MixTaskHelp.maybe_print_help(argv, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
 
-    {_opts, features, _} = DalaDev.CLI.parse(argv, strict: [])
+      {_opts, features, _} = DalaDev.CLI.parse(argv, strict: [])
 
-    project_dir = File.cwd!()
+      project_dir = File.cwd!()
 
-    unless File.exists?(Path.join(project_dir, "mix.exs")) do
-      Mix.raise("No mix.exs found. Run mix dala.enable from your project root.")
-    end
+      unless File.exists?(Path.join(project_dir, "mix.exs")) do
+        Mix.raise("No mix.exs found. Run mix dala.enable from your project root.")
+      end
 
-    unknown = features -- @valid_features
+      unknown = features -- @valid_features
 
-    if unknown != [] do
-      Mix.raise(
-        "Unknown feature(s): #{Enum.join(unknown, ", ")}. " <>
-          "Valid: #{Enum.join(@valid_features, ", ")}"
-      )
-    end
+      if unknown != [] do
+        Mix.raise(
+          "Unknown feature(s): #{Enum.join(unknown, ", ")}. " <>
+            "Valid: #{Enum.join(@valid_features, ", ")}"
+        )
+      end
 
-    app_name = read_app_name(project_dir)
+      app_name = read_app_name(project_dir)
 
-    hooks = Application.get_env(:dala_dev, :enable_task_hooks, %{})
+      hooks = Application.get_env(:dala_dev, :enable_task_hooks, %{})
 
-    enable_fn =
-      Map.get(hooks, :enable, fn feature, project_dir, app_name ->
-        enable(feature, project_dir, app_name)
+      enable_fn =
+        Map.get(hooks, :enable, fn feature, project_dir, app_name ->
+          enable(feature, project_dir, app_name)
+        end)
+
+      Enum.each(features, fn feature ->
+        DalaDev.Output.step("Enabling", feature)
+        enable_fn.(feature, project_dir, app_name)
       end)
 
-    Enum.each(features, fn feature ->
-      DalaDev.Output.step("Enabling", feature)
-      enable_fn.(feature, project_dir, app_name)
-    end)
-
-    DalaDev.Output.success("Done.")
+      DalaDev.Output.success("Done.")
+    end
   end
 
   # ── Feature handlers ──────────────────────────────────────────────────────

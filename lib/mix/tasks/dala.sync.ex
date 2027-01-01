@@ -43,37 +43,41 @@ defmodule Mix.Tasks.Dala.Sync do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
-    {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
+      {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    case positional do
-      [local_path, remote_path] ->
-        unless File.dir?(local_path) do
-          Mix.raise("Local path is not a directory: #{local_path}")
-        end
+      case positional do
+        [local_path, remote_path] ->
+          unless File.dir?(local_path) do
+            Mix.raise("Local path is not a directory: #{local_path}")
+          end
 
-        device_id = opts[:device]
-        delete? = Keyword.get(opts, :delete, false)
-        dry_run? = Keyword.get(opts, :dry_run, false)
-        progress? = Keyword.get(opts, :progress, false)
-        DalaDev.Output.info("")
-        hooks = Application.get_env(:dala_dev, :sync_task_hooks, %{})
-        sync = Map.get(hooks, :sync, &DalaDev.FileTransfer.sync/3)
+          device_id = opts[:device]
+          delete? = Keyword.get(opts, :delete, false)
+          dry_run? = Keyword.get(opts, :dry_run, false)
+          progress? = Keyword.get(opts, :progress, false)
+          DalaDev.Output.info("")
+          hooks = Application.get_env(:dala_dev, :sync_task_hooks, %{})
+          sync = Map.get(hooks, :sync, &DalaDev.FileTransfer.sync/3)
 
-        results =
-          sync.(local_path, remote_path,
-            device: device_id,
-            delete: delete?,
-            dry_run: dry_run?,
-            progress: progress?
+          results =
+            sync.(local_path, remote_path,
+              device: device_id,
+              delete: delete?,
+              dry_run: dry_run?,
+              progress: progress?
+            )
+
+          summarize(results)
+
+        _ ->
+          Mix.raise(
+            "Usage: mix dala.sync <local_path> <remote_path> [--device <id>] [--delete] [--dry-run] [--progress]"
           )
-
-        summarize(results)
-
-      _ ->
-        Mix.raise(
-          "Usage: mix dala.sync <local_path> <remote_path> [--device <id>] [--delete] [--dry-run] [--progress]"
-        )
+      end
     end
   end
 

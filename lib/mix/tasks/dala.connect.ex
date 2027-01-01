@@ -42,49 +42,53 @@ defmodule Mix.Tasks.Dala.Connect do
 
   @impl Mix.Task
   def run(args) do
-    {opts, _, invalid} = DalaDev.CLI.parse(args, switches: @switches, aliases: [c: :cookie, n: :name, d: :device])
-    DalaDev.CLI.configure_output(opts)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      {opts, _, invalid} = DalaDev.CLI.parse(args, switches: @switches, aliases: [c: :cookie, n: :name, d: :device])
+      DalaDev.CLI.configure_output(opts)
 
-    if invalid != [] do
-      Mix.raise("Invalid option(s): #{Enum.map_join(invalid, ", ", fn {k, _} -> k end)}")
-    end
-
-    no_iex = Keyword.get(opts, :iex, true) == false
-    cookie = opts |> Keyword.get(:cookie, "dala_secret") |> String.to_atom()
-    local_name = validate_name!(Keyword.get(opts, :name, "dala_dev@127.0.0.1"))
-    device = opts[:device]
-    timeout_ms = validate_timeout!(Keyword.get(opts, :timeout, 25))
-
-    hooks = Application.get_env(:dala_dev, :connect_task_hooks, %{})
-    app_config = Map.get(hooks, :app_config, fn -> Mix.Task.run("app.config") end)
-    app_config.()
-
-    connect_all = Map.get(hooks, :connect_all, &DalaDev.Connector.connect_all/1)
-
-    report =
-      cond do
-        is_function(Map.get(hooks, :connect_all_report), 1) ->
-          hooks.connect_all_report.(%{cookie: cookie, device: device, timeout_ms: timeout_ms, name: local_name})
-
-        Map.has_key?(hooks, :connect_all) ->
-          {connected, failed} = connect_all.(cookie: cookie)
-          wrap_legacy(connected, failed)
-
-        true ->
-          DalaDev.Connector.connect_all_report(cookie: cookie, device: device, timeout_ms: timeout_ms, name: local_name)
+      if invalid != [] do
+        Mix.raise("Invalid option(s): #{Enum.map_join(invalid, ", ", fn {k, _} -> k end)}")
       end
 
-    emit_report(report, opts)
+      no_iex = Keyword.get(opts, :iex, true) == false
+      cookie = opts |> Keyword.get(:cookie, "dala_secret") |> String.to_atom()
+      local_name = validate_name!(Keyword.get(opts, :name, "dala_dev@127.0.0.1"))
+      device = opts[:device]
+      timeout_ms = validate_timeout!(Keyword.get(opts, :timeout, 25))
 
-    cond do
-      report.connected == [] ->
-        Mix.raise("No nodes connected")
+      hooks = Application.get_env(:dala_dev, :connect_task_hooks, %{})
+      app_config = Map.get(hooks, :app_config, fn -> Mix.Task.run("app.config") end)
+      app_config.()
 
-      opts[:json] == true or no_iex ->
-        :ok
+      connect_all = Map.get(hooks, :connect_all, &DalaDev.Connector.connect_all/1)
 
-      true ->
-        start_iex(Enum.map(report.connected, & &1.device), cookie, local_name, hooks)
+      report =
+        cond do
+          is_function(Map.get(hooks, :connect_all_report), 1) ->
+            hooks.connect_all_report.(%{cookie: cookie, device: device, timeout_ms: timeout_ms, name: local_name})
+
+          Map.has_key?(hooks, :connect_all) ->
+            {connected, failed} = connect_all.(cookie: cookie)
+            wrap_legacy(connected, failed)
+
+          true ->
+            DalaDev.Connector.connect_all_report(cookie: cookie, device: device, timeout_ms: timeout_ms, name: local_name)
+        end
+
+      emit_report(report, opts)
+
+      cond do
+        report.connected == [] ->
+          Mix.raise("No nodes connected")
+
+        opts[:json] == true or no_iex ->
+          :ok
+
+        true ->
+          start_iex(Enum.map(report.connected, & &1.device), cookie, local_name, hooks)
+      end
     end
   end
 

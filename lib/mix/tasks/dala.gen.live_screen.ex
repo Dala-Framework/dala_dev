@@ -82,22 +82,26 @@ defmodule Mix.Tasks.Dala.Gen.LiveScreen do
 
   @impl Mix.Task
   def run(argv) do
-    DalaDev.Output.configure([])
+    if DalaDev.MixTaskHelp.maybe_print_help(argv, __MODULE__) do
+      :ok
+    else
+      DalaDev.Output.configure([])
 
-    case argv do
-      [] ->
-        Mix.raise("Usage: mix dala.gen.live_screen NAME [PATH]")
+      case argv do
+        [] ->
+          Mix.raise("Usage: mix dala.gen.live_screen NAME [PATH]")
 
-      [name | rest] ->
-        path = List.first(rest)
-        project_dir = File.cwd!()
+        [name | rest] ->
+          path = List.first(rest)
+          project_dir = File.cwd!()
 
-        unless File.exists?(Path.join(project_dir, "mix.exs")) do
-          Mix.raise("No mix.exs found. Run from your project root.")
-        end
+          unless File.exists?(Path.join(project_dir, "mix.exs")) do
+            Mix.raise("No mix.exs found. Run from your project root.")
+          end
 
-        app_name = read_app_name(project_dir)
-        generate(project_dir, app_name, name, path)
+          app_name = read_app_name(project_dir)
+          generate(project_dir, app_name, name, path)
+      end
     end
   end
 

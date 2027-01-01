@@ -52,39 +52,43 @@ defmodule Mix.Tasks.Dala.Watch do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
 
-    {opts, _, _} =
-      DalaDev.CLI.parse(args,
-        switches: [cookie: :string, debounce: :integer, interval: :integer],
-        aliases: [c: :cookie]
-      )
+      {opts, _, _} =
+        DalaDev.CLI.parse(args,
+          switches: [cookie: :string, debounce: :integer, interval: :integer],
+          aliases: [c: :cookie]
+        )
 
-    cookie = opts |> Keyword.get(:cookie, "dala_secret") |> String.to_atom()
-    debounce = Keyword.get(opts, :debounce, 300)
-    interval = Keyword.get(opts, :interval, 500)
+      cookie = opts |> Keyword.get(:cookie, "dala_secret") |> String.to_atom()
+      debounce = Keyword.get(opts, :debounce, 300)
+      interval = Keyword.get(opts, :interval, 500)
 
-    File.mkdir_p!("_build")
-    File.write!(@pid_file, to_string(:os.getpid()))
+      File.mkdir_p!("_build")
+      File.write!(@pid_file, to_string(:os.getpid()))
 
-    DalaDev.Output.step("dala.watch — watching lib/ for changes (Ctrl-C to stop)")
+      DalaDev.Output.step("dala.watch — watching lib/ for changes (Ctrl-C to stop)")
 
-    nodes = connect_with_retry(cookie)
+      nodes = connect_with_retry(cookie)
 
-    # Initial compile + push everything so device is in sync.
-    recompile()
-    push_all = Map.get(hooks(), :push_all, &DalaDev.HotPush.push_all/1)
-    {pushed, _} = push_all.(nodes)
+      # Initial compile + push everything so device is in sync.
+      recompile()
+      push_all = Map.get(hooks(), :push_all, &DalaDev.HotPush.push_all/1)
+      {pushed, _} = push_all.(nodes)
 
-    if pushed > 0 do
-      DalaDev.Output.success("initial push: #{pushed} module(s)")
+      if pushed > 0 do
+        DalaDev.Output.success("initial push: #{pushed} module(s)")
+      end
+
+      # Snapshot source mtimes.
+      sources = snapshot_sources()
+      DalaDev.Output.info("Watching #{map_size(sources)} source file(s)\n")
+
+      watch_loop(sources, nodes, cookie, debounce, interval)
     end
-
-    # Snapshot source mtimes.
-    sources = snapshot_sources()
-    DalaDev.Output.info("Watching #{map_size(sources)} source file(s)\n")
-
-    watch_loop(sources, nodes, cookie, debounce, interval)
   end
 
   # ── Loop ────────────────────────────────────────────────────────────────────

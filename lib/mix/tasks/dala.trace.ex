@@ -37,76 +37,80 @@ defmodule Mix.Tasks.Dala.Trace do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
 
-    Mix.Task.run("app.config")
+      Mix.Task.run("app.config")
 
-    {parsed_opts, _, _} =
-      DalaDev.CLI.parse(args,
-        strict: [
-          node: :keep,
-          export: :string,
-          modules: :string,
-          functions: :string,
-          duration: :integer
-        ]
-      )
+      {parsed_opts, _, _} =
+        DalaDev.CLI.parse(args,
+          strict: [
+            node: :keep,
+            export: :string,
+            modules: :string,
+            functions: :string,
+            duration: :integer
+          ]
+        )
 
-    nodes = Keyword.get_values(parsed_opts, :node)
-    export_path = Keyword.get(parsed_opts, :export)
-    modules_str = Keyword.get(parsed_opts, :modules, "")
-    functions_str = Keyword.get(parsed_opts, :functions, "")
-    duration = Keyword.get(parsed_opts, :duration, 60)
+      nodes = Keyword.get_values(parsed_opts, :node)
+      export_path = Keyword.get(parsed_opts, :export)
+      modules_str = Keyword.get(parsed_opts, :modules, "")
+      functions_str = Keyword.get(parsed_opts, :functions, "")
+      duration = Keyword.get(parsed_opts, :duration, 60)
 
-    nodes = if nodes == [], do: [:all], else: Enum.map(nodes, &String.to_atom/1)
+      nodes = if nodes == [], do: [:all], else: Enum.map(nodes, &String.to_atom/1)
 
-    modules = parse_modules(modules_str)
-    functions = parse_functions(functions_str)
+      modules = parse_modules(modules_str)
+      functions = parse_functions(functions_str)
 
-    trace_opts = []
+      trace_opts = []
 
-    trace_opts =
-      if modules != [], do: Keyword.put(trace_opts, :modules, modules), else: trace_opts
+      trace_opts =
+        if modules != [], do: Keyword.put(trace_opts, :modules, modules), else: trace_opts
 
-    trace_opts =
-      if functions != [], do: Keyword.put(trace_opts, :functions, functions), else: trace_opts
+      trace_opts =
+        if functions != [], do: Keyword.put(trace_opts, :functions, functions), else: trace_opts
 
-    DalaDev.Output.info("Starting trace on nodes: #{inspect(nodes)}")
-    DalaDev.Output.info("Duration: #{duration} seconds")
-    hooks = Application.get_env(:dala_dev, :trace_task_hooks, %{})
-    start_trace = Map.get(hooks, :start_trace, &Tracing.start_trace/2)
-    sleep = Map.get(hooks, :sleep, &Process.sleep/1)
-    get_events = Map.get(hooks, :get_events, &Tracing.get_events/1)
-    export = Map.get(hooks, :export, &Tracing.export_chrome_trace/2)
-    stop_trace = Map.get(hooks, :stop_trace, &Tracing.stop_trace/1)
+      DalaDev.Output.info("Starting trace on nodes: #{inspect(nodes)}")
+      DalaDev.Output.info("Duration: #{duration} seconds")
+      hooks = Application.get_env(:dala_dev, :trace_task_hooks, %{})
+      start_trace = Map.get(hooks, :start_trace, &Tracing.start_trace/2)
+      sleep = Map.get(hooks, :sleep, &Process.sleep/1)
+      get_events = Map.get(hooks, :get_events, &Tracing.get_events/1)
+      export = Map.get(hooks, :export, &Tracing.export_chrome_trace/2)
+      stop_trace = Map.get(hooks, :stop_trace, &Tracing.stop_trace/1)
 
-    case start_trace.(nodes, trace_opts) do
-      {:ok, trace_id} ->
-        DalaDev.Output.success("Trace started with ID: #{inspect(trace_id)}")
+      case start_trace.(nodes, trace_opts) do
+        {:ok, trace_id} ->
+          DalaDev.Output.success("Trace started with ID: #{inspect(trace_id)}")
 
-        sleep.(duration * 1000)
+          sleep.(duration * 1000)
 
-        DalaDev.Output.step("Collecting traces")
+          DalaDev.Output.step("Collecting traces")
 
-        traces = get_events.(trace_id)
-        DalaDev.Output.info("Collected #{length(traces)} trace events")
+          traces = get_events.(trace_id)
+          DalaDev.Output.info("Collected #{length(traces)} trace events")
 
-        if export_path do
-          case export.(trace_id, export_path) do
-            :ok ->
-              DalaDev.Output.success("Exported to: #{export_path}")
+          if export_path do
+            case export.(trace_id, export_path) do
+              :ok ->
+                DalaDev.Output.success("Exported to: #{export_path}")
 
-            error ->
-              DalaDev.Output.error("Export failed: #{inspect(error)}")
+              error ->
+                DalaDev.Output.error("Export failed: #{inspect(error)}")
+            end
+          else
+            print_traces(traces)
           end
-        else
-          print_traces(traces)
-        end
 
-        stop_trace.(trace_id)
+          stop_trace.(trace_id)
 
-      {:error, reason} ->
-        DalaDev.Output.error("Failed to start trace: #{inspect(reason)}")
+        {:error, reason} ->
+          DalaDev.Output.error("Failed to start trace: #{inspect(reason)}")
+      end
     end
   end
 

@@ -33,22 +33,26 @@ defmodule Mix.Tasks.Dala.Port do
 
   @impl Mix.Task
   def run(args) do
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    DalaDev.CLI.configure_output(opts)
+      DalaDev.CLI.configure_output(opts)
 
-    hooks = Application.get_env(:dala_dev, :port_task_hooks, %{})
-    port_map = Map.get(hooks, :port_map, &Ports.port_map/0)
-    listeners_on = Map.get(hooks, :listeners_on, &Ports.listeners_on/1)
+      hooks = Application.get_env(:dala_dev, :port_task_hooks, %{})
+      port_map = Map.get(hooks, :port_map, &Ports.port_map/0)
+      listeners_on = Map.get(hooks, :listeners_on, &Ports.listeners_on/1)
 
-    entries =
-      port_map.()
-      |> filter_by_device(opts[:device])
-      |> Enum.map(fn entry ->
-        Map.put(entry, :pids, listeners_on.(entry.port))
-      end)
+      entries =
+        port_map.()
+        |> filter_by_device(opts[:device])
+        |> Enum.map(fn entry ->
+          Map.put(entry, :pids, listeners_on.(entry.port))
+        end)
 
-    report(entries, opts)
+      report(entries, opts)
+    end
   end
 
   # Renders the collected port map. Public test seam — takes prebuilt entries

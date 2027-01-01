@@ -123,352 +123,356 @@ defmodule Mix.Tasks.Dala.BatteryBenchAndroid do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    if opts[:dry_run] do
-      dry_run!(opts)
-      exit(:normal)
-    end
-
-    duration = opts[:duration] || 1800
-    no_build = opts[:no_build] || false
-
-    device =
-      case opts[:device] || auto_detect_device() do
-        nil ->
-          Mix.raise("""
-          No Android device found. Options:
-            mix dala.battery_bench_android --device 192.168.1.42:5555
-            adb connect PHONE_IP:5555 then re-run
-          """)
-
-        d ->
-          d
+      if opts[:dry_run] do
+        dry_run!(opts)
+        exit(:normal)
       end
 
-    pkg = DalaDev.Config.bundle_id()
-    app = app_name()
+      duration = opts[:duration] || 1800
+      no_build = opts[:no_build] || false
 
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Dala Battery Benchmark")
-    DalaDev.Output.info("")
-    DalaDev.Output.info("Device:   #{device}")
-    DalaDev.Output.info("Package:  #{pkg}")
-    DalaDev.Output.info("Duration: #{duration}s (#{div(duration, 60)} min)")
-    DalaDev.Output.info("Mode:     #{describe_mode(opts)}")
-    DalaDev.Output.info("")
+      device =
+        case opts[:device] || auto_detect_device() do
+          nil ->
+            Mix.raise("""
+            No Android device found. Options:
+              mix dala.battery_bench_android --device 192.168.1.42:5555
+              adb connect PHONE_IP:5555 then re-run
+            """)
 
-    unless adb_ok?(device) do
-      Mix.raise("Cannot reach device #{device}. Check: adb connect #{device}")
-    end
-
-    # ── Build ──────────────────────────────────────────────────────────────────
-
-    unless no_build do
-      {extra_cpp_flags, header_dir} = resolve_build_flags(opts)
-
-      DalaDev.Output.step("Building APK")
-      build_apk(extra_cpp_flags, header_dir)
-
-      DalaDev.Output.step("Installing APK")
-      apk = "android/app/build/outputs/apk/debug/app-debug.apk"
-      unless File.exists?(apk), do: Mix.raise("APK not found at #{apk}. Build may have failed.")
-      install_apk(device, apk, pkg)
-
-      DalaDev.Output.step("Pushing BEAMs")
-      Mix.Task.run("compile")
-      push_beams(device, pkg, app)
-
-      # Clean up temp header dir
-      if header_dir, do: File.rm_rf!(header_dir)
-    end
-
-    # ── Pre-run checks ─────────────────────────────────────────────────────────
-
-    battery_pct = read_battery_pct(device)
-    DalaDev.Output.info("")
-    DalaDev.Output.info("Battery level: #{battery_pct}%")
-
-    if battery_pct < 80 do
-      DalaDev.Output.warn("Battery below 80%. Charge to >90% for comparable results.")
-      DalaDev.Output.info("Continue? (y/N)")
-
-      case prompt_yn("") do
-        "y" -> :ok
-        _ -> Mix.raise("Aborted.")
-      end
-    end
-
-    # ── Promote USB → WiFi ADB so the connection survives unplug ──
-    # If the user passed a USB serial, auto-enable WiFi adb and switch the
-    # bench's `device` to <ip>:5555. If it's already an IP:port (WiFi adb
-    # already active), pass through unchanged. Saves the user from the
-    # tcpip/connect dance manually.
-    device = ensure_wifi_adb!(device)
-
-    DalaDev.Output.info("")
-    DalaDev.Output.info("==========================================")
-    DalaDev.Output.info("Unplug the USB cable now if connected.")
-    DalaDev.Output.info("Press Enter when ready to start the run.")
-    DalaDev.Output.info("==========================================")
-    wait_for_enter()
-
-    unless adb_ok?(device) do
-      Mix.raise("""
-      Lost connection after unplug.
-
-      The bench tried to switch to WiFi ADB automatically; that's failing
-      now. Common causes:
-        - Device not on WiFi
-        - WiFi network blocking ADB port (5555)
-        - Device's WiFi went to sleep when screen locked
-
-      You can do it manually before re-running:
-        adb -s <USB-SERIAL> tcpip 5555
-        adb connect <PHONE-WIFI-IP>:5555
-        mix dala.battery_bench_android --no-build --device <PHONE-WIFI-IP>:5555
-      """)
-    end
-
-    # ── Benchmark ──────────────────────────────────────────────────────────────
-
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Resetting battery stats")
-    adb!(device, ~w[shell dumpsys batterystats --reset])
-    :timer.sleep(2000)
-
-    start_mah = read_charge_counter_mah(device)
-    DalaDev.Output.info("Start charge: #{start_mah} mAh")
-
-    # ── Set up adb tunnels BEFORE launching the app ─────────────────────
-    # The BEAM tries to register with Mac's EPMD via 127.0.0.1:4369 during
-    # startup. That works only if the adb reverse tunnel is already up
-    # before dala_start_beam runs. If we set up tunnels after launch, the
-    # BEAM has already tried and failed to register, and verify_app_running!
-    # will (correctly) report "BEAM never registered".
-    ensure_tunnels(device)
-
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Launching app")
-    adb!(device, ~w[shell am start -n #{pkg}/#{@android_activity}])
-    :timer.sleep(3000)
-
-    # ── Verify the app actually started ─────────────────────────────────
-    # If the BEAM crashes on launch (missing native libs, bad flags, etc.)
-    # the app process disappears within seconds. Catching it here saves a
-    # 30-minute meaningless run.
-    verify_app_running!(device, pkg)
-
-    # Try the per-device suffixed name first (post-2026-04 deploys), then the
-    # bare name (back-compat). try_connect_with_retry returns the first node
-    # that succeeds, or nil if both fail.
-    suffix = DalaDev.Discovery.Android.device_node_suffix(device)
-    suffixed_node = :"#{app}_android_#{suffix}@127.0.0.1"
-    bare_node = :"#{app}_android@127.0.0.1"
-
-    # Poll Node.connect for up to 10 s. The BEAM's `Dala.Connectivity.Dist` waits ~3 s
-    # after app launch and only then registers — and the EPMD-name->port
-    # path can be briefly stale if a previous run held the slot. A single-
-    # shot connect here would race with all of that and `active_node = nil`
-    # for the rest of the run, leaving every probe stuck on `:unreachable`
-    # even when the BEAM is healthy and Erlang dist works fine seconds later.
-    active_node =
-      try_connect_with_retry(suffixed_node, 10_000) ||
-        try_connect_with_retry(bare_node, 2_000)
-
-    background_lease_id =
-      if active_node && opts[:no_keep_alive] != true do
-        DalaDev.Output.step("Acquiring background execution lease...")
-
-        case :rpc.call(
-               active_node,
-               Dala.Platform.Background,
-               :acquire,
-               [
-                 [
-                   name: "battery-bench",
-                   notification: %{
-                     title: "Dala battery bench",
-                     body: "Collecting battery samples"
-                   }
-                 ]
-               ],
-               10_000
-             ) do
-          {:ok, %{id: id, mode: mode}} ->
-            DalaDev.Output.success("Background lease acquired: id=#{id} mode=#{mode}")
-            id
-
-          {:error, reason} ->
-            DalaDev.Output.warn("Background lease not acquired: #{inspect(reason)}")
-            nil
-
-          other ->
-            DalaDev.Output.warn("Background lease request failed: #{inspect(other)}")
-            nil
+          d ->
+            d
         end
-      else
-        nil
+
+      pkg = DalaDev.Config.bundle_id()
+      app = app_name()
+
+      DalaDev.Output.info("")
+      DalaDev.Output.step("Dala Battery Benchmark")
+      DalaDev.Output.info("")
+      DalaDev.Output.info("Device:   #{device}")
+      DalaDev.Output.info("Package:  #{pkg}")
+      DalaDev.Output.info("Duration: #{duration}s (#{div(duration, 60)} min)")
+      DalaDev.Output.info("Mode:     #{describe_mode(opts)}")
+      DalaDev.Output.info("")
+
+      unless adb_ok?(device) do
+        Mix.raise("Cannot reach device #{device}. Check: adb connect #{device}")
       end
 
-    Process.put(:dala_battery_bench_android_lease, {active_node, background_lease_id})
+      # ── Build ──────────────────────────────────────────────────────────────────
 
-    # ── Preflight ──────────────────────────────────────────────────────────
-    unless opts[:skip_preflight] do
+      unless no_build do
+        {extra_cpp_flags, header_dir} = resolve_build_flags(opts)
+
+        DalaDev.Output.step("Building APK")
+        build_apk(extra_cpp_flags, header_dir)
+
+        DalaDev.Output.step("Installing APK")
+        apk = "android/app/build/outputs/apk/debug/app-debug.apk"
+        unless File.exists?(apk), do: Mix.raise("APK not found at #{apk}. Build may have failed.")
+        install_apk(device, apk, pkg)
+
+        DalaDev.Output.step("Pushing BEAMs")
+        Mix.Task.run("compile")
+        push_beams(device, pkg, app)
+
+        # Clean up temp header dir
+        if header_dir, do: File.rm_rf!(header_dir)
+      end
+
+      # ── Pre-run checks ─────────────────────────────────────────────────────────
+
+      battery_pct = read_battery_pct(device)
       DalaDev.Output.info("")
-      DalaDev.Output.step("Preflight checks")
+      DalaDev.Output.info("Battery level: #{battery_pct}%")
 
-      preflight_results =
-        Preflight.run(
-          platform: :android,
-          node: active_node,
-          host: "127.0.0.1",
-          cookie: :dala_secret,
-          bundle_id: pkg,
-          adb_serial: device,
-          require_keep_alive: opts[:no_keep_alive] != true
-        )
+      if battery_pct < 80 do
+        DalaDev.Output.warn("Battery below 80%. Charge to >90% for comparable results.")
+        DalaDev.Output.info("Continue? (y/N)")
 
-      DalaDev.Output.info(Preflight.pretty(preflight_results))
-
-      unless Preflight.all_ok?(preflight_results) do
-        DalaDev.Output.info("")
-        DalaDev.Output.warn("Preflight reported issues. Continue anyway? (y/N)")
-
-        case IO.gets("") |> String.trim() do
+        case prompt_yn("") do
           "y" -> :ok
-          _ -> Mix.raise("Aborted at preflight.")
+          _ -> Mix.raise("Aborted.")
         end
       end
-    end
 
-    screen_off(device)
+      # ── Promote USB → WiFi ADB so the connection survives unplug ──
+      # If the user passed a USB serial, auto-enable WiFi adb and switch the
+      # bench's `device` to <ip>:5555. If it's already an IP:port (WiFi adb
+      # already active), pass through unchanged. Saves the user from the
+      # tcpip/connect dance manually.
+      device = ensure_wifi_adb!(device)
 
-    DalaDev.Output.info("")
-    DalaDev.Output.info("Running for #{div(duration, 60)} min — do not touch the phone...")
-    DalaDev.Output.info("")
+      DalaDev.Output.info("")
+      DalaDev.Output.info("==========================================")
+      DalaDev.Output.info("Unplug the USB cable now if connected.")
+      DalaDev.Output.info("Press Enter when ready to start the run.")
+      DalaDev.Output.info("==========================================")
+      wait_for_enter()
 
-    total_min = div(duration, 60)
-    start_time = System.monotonic_time(:second)
+      unless adb_ok?(device) do
+        Mix.raise("""
+        Lost connection after unplug.
 
-    # ── Open CSV log unless --no-csv ───────────────────────────────────────
-    log =
-      if opts[:no_csv] do
-        nil
-      else
-        log_path =
-          opts[:log_path] ||
-            Path.join([
-              File.cwd!(),
-              "_build",
-              "bench",
-              "run_android_#{System.os_time(:second)}.csv"
-            ])
+        The bench tried to switch to WiFi ADB automatically; that's failing
+        now. Common causes:
+          - Device not on WiFi
+          - WiFi network blocking ADB port (5555)
+          - Device's WiFi went to sleep when screen locked
 
-        DalaDev.Output.info("Logging samples to #{log_path}")
-        Logger.open(log_path, start_ts_ms: System.monotonic_time(:millisecond))
+        You can do it manually before re-running:
+          adb -s <USB-SERIAL> tcpip 5555
+          adb connect <PHONE-WIFI-IP>:5555
+          mix dala.battery_bench_android --no-build --device <PHONE-WIFI-IP>:5555
+        """)
       end
 
-    reconnector = Reconnector.new(active_node || :unset@unset, :dala_secret)
+      # ── Benchmark ──────────────────────────────────────────────────────────────
 
-    observer =
-      DeviceObserver.subscribe(active_node, categories: [:app, :display, :memory])
+      DalaDev.Output.info("")
+      DalaDev.Output.step("Resetting battery stats")
+      adb!(device, ~w[shell dumpsys batterystats --reset])
+      :timer.sleep(2000)
 
-    if observer.subscribed? do
-      DalaDev.Output.info("Subscribed to Dala.Device.Device events on #{inspect(active_node)}")
-    end
+      start_mah = read_charge_counter_mah(device)
+      DalaDev.Output.info("Start charge: #{start_mah} mAh")
 
-    {final_log, _final_reconnector, _final_observer} =
-      Enum.reduce(1..duration, {log, reconnector, observer}, fn i,
-                                                                {log_acc, recon_acc, obs_acc} ->
-        :timer.sleep(1000)
+      # ── Set up adb tunnels BEFORE launching the app ─────────────────────
+      # The BEAM tries to register with Mac's EPMD via 127.0.0.1:4369 during
+      # startup. That works only if the adb reverse tunnel is already up
+      # before dala_start_beam runs. If we set up tunnels after launch, the
+      # BEAM has already tried and failed to register, and verify_app_running!
+      # will (correctly) report "BEAM never registered".
+      ensure_tunnels(device)
 
-        if rem(i, 10) == 0 do
-          poll_tick(
-            log_acc,
-            recon_acc,
-            obs_acc,
-            %{
-              node: active_node,
-              host: "127.0.0.1",
-              adb_serial: device,
-              bundle_id: pkg,
-              expected_screen: :off,
-              start_time: start_time,
-              start_mah: start_mah,
-              total_min: total_min
-            }
-          )
+      DalaDev.Output.info("")
+      DalaDev.Output.step("Launching app")
+      adb!(device, ~w[shell am start -n #{pkg}/#{@android_activity}])
+      :timer.sleep(3000)
+
+      # ── Verify the app actually started ─────────────────────────────────
+      # If the BEAM crashes on launch (missing native libs, bad flags, etc.)
+      # the app process disappears within seconds. Catching it here saves a
+      # 30-minute meaningless run.
+      verify_app_running!(device, pkg)
+
+      # Try the per-device suffixed name first (post-2026-04 deploys), then the
+      # bare name (back-compat). try_connect_with_retry returns the first node
+      # that succeeds, or nil if both fail.
+      suffix = DalaDev.Discovery.Android.device_node_suffix(device)
+      suffixed_node = :"#{app}_android_#{suffix}@127.0.0.1"
+      bare_node = :"#{app}_android@127.0.0.1"
+
+      # Poll Node.connect for up to 10 s. The BEAM's `Dala.Connectivity.Dist` waits ~3 s
+      # after app launch and only then registers — and the EPMD-name->port
+      # path can be briefly stale if a previous run held the slot. A single-
+      # shot connect here would race with all of that and `active_node = nil`
+      # for the rest of the run, leaving every probe stuck on `:unreachable`
+      # even when the BEAM is healthy and Erlang dist works fine seconds later.
+      active_node =
+        try_connect_with_retry(suffixed_node, 10_000) ||
+          try_connect_with_retry(bare_node, 2_000)
+
+      background_lease_id =
+        if active_node && opts[:no_keep_alive] != true do
+          DalaDev.Output.step("Acquiring background execution lease...")
+
+          case :rpc.call(
+                 active_node,
+                 Dala.Platform.Background,
+                 :acquire,
+                 [
+                   [
+                     name: "battery-bench",
+                     notification: %{
+                       title: "Dala battery bench",
+                       body: "Collecting battery samples"
+                     }
+                   ]
+                 ],
+                 10_000
+               ) do
+            {:ok, %{id: id, mode: mode}} ->
+              DalaDev.Output.success("Background lease acquired: id=#{id} mode=#{mode}")
+              id
+
+            {:error, reason} ->
+              DalaDev.Output.warn("Background lease not acquired: #{inspect(reason)}")
+              nil
+
+            other ->
+              DalaDev.Output.warn("Background lease request failed: #{inspect(other)}")
+              nil
+          end
         else
-          {log_acc, recon_acc, DeviceObserver.consume_messages(obs_acc)}
+          nil
         end
-      end)
 
-    log = final_log
+      Process.put(:dala_battery_bench_android_lease, {active_node, background_lease_id})
 
-    # ── Results ────────────────────────────────────────────────────────────────
-
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Collecting results")
-    adb!(device, ~w[shell am force-stop #{pkg}])
-    :timer.sleep(1000)
-
-    end_mah = read_charge_counter_mah(device)
-    end_pct = read_battery_pct(device)
-    drain_mah = start_mah - end_mah
-    elapsed_actual = System.monotonic_time(:second) - start_time
-
-    rate =
-      if elapsed_actual > 0,
-        do: Float.round(drain_mah * 3600 / elapsed_actual, 1),
-        else: 0.0
-
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Summary", describe_mode(opts))
-    DalaDev.Output.info("")
-
-    DalaDev.Output.info(
-      "Duration:     #{div(elapsed_actual, 60)} min #{rem(elapsed_actual, 60)} sec"
-    )
-
-    DalaDev.Output.info("Start:        #{start_mah} mAh  (#{battery_pct}%)")
-    DalaDev.Output.info("End:          #{end_mah} mAh  (#{end_pct}%)")
-    DalaDev.Output.info("Drain:        #{drain_mah} mAh")
-    DalaDev.Output.info("Rate:         #{rate} mAh/hr")
-    DalaDev.Output.info("")
-    DalaDev.Output.hint("Lower mAh/hr = better. No-BEAM baseline is ~200 mAh/hr on Moto G.")
-    DalaDev.Output.info("")
-
-    # ── CSV-based summary ───────────────────────────────────────────────
-    if log do
-      log_path = log.path
-      Logger.close(log)
-
-      DalaDev.Output.step("Probe-based summary")
-      DalaDev.Output.info("")
-
-      try do
-        metrics = Summary.from_csv(log_path)
-        DalaDev.Output.info(Summary.pretty(metrics))
+      # ── Preflight ──────────────────────────────────────────────────────────
+      unless opts[:skip_preflight] do
         DalaDev.Output.info("")
-        DalaDev.Output.info("Full log: #{log_path}")
-      rescue
-        e -> DalaDev.Output.warn("(could not parse #{log_path}: #{Exception.message(e)})")
+        DalaDev.Output.step("Preflight checks")
+
+        preflight_results =
+          Preflight.run(
+            platform: :android,
+            node: active_node,
+            host: "127.0.0.1",
+            cookie: :dala_secret,
+            bundle_id: pkg,
+            adb_serial: device,
+            require_keep_alive: opts[:no_keep_alive] != true
+          )
+
+        DalaDev.Output.info(Preflight.pretty(preflight_results))
+
+        unless Preflight.all_ok?(preflight_results) do
+          DalaDev.Output.info("")
+          DalaDev.Output.warn("Preflight reported issues. Continue anyway? (y/N)")
+
+          case IO.gets("") |> String.trim() do
+            "y" -> :ok
+            _ -> Mix.raise("Aborted at preflight.")
+          end
+        end
       end
 
-      DalaDev.Output.info("")
-    end
+      screen_off(device)
 
-    case Process.get(:dala_battery_bench_android_lease) do
-      {node, lease_id} when not is_nil(node) and is_integer(lease_id) ->
-        case :rpc.call(node, Dala.Platform.Background, :release, [lease_id], 10_000) do
-          :ok -> DalaDev.Output.info("Background lease released (id=#{lease_id})")
-          other -> DalaDev.Output.warn("Background lease release failed: #{inspect(other)}")
+      DalaDev.Output.info("")
+      DalaDev.Output.info("Running for #{div(duration, 60)} min — do not touch the phone...")
+      DalaDev.Output.info("")
+
+      total_min = div(duration, 60)
+      start_time = System.monotonic_time(:second)
+
+      # ── Open CSV log unless --no-csv ───────────────────────────────────────
+      log =
+        if opts[:no_csv] do
+          nil
+        else
+          log_path =
+            opts[:log_path] ||
+              Path.join([
+                File.cwd!(),
+                "_build",
+                "bench",
+                "run_android_#{System.os_time(:second)}.csv"
+              ])
+
+          DalaDev.Output.info("Logging samples to #{log_path}")
+          Logger.open(log_path, start_ts_ms: System.monotonic_time(:millisecond))
         end
 
-      _ ->
-        :ok
+      reconnector = Reconnector.new(active_node || :unset@unset, :dala_secret)
+
+      observer =
+        DeviceObserver.subscribe(active_node, categories: [:app, :display, :memory])
+
+      if observer.subscribed? do
+        DalaDev.Output.info("Subscribed to Dala.Device.Device events on #{inspect(active_node)}")
+      end
+
+      {final_log, _final_reconnector, _final_observer} =
+        Enum.reduce(1..duration, {log, reconnector, observer}, fn i,
+                                                                  {log_acc, recon_acc, obs_acc} ->
+          :timer.sleep(1000)
+
+          if rem(i, 10) == 0 do
+            poll_tick(
+              log_acc,
+              recon_acc,
+              obs_acc,
+              %{
+                node: active_node,
+                host: "127.0.0.1",
+                adb_serial: device,
+                bundle_id: pkg,
+                expected_screen: :off,
+                start_time: start_time,
+                start_mah: start_mah,
+                total_min: total_min
+              }
+            )
+          else
+            {log_acc, recon_acc, DeviceObserver.consume_messages(obs_acc)}
+          end
+        end)
+
+      log = final_log
+
+      # ── Results ────────────────────────────────────────────────────────────────
+
+      DalaDev.Output.info("")
+      DalaDev.Output.step("Collecting results")
+      adb!(device, ~w[shell am force-stop #{pkg}])
+      :timer.sleep(1000)
+
+      end_mah = read_charge_counter_mah(device)
+      end_pct = read_battery_pct(device)
+      drain_mah = start_mah - end_mah
+      elapsed_actual = System.monotonic_time(:second) - start_time
+
+      rate =
+        if elapsed_actual > 0,
+          do: Float.round(drain_mah * 3600 / elapsed_actual, 1),
+          else: 0.0
+
+      DalaDev.Output.info("")
+      DalaDev.Output.step("Summary", describe_mode(opts))
+      DalaDev.Output.info("")
+
+      DalaDev.Output.info(
+        "Duration:     #{div(elapsed_actual, 60)} min #{rem(elapsed_actual, 60)} sec"
+      )
+
+      DalaDev.Output.info("Start:        #{start_mah} mAh  (#{battery_pct}%)")
+      DalaDev.Output.info("End:          #{end_mah} mAh  (#{end_pct}%)")
+      DalaDev.Output.info("Drain:        #{drain_mah} mAh")
+      DalaDev.Output.info("Rate:         #{rate} mAh/hr")
+      DalaDev.Output.info("")
+      DalaDev.Output.hint("Lower mAh/hr = better. No-BEAM baseline is ~200 mAh/hr on Moto G.")
+      DalaDev.Output.info("")
+
+      # ── CSV-based summary ───────────────────────────────────────────────
+      if log do
+        log_path = log.path
+        Logger.close(log)
+
+        DalaDev.Output.step("Probe-based summary")
+        DalaDev.Output.info("")
+
+        try do
+          metrics = Summary.from_csv(log_path)
+          DalaDev.Output.info(Summary.pretty(metrics))
+          DalaDev.Output.info("")
+          DalaDev.Output.info("Full log: #{log_path}")
+        rescue
+          e -> DalaDev.Output.warn("(could not parse #{log_path}: #{Exception.message(e)})")
+        end
+
+        DalaDev.Output.info("")
+      end
+
+      case Process.get(:dala_battery_bench_android_lease) do
+        {node, lease_id} when not is_nil(node) and is_integer(lease_id) ->
+          case :rpc.call(node, Dala.Platform.Background, :release, [lease_id], 10_000) do
+            :ok -> DalaDev.Output.info("Background lease released (id=#{lease_id})")
+            other -> DalaDev.Output.warn("Background lease release failed: #{inspect(other)}")
+          end
+
+        _ ->
+          :ok
+      end
     end
   end
 

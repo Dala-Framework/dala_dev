@@ -42,57 +42,61 @@ defmodule Mix.Tasks.Dala.Build do
 
   @impl Mix.Task
   def run(args) do
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
-    DalaDev.CLI.configure_output(opts)
-
-    platforms = resolve_platforms(opts)
-    explicit_platforms = explicit_platforms(opts)
-    device_id = opts[:device]
-    all? = Keyword.get(opts, :all, false)
-
-    prebuild = run_prebuild(platforms, opts)
-
-    if prebuild.errors != [] do
-      emit_failure(prebuild, preflight: [], build: nil, opts: opts, message: "Native prebuild failed")
-    end
-
-    preflight = run_preflight(platforms)
-    preflight_errors = Enum.filter(preflight, &(&1.severity == :error))
-
-    if preflight_errors != [] do
-      emit_failure(prebuild, preflight: preflight, build: nil, opts: opts, message: "Native build preflight failed")
-    end
-
-    report =
-      DalaDev.Output.timed("Building native artifacts", fn ->
-        build_report(platforms, explicit_platforms, device_id, all?, opts)
-      end)
-
-    payload = %{
-      "ok" => report.ok,
-      "status" => Atom.to_string(report.status),
-      "exit_code" => if(report.ok, do: 0, else: 1),
-      "prebuild" => prebuild_payload(prebuild),
-      "preflight" => Diagnostics.to_map(preflight),
-      "build" => report_to_map(report),
-      "diagnostics" => Diagnostics.to_map(preflight ++ report.diagnostics)
-    }
-
-    if opts[:json] do
-      DalaDev.Output.json(payload)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
     else
-      unless report.ok do
-        Diagnostics.render(Enum.filter(preflight, &(&1.severity in [:error, :warn])),
-          verbose: DalaDev.Output.verbose?()
-        )
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
+      DalaDev.CLI.configure_output(opts)
+
+      platforms = resolve_platforms(opts)
+      explicit_platforms = explicit_platforms(opts)
+      device_id = opts[:device]
+      all? = Keyword.get(opts, :all, false)
+
+      prebuild = run_prebuild(platforms, opts)
+
+      if prebuild.errors != [] do
+        emit_failure(prebuild, preflight: [], build: nil, opts: opts, message: "Native prebuild failed")
       end
-    end
 
-    unless report.ok do
-      Mix.raise("Native build failed")
-    end
+      preflight = run_preflight(platforms)
+      preflight_errors = Enum.filter(preflight, &(&1.severity == :error))
 
-    :ok
+      if preflight_errors != [] do
+        emit_failure(prebuild, preflight: preflight, build: nil, opts: opts, message: "Native build preflight failed")
+      end
+
+      report =
+        DalaDev.Output.timed("Building native artifacts", fn ->
+          build_report(platforms, explicit_platforms, device_id, all?, opts)
+        end)
+
+      payload = %{
+        "ok" => report.ok,
+        "status" => Atom.to_string(report.status),
+        "exit_code" => if(report.ok, do: 0, else: 1),
+        "prebuild" => prebuild_payload(prebuild),
+        "preflight" => Diagnostics.to_map(preflight),
+        "build" => report_to_map(report),
+        "diagnostics" => Diagnostics.to_map(preflight ++ report.diagnostics)
+      }
+
+      if opts[:json] do
+        DalaDev.Output.json(payload)
+      else
+        unless report.ok do
+          Diagnostics.render(Enum.filter(preflight, &(&1.severity in [:error, :warn])),
+            verbose: DalaDev.Output.verbose?()
+          )
+        end
+      end
+
+      unless report.ok do
+        Mix.raise("Native build failed")
+      end
+
+      :ok
+    end
   end
 
   defp report_to_map(report), do: DalaDev.NativeBuild.Report.to_map(report)

@@ -31,32 +31,36 @@ defmodule Mix.Tasks.Dala.PushFile do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
-    {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
+      {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    case positional do
-      [local_path, remote_path] ->
-        on_conflict = parse_conflict(Keyword.get(opts, :on_conflict, "overwrite"))
-        device_id = opts[:device]
-        progress? = Keyword.get(opts, :progress, false)
-        DalaDev.Output.info("")
+      case positional do
+        [local_path, remote_path] ->
+          on_conflict = parse_conflict(Keyword.get(opts, :on_conflict, "overwrite"))
+          device_id = opts[:device]
+          progress? = Keyword.get(opts, :progress, false)
+          DalaDev.Output.info("")
 
-        hooks = Application.get_env(:dala_dev, :push_file_task_hooks, %{})
-        push = Map.get(hooks, :push, &DalaDev.FileTransfer.push/3)
+          hooks = Application.get_env(:dala_dev, :push_file_task_hooks, %{})
+          push = Map.get(hooks, :push, &DalaDev.FileTransfer.push/3)
 
-        results =
-          push.(local_path, remote_path,
-            device: device_id,
-            on_conflict: on_conflict,
-            progress: progress?
+          results =
+            push.(local_path, remote_path,
+              device: device_id,
+              on_conflict: on_conflict,
+              progress: progress?
+            )
+
+          summarize(results)
+
+        _ ->
+          Mix.raise(
+            "Usage: mix dala.push_file <local_path> <remote_path> [--device <id>] [--on_conflict overwrite|skip|rename] [--progress]"
           )
-
-        summarize(results)
-
-      _ ->
-        Mix.raise(
-          "Usage: mix dala.push_file <local_path> <remote_path> [--device <id>] [--on_conflict overwrite|skip|rename] [--progress]"
-        )
+      end
     end
   end
 

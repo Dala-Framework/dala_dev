@@ -48,79 +48,83 @@ defmodule Mix.Tasks.Dala.Server do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
-    hooks = Application.get_env(:dala_dev, :server_task_hooks, %{})
-
-    ensure_deps = Map.get(hooks, :ensure_deps, &DalaDev.ServerDeps.ensure_available!/0)
-    ensure_deps.()
-
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: [port: :integer])
-    port = opts[:port] || @default_port
-    lan_ip = Map.get(hooks, :lan_ip, &DalaDev.Network.lan_ip/0).()
-
-    configure_endpoint(port, lan_ip)
-    ensure_started = Map.get(hooks, :ensure_started, &Application.ensure_all_started/1)
-    {:ok, _} = ensure_started.(:bandit)
-    {:ok, _} = ensure_started.(:phoenix_live_view)
-
-    children = [
-      {Phoenix.PubSub, name: DalaDev.PubSub},
-      DalaDev.Server.LogBuffer,
-      DalaDev.Server.ElixirLogBuffer,
-      DalaDev.Server.Endpoint,
-      DalaDev.Server.DevicePoller,
-      DalaDev.Server.LogStreamerSupervisor,
-      DalaDev.Server.WatchWorker,
-      {Task.Supervisor, name: DalaDev.Server.TaskSupervisor}
-    ]
-
-    start_supervisor =
-      Map.get(hooks, :start_supervisor, fn children, opts ->
-        Supervisor.start_link(children, opts)
-      end)
-
-    {:ok, sup} =
-      start_supervisor.(children, strategy: :one_for_one, name: DalaDev.Server.Supervisor)
-
-    # Attach the Elixir logger handler now that PubSub and the buffer are up
-    attach_logger = Map.get(hooks, :attach_logger, &DalaDev.Server.ElixirLogger.attach/0)
-    attach_logger.()
-
-    local_url = "http://localhost:#{port}"
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Dala Dev Server")
-    DalaDev.Output.success(local_url)
-
-    if lan_ip do
-      lan_url = "http://#{:inet.ntoa(lan_ip)}:#{port}"
-      DalaDev.Output.success("#{lan_url}  ← open on phone")
-      DalaDev.Output.info("")
-      DalaDev.Output.info(DalaDev.QR.render(lan_url))
-    end
-
-    DalaDev.Output.info("")
-    browser = Map.get(hooks, :open_browser, &open_browser/1)
-    browser.(local_url)
-
-    started? = Map.get(hooks, :iex_started?, &IEx.started?/0)
-
-    if started?.() do
-      # Unlink the supervisor from this task process so it survives after run/1 returns.
-      # Without this the supervisor exits when the Mix task process exits.
-      Process.unlink(sup)
-
-      DalaDev.Output.success(
-        "IEx ready. Elixir log output appears in the dashboard → Elixir panel."
-      )
-
-      DalaDev.Output.info("")
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
     else
-      DalaDev.Output.hint("Tip: run iex -S mix dala.server for an interactive terminal.")
+      DalaDev.CLI.configure_output([])
+      hooks = Application.get_env(:dala_dev, :server_task_hooks, %{})
 
-      DalaDev.Output.info("Press Ctrl+C to stop.")
+      ensure_deps = Map.get(hooks, :ensure_deps, &DalaDev.ServerDeps.ensure_available!/0)
+      ensure_deps.()
+
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: [port: :integer])
+      port = opts[:port] || @default_port
+      lan_ip = Map.get(hooks, :lan_ip, &DalaDev.Network.lan_ip/0).()
+
+      configure_endpoint(port, lan_ip)
+      ensure_started = Map.get(hooks, :ensure_started, &Application.ensure_all_started/1)
+      {:ok, _} = ensure_started.(:bandit)
+      {:ok, _} = ensure_started.(:phoenix_live_view)
+
+      children = [
+        {Phoenix.PubSub, name: DalaDev.PubSub},
+        DalaDev.Server.LogBuffer,
+        DalaDev.Server.ElixirLogBuffer,
+        DalaDev.Server.Endpoint,
+        DalaDev.Server.DevicePoller,
+        DalaDev.Server.LogStreamerSupervisor,
+        DalaDev.Server.WatchWorker,
+        {Task.Supervisor, name: DalaDev.Server.TaskSupervisor}
+      ]
+
+      start_supervisor =
+        Map.get(hooks, :start_supervisor, fn children, opts ->
+          Supervisor.start_link(children, opts)
+        end)
+
+      {:ok, sup} =
+        start_supervisor.(children, strategy: :one_for_one, name: DalaDev.Server.Supervisor)
+
+      # Attach the Elixir logger handler now that PubSub and the buffer are up
+      attach_logger = Map.get(hooks, :attach_logger, &DalaDev.Server.ElixirLogger.attach/0)
+      attach_logger.()
+
+      local_url = "http://localhost:#{port}"
       DalaDev.Output.info("")
-      sleep = Map.get(hooks, :sleep, fn -> Process.sleep(:infinity) end)
-      sleep.()
+      DalaDev.Output.step("Dala Dev Server")
+      DalaDev.Output.success(local_url)
+
+      if lan_ip do
+        lan_url = "http://#{:inet.ntoa(lan_ip)}:#{port}"
+        DalaDev.Output.success("#{lan_url}  ← open on phone")
+        DalaDev.Output.info("")
+        DalaDev.Output.info(DalaDev.QR.render(lan_url))
+      end
+
+      DalaDev.Output.info("")
+      browser = Map.get(hooks, :open_browser, &open_browser/1)
+      browser.(local_url)
+
+      started? = Map.get(hooks, :iex_started?, &IEx.started?/0)
+
+      if started?.() do
+        # Unlink the supervisor from this task process so it survives after run/1 returns.
+        # Without this the supervisor exits when the Mix task process exits.
+        Process.unlink(sup)
+
+        DalaDev.Output.success(
+          "IEx ready. Elixir log output appears in the dashboard → Elixir panel."
+        )
+
+        DalaDev.Output.info("")
+      else
+        DalaDev.Output.hint("Tip: run iex -S mix dala.server for an interactive terminal.")
+
+        DalaDev.Output.info("Press Ctrl+C to stop.")
+        DalaDev.Output.info("")
+        sleep = Map.get(hooks, :sleep, fn -> Process.sleep(:infinity) end)
+        sleep.()
+      end
     end
   end
 

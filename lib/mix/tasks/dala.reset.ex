@@ -37,18 +37,22 @@ defmodule Mix.Tasks.Dala.Reset do
 
   @impl Mix.Task
   def run(args) do
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    DalaDev.CLI.configure_output(opts)
+      DalaDev.CLI.configure_output(opts)
 
-    results =
-      DalaDev.AppReset.reset_all(
-        device: opts[:device],
-        clear_data: Keyword.get(opts, :data, false),
-        bundle_id: opts[:bundle_id]
-      )
+      results =
+        DalaDev.AppReset.reset_all(
+          device: opts[:device],
+          clear_data: Keyword.get(opts, :data, false),
+          bundle_id: opts[:bundle_id]
+        )
 
-    report(results, !!opts[:json])
+      report(results, !!opts[:json])
+    end
   end
 
   # Prints per-device outcomes (and JSON when requested). Public test seam.

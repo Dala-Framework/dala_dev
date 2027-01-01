@@ -34,26 +34,30 @@ defmodule Mix.Tasks.Dala.Shell do
 
   @impl Mix.Task
   def run(args) do
-    {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      {opts, _, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    DalaDev.CLI.configure_output(opts)
+      DalaDev.CLI.configure_output(opts)
 
-    bundle_id = opts[:bundle_id] || DalaDev.Config.bundle_id()
+      bundle_id = opts[:bundle_id] || DalaDev.Config.bundle_id()
 
-    case DalaDev.DeviceShell.resolve_target(opts[:device]) do
-      {:error, reason} ->
-        DalaDev.Output.error(reason)
-        DalaDev.Output.hint("Run `mix dala.devices` to see what's connected")
+      case DalaDev.DeviceShell.resolve_target(opts[:device]) do
+        {:error, reason} ->
+          DalaDev.Output.error(reason)
+          DalaDev.Output.hint("Run `mix dala.devices` to see what's connected")
 
-      {:ok, target, label} ->
-        plan =
-          if opts[:exec] do
-            DalaDev.DeviceShell.exec_command(target, bundle_id, opts[:exec])
-          else
-            DalaDev.DeviceShell.open_command(target, bundle_id)
-          end
+        {:ok, target, label} ->
+          plan =
+            if opts[:exec] do
+              DalaDev.DeviceShell.exec_command(target, bundle_id, opts[:exec])
+            else
+              DalaDev.DeviceShell.open_command(target, bundle_id)
+            end
 
-        handle_plan(plan, label, bundle_id, !!opts[:exec])
+          handle_plan(plan, label, bundle_id, !!opts[:exec])
+      end
     end
   end
 

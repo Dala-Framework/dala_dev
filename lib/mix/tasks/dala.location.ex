@@ -20,29 +20,33 @@ defmodule Mix.Tasks.Dala.Location do
 
   @impl Mix.Task
   def run(args) do
-    {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    DalaDev.CLI.configure_output(opts)
+      DalaDev.CLI.configure_output(opts)
 
-    hooks = Application.get_env(:dala_dev, :location_task_hooks, %{})
-    set_fn = Map.get(hooks, :set, &DalaDev.LocationSpoof.set/3)
-    clear = Map.get(hooks, :clear, &DalaDev.LocationSpoof.clear/1)
+      hooks = Application.get_env(:dala_dev, :location_task_hooks, %{})
+      set_fn = Map.get(hooks, :set, &DalaDev.LocationSpoof.set/3)
+      clear = Map.get(hooks, :clear, &DalaDev.LocationSpoof.clear/1)
 
-    case positional do
-      ["set", coords] ->
-        case DalaDev.LocationSpoof.parse_coords(coords) do
-          {:ok, lat, lng} ->
-            handle_result(set_fn.(lat, lng, opts[:device]))
+      case positional do
+        ["set", coords] ->
+          case DalaDev.LocationSpoof.parse_coords(coords) do
+            {:ok, lat, lng} ->
+              handle_result(set_fn.(lat, lng, opts[:device]))
 
-          {:error, reason} ->
-            DalaDev.Output.error(reason)
-        end
+            {:error, reason} ->
+              DalaDev.Output.error(reason)
+          end
 
-      ["reset"] ->
-        handle_result(clear.(opts[:device]))
+        ["reset"] ->
+          handle_result(clear.(opts[:device]))
 
-      _ ->
-        Mix.raise("Usage: mix dala.location <set <lat>,<lng> | reset> [--device <id>]")
+        _ ->
+          Mix.raise("Usage: mix dala.location <set <lat>,<lng> | reset> [--device <id>]")
+      end
     end
   end
 

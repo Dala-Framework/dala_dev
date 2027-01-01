@@ -37,30 +37,34 @@ defmodule Mix.Tasks.Dala.FileLs do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.CLI.configure_output([])
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
 
-    {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
+      {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    remote_path =
-      case positional do
-        [path] -> path
-        [] -> "."
-        _ -> Mix.raise("Usage: mix dala.file_ls [remote_path] [--device <id>]")
+      remote_path =
+        case positional do
+          [path] -> path
+          [] -> "."
+          _ -> Mix.raise("Usage: mix dala.file_ls [remote_path] [--device <id>]")
+        end
+
+      device_id = opts[:device]
+
+      hooks = Application.get_env(:dala_dev, :file_ls_task_hooks, %{})
+      ls = Map.get(hooks, :ls, fn rp, opts -> DalaDev.FileTransfer.ls(rp, opts) end)
+
+      case ls.(remote_path, device: device_id) do
+        {:ok, files} ->
+          DalaDev.Output.info("")
+          Enum.each(files, &DalaDev.Output.info("  #{&1}"))
+          DalaDev.Output.info("")
+
+        {:error, reason} ->
+          Mix.raise(reason)
       end
-
-    device_id = opts[:device]
-
-    hooks = Application.get_env(:dala_dev, :file_ls_task_hooks, %{})
-    ls = Map.get(hooks, :ls, fn rp, opts -> DalaDev.FileTransfer.ls(rp, opts) end)
-
-    case ls.(remote_path, device: device_id) do
-      {:ok, files} ->
-        DalaDev.Output.info("")
-        Enum.each(files, &DalaDev.Output.info("  #{&1}"))
-        DalaDev.Output.info("")
-
-      {:error, reason} ->
-        Mix.raise(reason)
     end
   end
 end

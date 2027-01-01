@@ -74,35 +74,39 @@ defmodule Mix.Tasks.Dala.Publish.Android do
 
   @impl Mix.Task
   def run(argv) do
-    DalaDev.CLI.configure_output([])
+    if DalaDev.MixTaskHelp.maybe_print_help(argv, __MODULE__) do
+      :ok
+    else
+      DalaDev.CLI.configure_output([])
 
-    {opts, args, _} = DalaDev.CLI.parse(argv, switches: @switches)
+      {opts, args, _} = DalaDev.CLI.parse(argv, switches: @switches)
 
-    hooks = Application.get_env(:dala_dev, :publish_android_task_hooks, %{})
+      hooks = Application.get_env(:dala_dev, :publish_android_task_hooks, %{})
 
-    unless File.dir?("android") do
-      Mix.raise("No android/ directory found. Run from the root of a dala Android project.")
+      unless File.dir?("android") do
+        Mix.raise("No android/ directory found. Run from the root of a dala Android project.")
+      end
+
+      aab_path = resolve_aab_path(args)
+      gp_config = Map.get(hooks, :load_config, fn -> load_google_play_config!() end).()
+      track = opts[:track] || gp_config[:track] || "internal"
+
+      DalaDev.Output.info("")
+      DalaDev.Output.step("Uploading to Google Play Console")
+      DalaDev.Output.info("AAB:        #{aab_path}")
+      DalaDev.Output.info("Package:    #{gp_config[:package_name]}")
+      DalaDev.Output.info("Track:      #{track}")
+      DalaDev.Output.info("Service Ac: #{gp_config[:service_account_json]}")
+      DalaDev.Output.info("")
+
+      # Validate service account JSON
+      validate = Map.get(hooks, :validate_service_account, &validate_service_account!/1)
+      service_account = validate.(gp_config[:service_account_json])
+
+      # Upload to Google Play
+      upload = Map.get(hooks, :upload, &upload_to_google_play/5)
+      upload.(aab_path, gp_config, track, service_account, opts[:verbose])
     end
-
-    aab_path = resolve_aab_path(args)
-    gp_config = Map.get(hooks, :load_config, fn -> load_google_play_config!() end).()
-    track = opts[:track] || gp_config[:track] || "internal"
-
-    DalaDev.Output.info("")
-    DalaDev.Output.step("Uploading to Google Play Console")
-    DalaDev.Output.info("AAB:        #{aab_path}")
-    DalaDev.Output.info("Package:    #{gp_config[:package_name]}")
-    DalaDev.Output.info("Track:      #{track}")
-    DalaDev.Output.info("Service Ac: #{gp_config[:service_account_json]}")
-    DalaDev.Output.info("")
-
-    # Validate service account JSON
-    validate = Map.get(hooks, :validate_service_account, &validate_service_account!/1)
-    service_account = validate.(gp_config[:service_account_json])
-
-    # Upload to Google Play
-    upload = Map.get(hooks, :upload, &upload_to_google_play/5)
-    upload.(aab_path, gp_config, track, service_account, opts[:verbose])
   end
 
   defp resolve_aab_path([path]) when is_binary(path) do

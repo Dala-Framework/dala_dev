@@ -42,6 +42,10 @@ defmodule Mix.Tasks.Dala.Doctor do
 
   @impl Mix.Task
   def run(args) do
-    DalaDev.Doctor.run(args)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      DalaDev.Doctor.run(args)
+    end
   end
 end

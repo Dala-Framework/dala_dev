@@ -19,26 +19,30 @@ defmodule Mix.Tasks.Dala.Link do
 
   @impl Mix.Task
   def run(args) do
-    {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
+    if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
+      :ok
+    else
+      {opts, positional, _} = DalaDev.CLI.parse(args, switches: @switches)
 
-    DalaDev.CLI.configure_output(opts)
+      DalaDev.CLI.configure_output(opts)
 
-    case positional do
-      [url] ->
-        unless DalaDev.DeepLink.valid_url?(url) do
-          DalaDev.Output.error(
-            "#{inspect(url)} has no URL scheme — expected something like https://… or myapp://…"
-          )
+      case positional do
+        [url] ->
+          unless DalaDev.DeepLink.valid_url?(url) do
+            DalaDev.Output.error(
+              "#{inspect(url)} has no URL scheme — expected something like https://… or myapp://…"
+            )
 
-          exit({:shutdown, 1})
-        end
+            exit({:shutdown, 1})
+          end
 
-        results = DalaDev.DeepLink.open(url, device: opts[:device])
+          results = DalaDev.DeepLink.open(url, device: opts[:device])
 
-        report(results)
+          report(results)
 
-      _ ->
-        Mix.raise("Usage: mix dala.link <url> [--device <id>]")
+        _ ->
+          Mix.raise("Usage: mix dala.link <url> [--device <id>]")
+      end
     end
   end
 
