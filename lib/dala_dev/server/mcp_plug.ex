@@ -7,13 +7,21 @@ if Code.ensure_loaded?(Phoenix.LiveView) do
 
     def init(opts), do: opts
 
-    def call(%Plug.Conn{method: "POST", request_path: path} = conn, _opts) when path in ["/mcp", "/mcp/rpc"] do
+    def call(%Plug.Conn{method: "POST", request_path: path} = conn, _opts)
+        when path in ["/mcp", "/mcp/rpc"] do
       {:ok, body, conn} = read_body(conn)
 
       response =
         case JSON.decode(body) do
-          {:ok, msg} -> Protocol.handle_message(msg)
-          {:error, _} -> %{"jsonrpc" => "2.0", "id" => nil, "error" => %{"code" => -32700, "message" => "Parse error"}}
+          {:ok, msg} ->
+            Protocol.handle_message(msg)
+
+          {:error, _} ->
+            %{
+              "jsonrpc" => "2.0",
+              "id" => nil,
+              "error" => %{"code" => -32700, "message" => "Parse error"}
+            }
         end
 
       json(conn, response || %{"jsonrpc" => "2.0", "id" => nil, "result" => %{}})

@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2027-01-02
+
+### Added
+
+- Added canonical native build environment selection for build/prebuild/deploy orchestration (`android-emulator`, `android-device`, `ios-simulator`, `ios-device`) with precedence: explicit `--target` > explicit `--device` type > unambiguous connected device type > platform default.
+- Added `--target <env>` to `mix dala.build`, `mix dala.deploy --native`, and `mix dala.prebuild` (with platform/target conflict validation and target-aware ABI/arch resolution).
+
+### Changed
+
+- Android native prebuild/build/deploy now provision/copy OTP and JNI inputs only for selected ABIs, pass `DALA_BUILD_ENV`/`DALA_ANDROID_ABIS` and per-ABI OTP env vars to Gradle, and map OTP push directories for selected ABIs (including `x86_64`/`x86`).
+- iOS simulator/device native builds now resolve canonical env/arch, pass `DALA_BUILD_ENV` (and `DALA_IOS_SIM_ARCH` for simulator), and validate simulator OTP architecture includes before invoking the build (no cross-arch fallback).
+- OTP runtime ABI mapping is explicit (no silent arm64 fallback): unsupported/unavailable Android ABI runtimes fail actionably unless an explicit runtime override is provided.
+- Generated iOS physical-device build script (`ios/build_device.sh`) now validates `ios-device` target and prefers the target-aware Dala iOS Rust build script when available.
+
 ## [0.14.2] - 2027-01-02
 
 ### Fixed

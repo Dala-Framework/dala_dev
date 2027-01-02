@@ -62,7 +62,8 @@ defmodule DalaDev.MixTaskHelpTest do
 
   describe "maybe_print_help/2" do
     test "prints help and returns true for -h" do
-      output = capture_io(fn -> assert MixTaskHelp.maybe_print_help(["-h"], Mix.Tasks.Dala.Deploy) end)
+      output =
+        capture_io(fn -> assert MixTaskHelp.maybe_print_help(["-h"], Mix.Tasks.Dala.Deploy) end)
 
       assert output =~ "mix dala.deploy"
       assert output =~ "Build and deploy to all connected dala devices"
@@ -71,7 +72,9 @@ defmodule DalaDev.MixTaskHelpTest do
 
     test "prints help and returns true for --help" do
       output =
-        capture_io(fn -> assert MixTaskHelp.maybe_print_help(["--help"], Mix.Tasks.Dala.Devices) end)
+        capture_io(fn ->
+          assert MixTaskHelp.maybe_print_help(["--help"], Mix.Tasks.Dala.Devices)
+        end)
 
       assert output =~ "mix dala.devices"
       assert output =~ "List all connected Android and iOS devices"
@@ -79,7 +82,9 @@ defmodule DalaDev.MixTaskHelpTest do
 
     test "returns false and prints nothing for normal args" do
       output =
-        capture_io(fn -> refute MixTaskHelp.maybe_print_help(["--json"], Mix.Tasks.Dala.Deploy) end)
+        capture_io(fn ->
+          refute MixTaskHelp.maybe_print_help(["--json"], Mix.Tasks.Dala.Deploy)
+        end)
 
       assert output == ""
     end

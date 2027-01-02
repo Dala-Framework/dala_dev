@@ -14,8 +14,14 @@ defmodule DalaDev.OtpDownloaderPackageTest do
     System.put_env("DALA_OTP_ARCHIVE_EXT", "tar.gz")
 
     on_exit(fn ->
-      if old_cache, do: System.put_env("DALA_CACHE_DIR", old_cache), else: System.delete_env("DALA_CACHE_DIR")
-      if old_archive_ext, do: System.put_env("DALA_OTP_ARCHIVE_EXT", old_archive_ext), else: System.delete_env("DALA_OTP_ARCHIVE_EXT")
+      if old_cache,
+        do: System.put_env("DALA_CACHE_DIR", old_cache),
+        else: System.delete_env("DALA_CACHE_DIR")
+
+      if old_archive_ext,
+        do: System.put_env("DALA_OTP_ARCHIVE_EXT", old_archive_ext),
+        else: System.delete_env("DALA_OTP_ARCHIVE_EXT")
+
       File.rm_rf!(tmp)
     end)
 
@@ -86,6 +92,7 @@ defmodule DalaDev.OtpDownloaderPackageTest do
     test "reports invalid when Android OTP runtime has misaligned ERTS helpers", %{cache: cache} do
       dir = Path.join(cache, "otp-android-73ba6e0f")
       File.mkdir_p!(Path.join([dir, "erts-16.1", "bin"]))
+
       for {rel, content} <- DalaDev.Test.AndroidElfFixtures.android_runtime_files(0x1000) do
         path = Path.join(dir, rel)
         File.mkdir_p!(Path.dirname(path))
@@ -120,7 +127,12 @@ defmodule DalaDev.OtpDownloaderPackageTest do
     end
 
     test "clears all OTP target caches but leaves unrelated cache entries", %{cache: cache} do
-      for name <- ["otp-android-73ba6e0f", "otp-android-arm32-73ba6e0f", "otp-ios-sim-73ba6e0f", "otp-ios-device-73ba6e0f"] do
+      for name <- [
+            "otp-android-73ba6e0f",
+            "otp-android-arm32-73ba6e0f",
+            "otp-ios-sim-73ba6e0f",
+            "otp-ios-device-73ba6e0f"
+          ] do
         File.mkdir_p!(Path.join([cache, name, "erts-16.1"]))
       end
 
@@ -131,7 +143,12 @@ defmodule DalaDev.OtpDownloaderPackageTest do
       assert {:ok, cleared} = OtpDownloader.clear_cache(:all)
       assert length(cleared) == 4
 
-      for name <- ["otp-android-73ba6e0f", "otp-android-arm32-73ba6e0f", "otp-ios-sim-73ba6e0f", "otp-ios-device-73ba6e0f"] do
+      for name <- [
+            "otp-android-73ba6e0f",
+            "otp-android-arm32-73ba6e0f",
+            "otp-ios-sim-73ba6e0f",
+            "otp-ios-device-73ba6e0f"
+          ] do
         refute File.exists?(Path.join(cache, name))
       end
 
@@ -145,7 +162,12 @@ defmodule DalaDev.OtpDownloaderPackageTest do
 
   describe "import_tarball/3" do
     test "imports a valid tarball into target cache", %{cache: cache} do
-      tar = make_tarball(cache, "import-android.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
+      tar =
+        make_tarball(
+          cache,
+          "import-android.tar.gz",
+          DalaDev.Test.AndroidElfFixtures.android_runtime_files()
+        )
 
       assert {:ok, dir} = OtpDownloader.import_tarball("android-arm64", tar)
       assert dir == Path.join(cache, "otp-android-73ba6e0f")
@@ -153,7 +175,9 @@ defmodule DalaDev.OtpDownloaderPackageTest do
     end
 
     test "rejects missing tarball" do
-      assert {:error, reason} = OtpDownloader.import_tarball("android-arm64", "/nope/missing.tar.gz")
+      assert {:error, reason} =
+               OtpDownloader.import_tarball("android-arm64", "/nope/missing.tar.gz")
+
       assert reason =~ "not found"
     end
 
@@ -175,7 +199,12 @@ defmodule DalaDev.OtpDownloaderPackageTest do
     end
 
     test "rejects Android tarball with misaligned ERTS helpers and cleans up", %{cache: cache} do
-      tar = make_tarball(cache, "android-bad-16k.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files(0x1000))
+      tar =
+        make_tarball(
+          cache,
+          "android-bad-16k.tar.gz",
+          DalaDev.Test.AndroidElfFixtures.android_runtime_files(0x1000)
+        )
 
       assert {:error, reason} = OtpDownloader.import_tarball("android-arm64", tar)
       assert reason =~ "16 KB" or reason =~ "16KB" or reason =~ "not 16 KB"
@@ -215,13 +244,22 @@ defmodule DalaDev.OtpDownloaderPackageTest do
   end
 
   test "explicit local tarball path is used before remote download fallback", %{cache: cache} do
-    tar = make_tarball(cache, "explicit.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
+    tar =
+      make_tarball(
+        cache,
+        "explicit.tar.gz",
+        DalaDev.Test.AndroidElfFixtures.android_runtime_files()
+      )
+
     exec = fn "curl", _args, _opts -> {:ok, {"curl: (22) 404", 22}} end
 
-    out = ExUnit.CaptureIO.capture_io(fn ->
-      assert {:ok, dir} = OtpDownloader.ensure_android("arm64-v8a", exec: exec, local_tarball: tar)
-      assert dir == Path.join(cache, "otp-android-73ba6e0f")
-    end)
+    out =
+      ExUnit.CaptureIO.capture_io(fn ->
+        assert {:ok, dir} =
+                 OtpDownloader.ensure_android("arm64-v8a", exec: exec, local_tarball: tar)
+
+        assert dir == Path.join(cache, "otp-android-73ba6e0f")
+      end)
 
     assert out =~ "Using local OTP tarball"
   end
@@ -229,20 +267,34 @@ defmodule DalaDev.OtpDownloaderPackageTest do
   test "explicit local tarball path takes precedence over env tarball dir", %{cache: cache} do
     env_dir = Path.join(cache, "env")
     File.mkdir_p!(env_dir)
-    _env_tar = make_tarball(env_dir, "otp-android-73ba6e0f.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
-    explicit = make_tarball(cache, "explicit.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
+
+    _env_tar =
+      make_tarball(
+        env_dir,
+        "otp-android-73ba6e0f.tar.gz",
+        DalaDev.Test.AndroidElfFixtures.android_runtime_files()
+      )
+
+    explicit =
+      make_tarball(
+        cache,
+        "explicit.tar.gz",
+        DalaDev.Test.AndroidElfFixtures.android_runtime_files()
+      )
+
     System.put_env("DALA_OTP_LOCAL_TARBALL_DIR", env_dir)
 
     exec = fn "curl", _args, _opts -> {:ok, {"curl: (22) 404", 22}} end
 
     ExUnit.CaptureIO.capture_io(fn ->
-      assert {:ok, dir} = OtpDownloader.ensure_android("arm64-v8a", exec: exec, local_tarball: explicit)
+      assert {:ok, dir} =
+               OtpDownloader.ensure_android("arm64-v8a", exec: exec, local_tarball: explicit)
+
       assert dir == Path.join(cache, "otp-android-73ba6e0f")
     end)
   after
     System.delete_env("DALA_OTP_LOCAL_TARBALL_DIR")
   end
-
 
   describe "build/2" do
     test "builds target end-to-end and caches runtime by default", %{cache: cache} do
@@ -260,22 +312,28 @@ defmodule DalaDev.OtpDownloaderPackageTest do
       write_script(scripts, "xcompile_android.sh", "#!/bin/sh\nexit 0\n")
       write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\nexit 0\n")
 
-      _tar = make_tarball(out_dir, "otp-android-73ba6e0f.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
+      _tar =
+        make_tarball(
+          out_dir,
+          "otp-android-73ba6e0f.tar.gz",
+          DalaDev.Test.AndroidElfFixtures.android_runtime_files()
+        )
 
-      out = ExUnit.CaptureIO.capture_io(fn ->
-        assert {:ok, result} =
-                 OtpDownloader.build("android-arm64",
-                   scripts_dir: scripts,
-                   otp_source: otp_source,
-                   local_out_dir: out_dir,
-                   android_release_dir: release_dir
-                 )
+      out =
+        ExUnit.CaptureIO.capture_io(fn ->
+          assert {:ok, result} =
+                   OtpDownloader.build("android-arm64",
+                     scripts_dir: scripts,
+                     otp_source: otp_source,
+                     local_out_dir: out_dir,
+                     android_release_dir: release_dir
+                   )
 
-        assert result.target == "android-arm64"
-        assert result.cache_dir == Path.join(cache, "otp-android-73ba6e0f")
-        assert File.dir?(Path.join(result.cache_dir, "erts-16.1"))
-        assert is_binary(result.tarball)
-      end)
+          assert result.target == "android-arm64"
+          assert result.cache_dir == Path.join(cache, "otp-android-73ba6e0f")
+          assert File.dir?(Path.join(result.cache_dir, "erts-16.1"))
+          assert is_binary(result.tarball)
+        end)
 
       assert out =~ "Running local OTP build script"
     end
@@ -291,14 +349,23 @@ defmodule DalaDev.OtpDownloaderPackageTest do
       File.write!(Path.join(otp_source, "otp_build"), "#!/bin/sh\n")
 
       targets = [
-        {"android-arm64", "xcompile_android.sh", "tarball_android_arm64.sh", "otp-android-73ba6e0f.tar.gz",
-         DalaDev.Test.AndroidElfFixtures.android_runtime_files()},
-        {"android-arm32", "xcompile_android_arm32.sh", "tarball_android_arm32.sh", "otp-android-arm32-73ba6e0f.tar.gz",
+        {"android-arm64", "xcompile_android.sh", "tarball_android_arm64.sh",
+         "otp-android-73ba6e0f.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files()},
+        {"android-arm32", "xcompile_android_arm32.sh", "tarball_android_arm32.sh",
+         "otp-android-arm32-73ba6e0f.tar.gz",
          DalaDev.Test.AndroidElfFixtures.android_runtime_files()},
         {"ios-sim", "xcompile_ios_sim.sh", "tarball_ios_sim.sh", "otp-ios-sim-73ba6e0f.tar.gz",
          ["erts-16.1/bin/beam.smp"]},
-        {"ios-device", "xcompile_ios_device.sh", "tarball_ios_device.sh", "otp-ios-device-73ba6e0f.tar.gz",
-         ["erts-16.1/bin/beam.smp", "erts/epmd/src/epmd.c", "erts/epmd/src/epmd_srv.c", "erts/epmd/src/epmd_cli.c", "erts/epmd/src/epmd.h", "erts/epmd/src/epmd_int.h"]}
+        {"ios-device", "xcompile_ios_device.sh", "tarball_ios_device.sh",
+         "otp-ios-device-73ba6e0f.tar.gz",
+         [
+           "erts-16.1/bin/beam.smp",
+           "erts/epmd/src/epmd.c",
+           "erts/epmd/src/epmd_srv.c",
+           "erts/epmd/src/epmd_cli.c",
+           "erts/epmd/src/epmd.h",
+           "erts/epmd/src/epmd_int.h"
+         ]}
       ]
 
       Enum.each(targets, fn {target, xcompile, tar_script, tar_name, tar_files} ->
@@ -314,21 +381,22 @@ defmodule DalaDev.OtpDownloaderPackageTest do
           {:ok, {"", 0}}
         end
 
-        out = ExUnit.CaptureIO.capture_io(fn ->
-          assert {:ok, result} =
-                   OtpDownloader.build(target,
-                     scripts_dir: scripts,
-                     otp_source: otp_source,
-                     local_out_dir: out_dir,
-                     android_release_dir: Path.join(tmp, "android"),
-                     android_arm32_release_dir: Path.join(tmp, "android-arm32"),
-                     ios_sim_release_dir: Path.join(tmp, "ios-sim"),
-                     ios_device_release_dir: Path.join(tmp, "ios-device"),
-                     exec: exec
-                   )
+        out =
+          ExUnit.CaptureIO.capture_io(fn ->
+            assert {:ok, result} =
+                     OtpDownloader.build(target,
+                       scripts_dir: scripts,
+                       otp_source: otp_source,
+                       local_out_dir: out_dir,
+                       android_release_dir: Path.join(tmp, "android"),
+                       android_arm32_release_dir: Path.join(tmp, "android-arm32"),
+                       ios_sim_release_dir: Path.join(tmp, "ios-sim"),
+                       ios_device_release_dir: Path.join(tmp, "ios-device"),
+                       exec: exec
+                     )
 
-          assert result.target == target
-        end)
+            assert result.target == target
+          end)
 
         scripts_called = calls |> :ets.lookup(:call) |> Enum.map(fn {:call, s} -> s end)
         :ets.delete(calls)
@@ -406,24 +474,30 @@ defmodule DalaDev.OtpDownloaderPackageTest do
 
       write_script(scripts, "xcompile_android.sh", "#!/bin/sh\nexit 0\n")
       write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\nexit 0\n")
-      make_tarball(out_dir, "otp-android-73ba6e0f.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
 
-      out = ExUnit.CaptureIO.capture_io(fn ->
-        assert {:ok, result} =
-                 OtpDownloader.build("android-arm64",
-                   scripts_dir: scripts,
-                   otp_source: otp_source,
-                   local_out_dir: out_dir,
-                   android_release_dir: release_dir,
-                   cache: false
-                 )
+      make_tarball(
+        out_dir,
+        "otp-android-73ba6e0f.tar.gz",
+        DalaDev.Test.AndroidElfFixtures.android_runtime_files()
+      )
 
-        assert result.target == "android-arm64"
-        assert result.cached? == false
-        assert result.cache_dir == nil
-        assert String.ends_with?(result.tarball, "otp-android-73ba6e0f.tar.gz")
-        refute File.exists?(Path.join(cache, "otp-android-73ba6e0f"))
-      end)
+      out =
+        ExUnit.CaptureIO.capture_io(fn ->
+          assert {:ok, result} =
+                   OtpDownloader.build("android-arm64",
+                     scripts_dir: scripts,
+                     otp_source: otp_source,
+                     local_out_dir: out_dir,
+                     android_release_dir: release_dir,
+                     cache: false
+                   )
+
+          assert result.target == "android-arm64"
+          assert result.cached? == false
+          assert result.cache_dir == nil
+          assert String.ends_with?(result.tarball, "otp-android-73ba6e0f.tar.gz")
+          refute File.exists?(Path.join(cache, "otp-android-73ba6e0f"))
+        end)
 
       assert out =~ "Running local OTP build script"
     end
@@ -433,7 +507,12 @@ defmodule DalaDev.OtpDownloaderPackageTest do
     test "imports a valid .tar.lz tarball by stripping the single top-level dir", %{cache: cache} do
       assert_tarlz_available!()
 
-      tar = make_tarlz_tarball(cache, "import-android.tar.lz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
+      tar =
+        make_tarlz_tarball(
+          cache,
+          "import-android.tar.lz",
+          DalaDev.Test.AndroidElfFixtures.android_runtime_files()
+        )
 
       assert {:ok, dir} = OtpDownloader.import_tarball("android-arm64", tar)
       assert dir == Path.join(cache, "otp-android-73ba6e0f")
@@ -444,7 +523,11 @@ defmodule DalaDev.OtpDownloaderPackageTest do
     test "rejects .tar.lz tarball with unexpected top-level layout and cleans up", %{cache: cache} do
       assert_tarlz_available!()
 
-      tar = make_tarlz_tarball_flat(cache, "bad-layout.tar.lz", ["erts-16.1/bin/beam.smp", "extra.txt"])
+      tar =
+        make_tarlz_tarball_flat(cache, "bad-layout.tar.lz", [
+          "erts-16.1/bin/beam.smp",
+          "extra.txt"
+        ])
 
       assert {:error, reason} = OtpDownloader.import_tarball("android-arm64", tar)
       assert reason =~ "unexpected top-level layout"

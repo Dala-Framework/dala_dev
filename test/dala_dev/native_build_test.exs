@@ -326,8 +326,12 @@ defmodule DalaDev.NativeBuildTest do
     test "keeps config ios_profile_uuid when CLI override is absent" do
       cfg = [ios_profile_uuid: "from-config"]
       assert NativeBuild.merge_build_opts(cfg, [])[:ios_profile_uuid] == "from-config"
-      assert NativeBuild.merge_build_opts(cfg, ios_profile_uuid: nil)[:ios_profile_uuid] == "from-config"
-      assert NativeBuild.merge_build_opts(cfg, ios_profile_uuid: "")[:ios_profile_uuid] == "from-config"
+
+      assert NativeBuild.merge_build_opts(cfg, ios_profile_uuid: nil)[:ios_profile_uuid] ==
+               "from-config"
+
+      assert NativeBuild.merge_build_opts(cfg, ios_profile_uuid: "")[:ios_profile_uuid] ==
+               "from-config"
     end
   end
 
@@ -375,7 +379,9 @@ defmodule DalaDev.NativeBuildTest do
 
       capture_io(fn ->
         assert {:ok, {"uuid-b", "TEAMID"}} =
-                 NativeBuild.resolve_profile_uuid(nil, "com.example.app", nil, profile_dirs: [dir])
+                 NativeBuild.resolve_profile_uuid(nil, "com.example.app", nil,
+                   profile_dirs: [dir]
+                 )
       end)
     end
 

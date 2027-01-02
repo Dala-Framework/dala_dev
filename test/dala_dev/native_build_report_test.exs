@@ -96,9 +96,6 @@ defmodule DalaDev.NativeBuildReportTest do
     path =
       Path.join([
         project_dir,
-        "android",
-        "jni",
-        "rust",
         "target",
         rust_target,
         "release",
@@ -660,6 +657,9 @@ defmodule DalaDev.NativeBuildReportTest do
         "adb", ["devices"], _opts ->
           {"List of devices attached\nS1\tdevice\n", 0}
 
+        "adb", ["-s", _serial, "shell", "getprop", "ro.product.cpu.abi"], _opts ->
+          {"arm64-v8a\n", 0}
+
         _cmd, _args, _opts ->
           {"", 0}
       end
@@ -694,19 +694,27 @@ defmodule DalaDev.NativeBuildReportTest do
         "rustup", ["target", "list", "--installed"], _opts ->
           {"aarch64-linux-android\narmv7-linux-androideabi\n", 0}
 
-        "cargo", ["build", "--release", "--target", target], _opts ->
-          send(parent, {:cargo, target})
+        "cargo", args, _opts ->
+          if "build" in args do
+            target = Enum.at(args, Enum.find_index(args, &(&1 == "--target")) + 1)
+            send(parent, {:cargo, target})
 
-          abi =
-            case target do
-              "aarch64-linux-android" -> "arm64-v8a"
-              "armv7-linux-androideabi" -> "armeabi-v7a"
-            end
+            abi =
+              case target do
+                "aarch64-linux-android" -> "arm64-v8a"
+                "armv7-linux-androideabi" -> "armeabi-v7a"
+                "x86_64-linux-android" -> "x86_64"
+                "i686-linux-android" -> "x86"
+              end
 
-          lib = DalaDev.NativeBuild.AndroidRust.lib_path(tmp, abi)
-          File.mkdir_p!(Path.dirname(lib))
-          File.write!(lib, "built")
-          {"ok", 0}
+            artifact = if Enum.any?(args, &String.contains?(&1, "dala_nif")), do: :nif, else: :beam
+            lib = DalaDev.NativeBuild.AndroidRust.lib_path(tmp, abi, artifact)
+            File.mkdir_p!(Path.dirname(lib))
+            File.write!(lib, "built")
+            {"ok", 0}
+          else
+            {"ok", 0}
+          end
 
         "bash", [gradlew, task, "--no-daemon"], _opts ->
           if String.ends_with?(gradlew, "gradlew") do
@@ -739,6 +747,9 @@ defmodule DalaDev.NativeBuildReportTest do
 
         "adb", ["-s", "S1", "install", _apk], _opts ->
           {"Success\n", 0}
+
+        "adb", ["-s", _serial, "shell", "getprop", "ro.product.cpu.abi"], _opts ->
+          {"arm64-v8a\n", 0}
 
         _cmd, _args, _opts ->
           {"", 0}
@@ -800,6 +811,9 @@ defmodule DalaDev.NativeBuildReportTest do
 
         "adb", ["-s", "S1", "install", _apk], _opts ->
           {"Success\n", 0}
+
+        "adb", ["-s", _serial, "shell", "getprop", "ro.product.cpu.abi"], _opts ->
+          {"arm64-v8a\n", 0}
 
         _cmd, _args, _opts ->
           {"", 0}
@@ -885,9 +899,6 @@ defmodule DalaDev.NativeBuildReportTest do
       File.rm(
         Path.join([
           project_dir,
-          "android",
-          "jni",
-          "rust",
           "target",
           target,
           "release",

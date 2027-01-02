@@ -67,12 +67,25 @@ defmodule Mix.Tasks.Dala.Otp do
       target = opts[:target] || Enum.at(argv, 1)
 
       case action do
-        "status" -> do_status(target)
-        "list" -> do_status(target)
-        "import" -> do_import(target, opts)
-        "build" -> do_build(target, opts)
-        "clear" -> do_clear(target, opts)
-        other -> Mix.raise("Unknown dala.otp action #{inspect(other)}. Use: status, import, build, clear")
+        "status" ->
+          do_status(target)
+
+        "list" ->
+          do_status(target)
+
+        "import" ->
+          do_import(target, opts)
+
+        "build" ->
+          do_build(target, opts)
+
+        "clear" ->
+          do_clear(target, opts)
+
+        other ->
+          Mix.raise(
+            "Unknown dala.otp action #{inspect(other)}. Use: status, import, build, clear"
+          )
       end
     end
   end
@@ -90,7 +103,10 @@ defmodule Mix.Tasks.Dala.Otp do
 
         Enum.each(entries, &print_status/1)
         DalaDev.Output.info("")
-        DalaDev.Output.hint("Use `mix dala.otp import --target <id> --tarball <path>` or `mix dala.otp build --target <id>`.")
+
+        DalaDev.Output.hint(
+          "Use `mix dala.otp import --target <id> --tarball <path>` or `mix dala.otp build --target <id>`."
+        )
 
       {:ok, entry} ->
         DalaDev.Output.info("")
@@ -104,11 +120,12 @@ defmodule Mix.Tasks.Dala.Otp do
   end
 
   defp print_status(entry) do
-    icon = case entry.status do
-      :valid -> "●"
-      :invalid -> "!"
-      :missing -> "○"
-    end
+    icon =
+      case entry.status do
+        :valid -> "●"
+        :invalid -> "!"
+        :missing -> "○"
+      end
 
     DalaDev.Output.info("  #{icon} #{entry.id} (#{entry.status})")
     DalaDev.Output.info("    cache: #{entry.cache_dir}")
@@ -120,6 +137,7 @@ defmodule Mix.Tasks.Dala.Otp do
   end
 
   defp do_import(nil, _opts), do: Mix.raise("--target is required for import")
+
   defp do_import(target, opts) do
     tarball = opts[:tarball] || opts[:local_tarball]
 
@@ -137,6 +155,7 @@ defmodule Mix.Tasks.Dala.Otp do
   end
 
   defp do_build(nil, _opts), do: Mix.raise("--target is required for build")
+
   defp do_build(target, opts) do
     build_opts =
       []
@@ -150,7 +169,10 @@ defmodule Mix.Tasks.Dala.Otp do
       {:ok, %{cached?: false} = result} ->
         DalaDev.Output.success("Built OTP runtime for #{result.target} (cache install skipped)")
         DalaDev.Output.info("  tarball: #{result.tarball}")
-        DalaDev.Output.hint("Re-run without --no-cache to install this runtime into the local cache.")
+
+        DalaDev.Output.hint(
+          "Re-run without --no-cache to install this runtime into the local cache."
+        )
 
       {:ok, result} ->
         DalaDev.Output.success("Built OTP runtime for #{result.target}")
@@ -197,7 +219,10 @@ defmodule Mix.Tasks.Dala.Otp do
   defp maybe_put_release_dirs(build_opts, opts) do
     build_opts
     |> maybe_put(:android_release_dir, opts[:android_release_dir] || opts[:release_dir])
-    |> maybe_put(:android_arm32_release_dir, opts[:android_arm32_release_dir] || opts[:release_dir])
+    |> maybe_put(
+      :android_arm32_release_dir,
+      opts[:android_arm32_release_dir] || opts[:release_dir]
+    )
     |> maybe_put(:ios_sim_release_dir, opts[:ios_sim_release_dir] || opts[:release_dir])
     |> maybe_put(:ios_device_release_dir, opts[:ios_device_release_dir] || opts[:release_dir])
   end

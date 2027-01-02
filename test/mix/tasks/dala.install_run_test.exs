@@ -86,7 +86,16 @@ defmodule Mix.Tasks.Dala.InstallRunTest do
            ok: true,
            status: :ok,
            items: [
-             %{platform: :android, kind: :android_rust, status: :built, message: "Built missing Android Rust libraries", detail: nil, remediation: [], path: nil, issue: nil}
+             %{
+               platform: :android,
+               kind: :android_rust,
+               status: :built,
+               message: "Built missing Android Rust libraries",
+               detail: nil,
+               remediation: [],
+               path: nil,
+               issue: nil
+             }
            ],
            errors: []
          }}
@@ -112,10 +121,28 @@ defmodule Mix.Tasks.Dala.InstallRunTest do
            ok: false,
            status: :error,
            items: [
-             %{platform: :android, kind: :android_rust, status: :error, message: "Android NDK is missing; cannot build missing Dala Android Rust library", detail: nil, remediation: ["Install Android NDK"], path: nil, issue: %{kind: :missing_ndk}}
+             %{
+               platform: :android,
+               kind: :android_rust,
+               status: :error,
+               message: "Android NDK is missing; cannot build missing Dala Android Rust library",
+               detail: nil,
+               remediation: ["Install Android NDK"],
+               path: nil,
+               issue: %{kind: :missing_ndk}
+             }
            ],
            errors: [
-             %{platform: :android, kind: :android_rust, status: :error, message: "Android NDK is missing; cannot build missing Dala Android Rust library", detail: nil, remediation: ["Install Android NDK"], path: nil, issue: %{kind: :missing_ndk}}
+             %{
+               platform: :android,
+               kind: :android_rust,
+               status: :error,
+               message: "Android NDK is missing; cannot build missing Dala Android Rust library",
+               detail: nil,
+               remediation: ["Install Android NDK"],
+               path: nil,
+               issue: %{kind: :missing_ndk}
+             }
            ]
          }}
       end
@@ -141,10 +168,30 @@ defmodule Mix.Tasks.Dala.InstallRunTest do
            ok: false,
            status: :error,
            items: [
-             %{platform: :android, kind: :android_rust, status: :error, message: "Failed to build Dala Android Rust library for arm64-v8a (aarch64-linux-android)", detail: "boom", remediation: ["Check logs"], path: nil, issue: %{kind: :rust_build_failed}}
+             %{
+               platform: :android,
+               kind: :android_rust,
+               status: :error,
+               message:
+                 "Failed to build Dala Android Rust library for arm64-v8a (aarch64-linux-android)",
+               detail: "boom",
+               remediation: ["Check logs"],
+               path: nil,
+               issue: %{kind: :rust_build_failed}
+             }
            ],
            errors: [
-             %{platform: :android, kind: :android_rust, status: :error, message: "Failed to build Dala Android Rust library for arm64-v8a (aarch64-linux-android)", detail: "boom", remediation: ["Check logs"], path: nil, issue: %{kind: :rust_build_failed}}
+             %{
+               platform: :android,
+               kind: :android_rust,
+               status: :error,
+               message:
+                 "Failed to build Dala Android Rust library for arm64-v8a (aarch64-linux-android)",
+               detail: "boom",
+               remediation: ["Check logs"],
+               path: nil,
+               issue: %{kind: :rust_build_failed}
+             }
            ]
          }}
       end

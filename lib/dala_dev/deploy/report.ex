@@ -4,7 +4,15 @@ defmodule DalaDev.Deploy.Report do
   alias DalaDev.Deploy.Result
   alias DalaDev.Diagnostics
 
-  defstruct results: [], deployed: [], failed: [], skipped: [], diagnostics: [], preflight: [], build: nil, ok: true, status: :ok
+  defstruct results: [],
+            deployed: [],
+            failed: [],
+            skipped: [],
+            diagnostics: [],
+            preflight: [],
+            build: nil,
+            ok: true,
+            status: :ok
 
   @type t :: %__MODULE__{}
 
@@ -13,7 +21,11 @@ defmodule DalaDev.Deploy.Report do
     preflight = Keyword.get(opts, :preflight, [])
     build = Keyword.get(opts, :build)
     diagnostics = Keyword.get(opts, :diagnostics, [])
-    all_diags = diagnostics ++ preflight ++ Enum.flat_map(results, & &1.diagnostics) ++ build_diagnostics(build)
+
+    all_diags =
+      diagnostics ++
+        preflight ++ Enum.flat_map(results, & &1.diagnostics) ++ build_diagnostics(build)
+
     failed? = Enum.any?(results, &(&1.status == :error)) or Diagnostics.any_error?(all_diags)
 
     %__MODULE__{

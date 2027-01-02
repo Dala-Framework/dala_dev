@@ -58,7 +58,9 @@ defmodule DalaDev.AndroidElfTest do
       dir = tmp_dir("otp-ok")
       bin = Path.join([dir, "erts-16.1", "bin"])
       File.mkdir_p!(bin)
-      for name <- AndroidElf.erts_helpers(), do: File.write!(Path.join(bin, name), elf64(pt_load_align: 0x4000))
+
+      for name <- AndroidElf.erts_helpers(),
+          do: File.write!(Path.join(bin, name), elf64(pt_load_align: 0x4000))
 
       result = AndroidElf.check_otp_runtime(dir)
       assert result.ok?
@@ -100,7 +102,9 @@ defmodule DalaDev.AndroidElfTest do
       dir = tmp_dir("otp-issue-ok")
       bin = Path.join([dir, "erts-16.1", "bin"])
       File.mkdir_p!(bin)
-      for name <- AndroidElf.erts_helpers(), do: File.write!(Path.join(bin, name), elf64(pt_load_align: 0x4000))
+
+      for name <- AndroidElf.erts_helpers(),
+          do: File.write!(Path.join(bin, name), elf64(pt_load_align: 0x4000))
 
       assert AndroidElf.android_otp_16kb_issue(dir, target: "android-arm64") == nil
     end
@@ -123,7 +127,9 @@ defmodule DalaDev.AndroidElfTest do
   end
 
   defp tmp_dir(prefix) do
-    path = Path.join(System.tmp_dir!(), "dala_elf_#{prefix}_#{System.unique_integer([:positive])}")
+    path =
+      Path.join(System.tmp_dir!(), "dala_elf_#{prefix}_#{System.unique_integer([:positive])}")
+
     File.mkdir_p!(path)
     on_exit_make = fn -> File.rm_rf(path) end
     ExUnit.Callbacks.on_exit(on_exit_make)
@@ -148,13 +154,13 @@ defmodule DalaDev.AndroidElfTest do
 
     header =
       <<2::16-little, 183::16-little, 1::32-little, 0::64-little, phoff::64-little, 0::64-little,
-        0::32-little, ehsize::16-little, phentsize::16-little, phnum::16-little, 0::16-little, 0::16-little,
-        0::16-little>>
+        0::32-little, ehsize::16-little, phentsize::16-little, phnum::16-little, 0::16-little,
+        0::16-little, 0::16-little>>
 
     # PT_LOAD = 1, flags=5, offset/vaddr/paddr/filesz/memsz arbitrary, p_align as requested
     phdr =
-      <<1::32-little, 5::32-little, 0::64-little, 0::64-little, 0::64-little, 0::64-little, 0::64-little,
-        p_align::64-little>>
+      <<1::32-little, 5::32-little, 0::64-little, 0::64-little, 0::64-little, 0::64-little,
+        0::64-little, p_align::64-little>>
 
     ident <> header <> phdr
   end
@@ -171,12 +177,12 @@ defmodule DalaDev.AndroidElfTest do
 
     header =
       <<2::16-little, 40::16-little, 1::32-little, 0::32-little, phoff::32-little, 0::32-little,
-        0::32-little, ehsize::16-little, phentsize::16-little, phnum::16-little, 0::16-little, 0::16-little,
-        0::16-little>>
+        0::32-little, ehsize::16-little, phentsize::16-little, phnum::16-little, 0::16-little,
+        0::16-little, 0::16-little>>
 
     phdr =
-      <<1::32-little, 0::32-little, 0::32-little, 0::32-little, 0::32-little, 0::32-little, 5::32-little,
-        p_align::32-little>>
+      <<1::32-little, 0::32-little, 0::32-little, 0::32-little, 0::32-little, 0::32-little,
+        5::32-little, p_align::32-little>>
 
     ident <> header <> phdr
   end
@@ -207,7 +213,12 @@ defmodule DalaDev.AndroidElfTest do
       assert by_name["libbarhopper_v3.so"].remediation =~ "CameraX/ML Kit"
 
       diags = AndroidElf.format_scan_diagnostics(results)
-      assert Enum.any?(diags, &(&1 =~ "liberl_child_setup.so" and &1 =~ "OTP runtime" and &1 =~ "0x1000"))
+
+      assert Enum.any?(
+               diags,
+               &(&1 =~ "liberl_child_setup.so" and &1 =~ "OTP runtime" and &1 =~ "0x1000")
+             )
+
       assert Enum.any?(diags, &(&1 =~ "libbarhopper_v3.so" and &1 =~ "app/third-party"))
     end
   end

@@ -46,4 +46,26 @@ defmodule DalaDev.Build.Ios.ScriptTest do
     assert script =~ "CoreNFC"
     assert script =~ "SystemConfiguration"
   end
+
+  test "build_device_sh/0 validates ios-device env and uses target-aware rust build" do
+    script = Script.build_device_sh()
+    assert script =~ "DALA_BUILD_ENV=\"${DALA_BUILD_ENV:-ios-device}\""
+    assert script =~ "supports only ios-device target"
+    assert script =~ "scripts/build_ios_rust.sh"
+    assert script =~ "DALA_BUILD_ENV=ios-device bash scripts/build_ios_rust.sh"
+
+    # preserve install/signing/epmd behavior
+    assert script =~ "DALA_IOS_SKIP_INSTALL"
+    assert script =~ "codesign"
+    assert script =~ "xcrun devicectl"
+    assert script =~ "epmd.c"
+
+    # bash syntax check
+    path =
+      Path.join(System.tmp_dir!(), "dala_build_device_#{System.unique_integer([:positive])}.sh")
+
+    File.write!(path, script)
+    on_exit(fn -> File.rm(path) end)
+    assert {_, 0} = System.cmd("bash", ["-n", path], stderr_to_stdout: true)
+  end
 end

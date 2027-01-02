@@ -142,7 +142,9 @@ defmodule Mix.Tasks.Dala.DoctorTest do
   end
 
   describe "--quiet and --verbose" do
-    test "quiet suppresses successful/informational lines but keeps errors and remediation", %{tmp: tmp} do
+    test "quiet suppresses successful/informational lines but keeps errors and remediation", %{
+      tmp: tmp
+    } do
       make_healthy_project(tmp, dala_config: [elixir_lib: Path.join(tmp, "missing-lib")])
       healthy_mocks()
 
@@ -162,13 +164,26 @@ defmodule Mix.Tasks.Dala.DoctorTest do
       healthy_mocks()
 
       Process.put(:dala_doctor_sys_cmd, fn
-        "epmd", ["-names"], _opts -> {"epmd: daemon not running", 1}
-        "xcodebuild", ["-version"], _opts -> {"Xcode 16.0\n", 0}
-        "/usr/bin/java", ["-version"], _opts -> {"openjdk version \"21.0.1\"\n", 0}
-        "adb", ["devices", "-l"], _opts -> {"List of devices attached\n", 0}
-        "xcrun", ["simctl", "list", "devices", "booted", "--json"], _opts -> {"{\"devices\":{}}", 0}
-        "lsof", ["-i", ":4200", "-sTCP:LISTEN"], _opts -> {"", 1}
-        _cmd, _args, _opts -> {"", 1}
+        "epmd", ["-names"], _opts ->
+          {"epmd: daemon not running", 1}
+
+        "xcodebuild", ["-version"], _opts ->
+          {"Xcode 16.0\n", 0}
+
+        "/usr/bin/java", ["-version"], _opts ->
+          {"openjdk version \"21.0.1\"\n", 0}
+
+        "adb", ["devices", "-l"], _opts ->
+          {"List of devices attached\n", 0}
+
+        "xcrun", ["simctl", "list", "devices", "booted", "--json"], _opts ->
+          {"{\"devices\":{}}", 0}
+
+        "lsof", ["-i", ":4200", "-sTCP:LISTEN"], _opts ->
+          {"", 1}
+
+        _cmd, _args, _opts ->
+          {"", 1}
       end)
 
       result = run_doctor(["--quiet", "--section", "Tools"], tmp)
@@ -182,13 +197,26 @@ defmodule Mix.Tasks.Dala.DoctorTest do
       healthy_mocks()
 
       Process.put(:dala_doctor_sys_cmd, fn
-        "epmd", ["-names"], _opts -> {"epmd: daemon not running\n", 1}
-        "xcodebuild", ["-version"], _opts -> {"Xcode 16.0\n", 0}
-        "/usr/bin/java", ["-version"], _opts -> {"openjdk version \"21.0.1\"\n", 0}
-        "adb", ["devices", "-l"], _opts -> {"List of devices attached\n", 0}
-        "xcrun", ["simctl", "list", "devices", "booted", "--json"], _opts -> {"{\"devices\":{}}", 0}
-        "lsof", ["-i", ":4200", "-sTCP:LISTEN"], _opts -> {"", 1}
-        _cmd, _args, _opts -> {"", 1}
+        "epmd", ["-names"], _opts ->
+          {"epmd: daemon not running\n", 1}
+
+        "xcodebuild", ["-version"], _opts ->
+          {"Xcode 16.0\n", 0}
+
+        "/usr/bin/java", ["-version"], _opts ->
+          {"openjdk version \"21.0.1\"\n", 0}
+
+        "adb", ["devices", "-l"], _opts ->
+          {"List of devices attached\n", 0}
+
+        "xcrun", ["simctl", "list", "devices", "booted", "--json"], _opts ->
+          {"{\"devices\":{}}", 0}
+
+        "lsof", ["-i", ":4200", "-sTCP:LISTEN"], _opts ->
+          {"", 1}
+
+        _cmd, _args, _opts ->
+          {"", 1}
       end)
 
       quiet_result = run_doctor(["--section", "Tools"], tmp)
@@ -232,10 +260,11 @@ defmodule Mix.Tasks.Dala.DoctorTest do
     healthy_mocks()
     File.cd!(tmp)
 
-    result = capture_run(fn ->
-      Mix.Tasks.Dala.Doctor.run(["--quiet", "--json", "--verbose"])
-      {Output.quiet?(), Output.json?(), Output.verbose?()}
-    end)
+    result =
+      capture_run(fn ->
+        Mix.Tasks.Dala.Doctor.run(["--quiet", "--json", "--verbose"])
+        {Output.quiet?(), Output.json?(), Output.verbose?()}
+      end)
 
     assert {:ok, {true, true, true}} = result.outcome
   end

@@ -81,7 +81,10 @@ defmodule Mix.Tasks.Dala.Icon do
 
       if opts[:adaptive] do
         DalaDev.Output.step("Generating adaptive Android icons")
-        adaptive_opts = if opts[:adaptive_bg], do: [background_color: opts[:adaptive_bg]], else: []
+
+        adaptive_opts =
+          if opts[:adaptive_bg], do: [background_color: opts[:adaptive_bg]], else: []
+
         generator.generate_adaptive(source, project_dir, adaptive_opts)
       end
 

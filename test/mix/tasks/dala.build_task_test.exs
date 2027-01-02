@@ -115,10 +115,22 @@ defmodule Mix.Tasks.Dala.BuildTaskTest do
     Application.put_env(:dala_dev, :build_task_hooks, %{
       prebuild: fn _platforms ->
         send(parent, :prebuild_ran)
+
         %{
           ok: true,
           status: :ok,
-          items: [%{platform: :android, kind: :android_rust, status: :built, message: "Built missing Android Rust libraries", detail: nil, remediation: [], path: nil, issue: nil}],
+          items: [
+            %{
+              platform: :android,
+              kind: :android_rust,
+              status: :built,
+              message: "Built missing Android Rust libraries",
+              detail: nil,
+              remediation: [],
+              path: nil,
+              issue: nil
+            }
+          ],
           errors: []
         }
       end,
@@ -128,8 +140,15 @@ defmodule Mix.Tasks.Dala.BuildTaskTest do
       end,
       build: fn _args ->
         send(parent, :build_ran)
+
         Report.new([
-          Result.new(:android, :debug, :ok, :complete, Diagnostic.ok("build.android.artifact.ok", "Android debug APK built"))
+          Result.new(
+            :android,
+            :debug,
+            :ok,
+            :complete,
+            Diagnostic.ok("build.android.artifact.ok", "Android debug APK built")
+          )
         ])
       end
     })
@@ -148,8 +167,30 @@ defmodule Mix.Tasks.Dala.BuildTaskTest do
         %{
           ok: false,
           status: :error,
-          items: [%{platform: :android, kind: :android_rust, status: :error, message: "Android NDK is missing; cannot build missing Dala Android Rust library", detail: nil, remediation: ["Install Android NDK"], path: nil, issue: %{kind: :missing_ndk}}],
-          errors: [%{platform: :android, kind: :android_rust, status: :error, message: "Android NDK is missing; cannot build missing Dala Android Rust library", detail: nil, remediation: ["Install Android NDK"], path: nil, issue: %{kind: :missing_ndk}}]
+          items: [
+            %{
+              platform: :android,
+              kind: :android_rust,
+              status: :error,
+              message: "Android NDK is missing; cannot build missing Dala Android Rust library",
+              detail: nil,
+              remediation: ["Install Android NDK"],
+              path: nil,
+              issue: %{kind: :missing_ndk}
+            }
+          ],
+          errors: [
+            %{
+              platform: :android,
+              kind: :android_rust,
+              status: :error,
+              message: "Android NDK is missing; cannot build missing Dala Android Rust library",
+              detail: nil,
+              remediation: ["Install Android NDK"],
+              path: nil,
+              issue: %{kind: :missing_ndk}
+            }
+          ]
         }
       end,
       preflight: fn _platforms -> flunk("preflight must not run when prebuild fails") end,

@@ -3,7 +3,17 @@ defmodule DalaDev.Connect.Result do
   alias DalaDev.Diagnostic
 
   @enforce_keys [:platform, :target, :status, :phase, :diagnostic]
-  defstruct [:platform, :target, :name, :node, :device, :status, :phase, :diagnostic, diagnostics: []]
+  defstruct [
+    :platform,
+    :target,
+    :name,
+    :node,
+    :device,
+    :status,
+    :phase,
+    :diagnostic,
+    diagnostics: []
+  ]
 
   @type t :: %__MODULE__{}
 

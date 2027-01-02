@@ -120,6 +120,65 @@ defmodule DalaDev.PrebuildTest do
     assert report.status == :noop
   end
 
+  test "target android-emulator selects emulator ABI only (default device ABI preserved otherwise)" do
+    project_dir = tmp_project!(android?: true)
+
+    ensure = fn _dala_dir, opts ->
+      assert opts[:abis] == ["x86_64"]
+      :ok
+    end
+
+    assert {:ok, _report} =
+             Prebuild.run(
+               project_dir: project_dir,
+               platforms: [:android],
+               dala_dir: project_dir,
+               target: "android-emulator",
+               android_devices: [],
+               host_arch: "x86_64",
+               android_ensure: ensure
+             )
+  end
+
+  test "explicit --abis override wins over target" do
+    project_dir = tmp_project!(android?: true)
+
+    ensure = fn _dala_dir, opts ->
+      assert opts[:abis] == ["arm64-v8a"]
+      :ok
+    end
+
+    assert {:ok, _report} =
+             Prebuild.run(
+               project_dir: project_dir,
+               platforms: [:android],
+               dala_dir: project_dir,
+               target: "android-emulator",
+               android_abis: ["arm64-v8a"],
+               android_devices: [],
+               host_arch: "x86_64",
+               android_ensure: ensure
+             )
+  end
+
+  test "invalid target fails actionably" do
+    project_dir = tmp_project!(android?: true)
+
+    assert {:error, report} =
+             Prebuild.run(
+               project_dir: project_dir,
+               platforms: [:android],
+               dala_dir: project_dir,
+               target: "android-potato",
+               android_devices: [],
+               host_arch: "x86_64"
+             )
+
+    assert [item] = report.errors
+    assert item.message =~ "unknown --target"
+    assert item.message =~ "android-potato"
+  end
+
   defp tmp_project!(opts) do
     dir = Path.join(System.tmp_dir!(), "dala_prebuild_#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
@@ -129,17 +188,21 @@ defmodule DalaDev.PrebuildTest do
 
   defp fake_dala_with_android_libs!(base_dir, abis) do
     dala_dir = Path.join(base_dir, "deps/dala")
-    targets = %{"arm64-v8a" => "aarch64-linux-android", "armeabi-v7a" => "armv7-linux-androideabi"}
+
+    targets = %{
+      "arm64-v8a" => "aarch64-linux-android",
+      "armeabi-v7a" => "armv7-linux-androideabi",
+      "x86_64" => "x86_64-linux-android",
+      "x86" => "i686-linux-android"
+    }
 
     Enum.each(abis, fn abi ->
       target = Map.fetch!(targets, abi)
-      beam_path = Path.join([dala_dir, "android", "jni", "rust", "target", target, "release"])
-      File.mkdir_p!(beam_path)
-      File.write!(Path.join(beam_path, "libdala_beam.a"), "fake")
-
-      nif_path = Path.join([dala_dir, "target", target, "release"])
-      File.mkdir_p!(nif_path)
-      File.write!(Path.join(nif_path, "libdala_nif.a"), "fake")
+      # Both artifacts are produced into CARGO_TARGET_DIR=<dala_dir>/target by AndroidRust.
+      out_dir = Path.join([dala_dir, "target", target, "release"])
+      File.mkdir_p!(out_dir)
+      File.write!(Path.join(out_dir, "libdala_beam.a"), "fake")
+      File.write!(Path.join(out_dir, "libdala_nif.a"), "fake")
     end)
 
     dala_dir

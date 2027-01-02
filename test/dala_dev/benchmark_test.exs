@@ -16,7 +16,7 @@ defmodule DalaDev.BenchmarkTest do
     end
 
     test "passes through atom nodes" do
-      assert Benchmark.resolve_node(:some@host) == :"some@host"
+      assert Benchmark.resolve_node(:some@host) == :some@host
     end
   end
 end

@@ -18,15 +18,15 @@ The system SHALL support an explicit control to enable or disable local OTP runt
 - **THEN** the system does not attempt a local OTP build after a download failure
 
 ### Requirement: Download failure can fall back to local build for all prebuilt targets
-When a prebuilt mobile OTP runtime download fails for a supported target (`android-arm64`, `android-arm32`, `ios-sim`, `ios-device`) and local build fallback is enabled, the system SHALL attempt to provision that runtime via a local build.
+When a prebuilt mobile OTP runtime download fails for a supported target (`android-arm64`, `android-arm32`, `ios-sim`, `ios-device`) and local build fallback is enabled, the system SHALL attempt to provision that runtime via a local build. When a build selects an Android ABI/target with no prebuilt runtime mapping, the system SHALL return an actionable error (or use an explicit runtime path override when provided) instead of silently falling back to a different ABI runtime.
 
-#### Scenario: iOS device download 404 falls back
-- **WHEN** the prebuilt iOS device OTP runtime download fails with an HTTP/download error
-- **THEN** the system attempts a local build for the iOS device runtime instead of failing immediately
+#### Scenario: Download fallback builds missing runtime for selected Android ABI
+- **WHEN** a selected Android device build requires `android-arm64` and the prebuilt download fails with local fallback enabled
+- **THEN** the system attempts a local build for `android-arm64` and uses the resulting cached runtime if successful
 
-#### Scenario: Android or iOS simulator download failure falls back
-- **WHEN** the prebuilt Android or iOS simulator OTP runtime download fails
-- **THEN** the system attempts a local build for the requested target
+#### Scenario: Unsupported/unavailable ABI runtime is diagnosed
+- **WHEN** a selected Android emulator build requires an ABI runtime that has no prebuilt target mapping and no explicit runtime override is provided
+- **THEN** the system fails before build/link with an actionable error naming the ABI, required runtime, and override/remediation options
 
 ### Requirement: Locally built runtime is cached for normal build flow
 A successful local OTP runtime build SHALL place the runtime in the normal Dala OTP cache location for that target so existing build flows can use it without manual relocation.

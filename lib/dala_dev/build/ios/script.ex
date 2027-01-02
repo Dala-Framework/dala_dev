@@ -39,6 +39,13 @@ defmodule DalaDev.Build.Ios.Script do
         exit 1
     fi
 
+    DALA_BUILD_ENV="${DALA_BUILD_ENV:-ios-device}"
+    if [ "$DALA_BUILD_ENV" != "ios-device" ]; then
+        echo "ERROR: ios/build_device.sh supports only ios-device target (got: $DALA_BUILD_ENV)" >&2
+        exit 1
+    fi
+    export DALA_BUILD_ENV
+
     ERTS_VSN=$(ls "$OTP_ROOT" | grep '^erts-' | sort -V | tail -1)
     [ -z "$ERTS_VSN" ] && echo "ERROR: No erts-* in $OTP_ROOT" && exit 1
 
@@ -306,7 +313,11 @@ defmodule DalaDev.Build.Ios.Script do
     RUST_IOS_LIB=""
     if [ -d "$DALA_DIR/ios/rust" ]; then
         echo "=== Building iOS Rust staticlib (device) ==="
-        (cd "$DALA_DIR/ios/rust" && cargo build --release --target aarch64-apple-ios --lib --features dala_bundle_otp 2>/dev/null || cargo build --release --lib --features dala_bundle_otp)
+        if [ -x "$DALA_DIR/scripts/build_ios_rust.sh" ]; then
+            (cd "$DALA_DIR" && DALA_BUILD_ENV=ios-device bash scripts/build_ios_rust.sh)
+        else
+            (cd "$DALA_DIR/ios/rust" && cargo build --release --target aarch64-apple-ios --lib --features dala_bundle_otp 2>/dev/null || cargo build --release --lib --features dala_bundle_otp)
+        fi
         RUST_IOS_LIB=$(ls "$DALA_DIR/ios/rust/target/aarch64-apple-ios/release/libdala_beam_ios.a" \
             "$DALA_DIR/ios/rust/target/release/libdala_beam_ios.a" 2>/dev/null | head -1 || true)
     fi

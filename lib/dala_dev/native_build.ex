@@ -186,10 +186,11 @@ defmodule DalaDev.NativeBuild do
     apk = Path.join(ctx.project_dir, "android/app/build/outputs/apk/debug/app-debug.apk")
     install? = Map.get(ctx, :install?, true)
 
-    with {:ok, otp_arm64} <- ensure_otp(ctx, :android, "arm64-v8a"),
-         {:ok, otp_arm32} <- ensure_otp(ctx, :android, "armeabi-v7a"),
-         :ok <- ensure_jni_libs(otp_arm64, "arm64-v8a", ctx.project_dir),
-         :ok <- ensure_jni_libs(otp_arm32, "armeabi-v7a", ctx.project_dir),
+    with {:ok, android_env} <- resolve_android_env(ctx),
+         ctx <- Map.put(ctx, :android_env, android_env),
+         {:ok, otp_dirs} <- ensure_android_otps(ctx, android_env.abis),
+         ctx = Map.put(ctx, :android_otp_dirs, otp_dirs),
+         :ok <- ensure_android_jni_libs(ctx, otp_dirs),
          :ok <- ensure_android_rust_libs(ctx, :debug),
          :ok <- ensure_launcher_icons(ctx, :debug),
          {:ok, gradle_diag} <- gradle_assemble(ctx) do
@@ -201,8 +202,7 @@ defmodule DalaDev.NativeBuild do
                  ctx,
                  bundle_id,
                  cfg[:elixir_lib],
-                 otp_arm64,
-                 otp_arm32,
+                 otp_dirs,
                  device_id,
                  install_devices
                ) do
@@ -213,7 +213,14 @@ defmodule DalaDev.NativeBuild do
             :complete,
             Diagnostic.ok("build.android.ok", "Android debug build completed",
               detail: "APK installed and OTP pushed where installation succeeded.",
-              data: %{platform: "android", target: "debug", stage: "complete", artifact: apk}
+              data: %{
+                platform: "android",
+                target: "debug",
+                stage: "complete",
+                artifact: apk,
+                env: android_env.env,
+                abis: android_env.abis
+              }
             ),
             diagnostics: [gradle_diag],
             devices: install_devices
@@ -246,7 +253,9 @@ defmodule DalaDev.NativeBuild do
               target: "debug",
               stage: "complete",
               artifact: apk,
-              bytes: size
+              bytes: size,
+              env: android_env.env,
+              abis: android_env.abis
             }
           ),
           diagnostics: [gradle_diag]
@@ -262,10 +271,11 @@ defmodule DalaDev.NativeBuild do
     Output.info("  Building Android App Bundle (release)...")
     aab = Path.join(ctx.project_dir, "android/app/build/outputs/bundle/release/app-release.aab")
 
-    with {:ok, otp_arm64} <- ensure_otp(ctx, :android, "arm64-v8a"),
-         {:ok, otp_arm32} <- ensure_otp(ctx, :android, "armeabi-v7a"),
-         :ok <- ensure_jni_libs(otp_arm64, "arm64-v8a", ctx.project_dir),
-         :ok <- ensure_jni_libs(otp_arm32, "armeabi-v7a", ctx.project_dir),
+    with {:ok, android_env} <- resolve_android_env(ctx),
+         ctx <- Map.put(ctx, :android_env, android_env),
+         {:ok, otp_dirs} <- ensure_android_otps(ctx, android_env.abis),
+         ctx = Map.put(ctx, :android_otp_dirs, otp_dirs),
+         :ok <- ensure_android_jni_libs(ctx, otp_dirs),
          :ok <- ensure_android_rust_libs(ctx, :release),
          :ok <- ensure_launcher_icons(ctx, :release),
          {:ok, gradle_diag} <- gradle_bundle_release(ctx) do
@@ -286,7 +296,9 @@ defmodule DalaDev.NativeBuild do
               target: "release",
               stage: "complete",
               artifact: aab,
-              bytes: size
+              bytes: size,
+              env: android_env.env,
+              abis: android_env.abis
             }
           ),
           diagnostics: [gradle_diag]
@@ -309,6 +321,51 @@ defmodule DalaDev.NativeBuild do
   end
 
   # ── Android install / OTP push ───────────────────────────────────────────────
+
+  defp resolve_android_env(ctx) do
+    case DalaDev.Build.Targets.resolve_native_env(
+           platform: :android,
+           target: ctx.opts[:target],
+           device: ctx.device_id,
+           android_devices: Keyword.get(ctx.opts, :android_devices, default_test_devices(ctx.opts)),
+           host_arch: Keyword.get(ctx.opts, :host_arch)
+         ) do
+      {:ok, env} ->
+        {:ok, env}
+
+      {:error, reason} ->
+        {:error,
+         error_result(
+           :android,
+           android_target(Keyword.get(ctx.opts, :release, false)),
+           :config,
+           "build.android.target",
+           "Invalid Android build target selection",
+           detail: reason,
+           remediation: [
+             "Pass a valid --target (#{Enum.join(DalaDev.Build.Targets.native_envs(), ", ")}) and/or --device."
+           ]
+         )}
+    end
+  end
+
+  defp ensure_android_otps(ctx, abis) do
+    Enum.reduce_while(abis, {:ok, %{}}, fn abi, {:ok, acc} ->
+      case ensure_otp(ctx, :android, abi) do
+        {:ok, dir} -> {:cont, {:ok, Map.put(acc, abi, dir)}}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  defp ensure_android_jni_libs(ctx, otp_dirs) do
+    Enum.reduce_while(otp_dirs, :ok, fn {abi, otp_dir}, :ok ->
+      case ensure_jni_libs(otp_dir, abi, ctx.project_dir) do
+        :ok -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
 
   @doc false
   def ensure_jni_libs(otp_dir, abi, project_dir) do
@@ -363,9 +420,22 @@ defmodule DalaDev.NativeBuild do
           src = Path.join(erts_bins, exe)
 
           case DalaDev.AndroidElf.check_file(src) do
-            {:ok, %{ok?: true}} -> []
-            {:ok, check} -> [check]
-            {:error, reason} -> [%{path: src, ok?: false, aligns: [], min_align: DalaDev.AndroidElf.min_align(), error: reason}]
+            {:ok, %{ok?: true}} ->
+              []
+
+            {:ok, check} ->
+              [check]
+
+            {:error, reason} ->
+              [
+                %{
+                  path: src,
+                  ok?: false,
+                  aligns: [],
+                  min_align: DalaDev.AndroidElf.min_align(),
+                  error: reason
+                }
+              ]
           end
         end)
 
@@ -389,16 +459,22 @@ defmodule DalaDev.NativeBuild do
   defp ensure_android_rust_libs(ctx, target) do
     dala_dir = ctx.cfg[:dala_dir]
 
+    abis =
+      (ctx[:android_env] && ctx.android_env.abis) ||
+        Keyword.get(ctx.opts, :android_abis, DalaDev.NativeBuild.AndroidRust.required_abis())
+
     rust_opts =
       [
         exec: ctx.exec,
         log_dir: ctx.log_dir,
-        project_dir: ctx.project_dir
+        project_dir: ctx.project_dir,
+        abis: abis
       ]
       |> Keyword.merge(Keyword.take(ctx.opts, [:cargo, :rustup, :ndk_home, :sdk_dir]))
 
     result =
       case Keyword.get(ctx.opts, :android_rust_ensure) do
+        fun when is_function(fun, 2) -> fun.(dala_dir, rust_opts)
         fun when is_function(fun, 1) -> fun.(dala_dir)
         _ -> DalaDev.NativeBuild.AndroidRust.ensure(dala_dir, rust_opts)
       end
@@ -447,6 +523,7 @@ defmodule DalaDev.NativeBuild do
            data: %{
              cause: to_string(issue[:kind]),
              abi: issue[:abi],
+             abis: abis,
              rust_target: issue[:target],
              path: issue[:path],
              excerpt: issue[:excerpt],
@@ -538,7 +615,8 @@ defmodule DalaDev.NativeBuild do
             exec: ctx.exec,
             log_dir: ctx.log_dir,
             stage: :gradle,
-            label: "android-gradle-#{task}"
+            label: "android-gradle-#{task}",
+            env: gradle_env(ctx)
           )
 
         maybe_print_output(result, ctx.opts)
@@ -586,6 +664,24 @@ defmodule DalaDev.NativeBuild do
 
   defp target_for_task("bundleRelease"), do: :release
   defp target_for_task(_), do: :debug
+
+  defp gradle_env(ctx) do
+    env =
+      case ctx[:android_env] do
+        %{env: env_name, abis: abis} ->
+          [{"DALA_BUILD_ENV", env_name}, {"DALA_ANDROID_ABIS", Enum.join(abis, ",")}]
+
+        _ ->
+          []
+      end
+
+    otp_dirs = Map.get(ctx, :android_otp_dirs, %{})
+
+    Enum.reduce(Enum.sort_by(otp_dirs, fn {abi, _} -> abi end), env, fn {abi, dir}, acc ->
+      key = "DALA_ANDROID_OTP_" <> (abi |> String.upcase() |> String.replace(~r/[^A-Z0-9]/, "_"))
+      acc ++ [{key, dir}]
+    end)
+  end
 
   defp apply_release_signing_config(ctx) do
     cfg = ctx.cfg
@@ -864,8 +960,7 @@ defmodule DalaDev.NativeBuild do
          ctx,
          bundle_id,
          elixir_lib,
-         otp_arm64,
-         otp_arm32,
+         otp_dirs,
          _device_id,
          install_devices
        ) do
@@ -883,11 +978,11 @@ defmodule DalaDev.NativeBuild do
        )}
     else
       # Only push to devices that installed successfully.
-      push_otp_release_android(ctx, bundle_id, elixir_lib, otp_arm64, otp_arm32, ok_serials)
+      push_otp_release_android(ctx, bundle_id, elixir_lib, otp_dirs, ok_serials)
     end
   end
 
-  defp push_otp_release_android(ctx, bundle_id, elixir_lib, otp_arm64, otp_arm32, target_serials) do
+  defp push_otp_release_android(ctx, bundle_id, elixir_lib, otp_dirs, target_serials) do
     app_data = "/data/data/#{bundle_id}/files"
 
     Output.info("  Pushing OTP release to device(s)...")
@@ -901,34 +996,61 @@ defmodule DalaDev.NativeBuild do
     if serials == [], do: Output.info("  (no devices to push OTP to)")
 
     Enum.reduce_while(serials, :ok, fn serial, _ ->
-      otp_dir = device_otp_dir(serial, otp_arm64, otp_arm32, ctx)
+      case device_otp_dir(serial, otp_dirs, ctx) do
+        {:ok, otp_dir} ->
+          result =
+            try do
+              push_otp_to_device(ctx, serial, bundle_id, app_data, otp_dir, elixir_lib)
+            catch
+              {:skip, _} -> :ok
+            end
 
-      result =
-        try do
-          push_otp_to_device(ctx, serial, bundle_id, app_data, otp_dir, elixir_lib)
-        catch
-          {:skip, _} -> :ok
-        end
+          case result do
+            :ok -> {:cont, :ok}
+            {:error, reason} -> {:halt, {:error, reason}}
+          end
 
-      case result do
-        :ok -> {:cont, :ok}
-        {:error, reason} -> {:halt, {:error, reason}}
+        {:error, reason} ->
+          {:halt, {:error, reason}}
       end
     end)
   end
 
-  defp device_otp_dir(serial, otp_arm64, otp_arm32, ctx) do
+  defp device_otp_dir(serial, otp_dirs, ctx) when is_map(otp_dirs) do
     {abi_out, _} =
       run_shell_cmd("adb", ["-s", serial, "shell", "getprop", "ro.product.cpu.abi"], ctx)
 
     abi = String.trim(abi_out)
-    otp_dir_for_abi(abi, otp_arm64, otp_arm32)
+    otp_dir_for_abi(abi, otp_dirs)
   end
 
   @doc "Returns the OTP directory for the given Android ABI string."
-  @spec otp_dir_for_abi(String.t(), String.t(), String.t()) :: String.t()
+  @spec otp_dir_for_abi(String.t(), String.t() | map(), String.t() | nil) ::
+          String.t() | {:ok, String.t()} | {:error, String.t()}
+  def otp_dir_for_abi(abi, %{} = otp_dirs, _legacy) do
+    otp_dir_for_abi(abi, otp_dirs)
+  end
+
   def otp_dir_for_abi("armeabi-v7a", _arm64, arm32), do: arm32
   def otp_dir_for_abi(_abi, arm64, _arm32), do: arm64
+
+  @doc false
+  @spec otp_dir_for_abi(String.t(), map()) :: {:ok, String.t()} | {:error, String.t()}
+  def otp_dir_for_abi(abi, otp_dirs) when is_map(otp_dirs) do
+    cond do
+      is_binary(Map.get(otp_dirs, abi)) ->
+        {:ok, Map.get(otp_dirs, abi)}
+
+      abi == "" and map_size(otp_dirs) == 1 ->
+        {:ok, otp_dirs |> Map.values() |> hd()}
+
+      true ->
+        selected = otp_dirs |> Map.keys() |> Enum.sort() |> Enum.join(", ")
+
+        {:error,
+         "No OTP runtime was provisioned for device ABI #{inspect(abi)}. Selected ABIs: #{selected}"}
+    end
+  end
 
   defp push_otp_to_device(ctx, serial, bundle_id, app_data, otp_dir, elixir_lib) do
     adb = fn args -> run_shell_cmd("adb", ["-s", serial | args], ctx) end
@@ -1077,6 +1199,8 @@ defmodule DalaDev.NativeBuild do
   # ── iOS ──────────────────────────────────────────────────────────────────────
 
   defp build_ios_targets(ctx, all_devices?, explicit?) do
+    target = Keyword.get(ctx.opts, :target)
+
     physical_udid =
       cond do
         is_binary(ctx.device_id) and DalaDev.Build.Targets.ios_physical_udid?(ctx.device_id) ->
@@ -1093,14 +1217,43 @@ defmodule DalaDev.NativeBuild do
     toolchain? = ios_toolchain_available?(ctx)
 
     targets =
-      ios_build_targets(%{
-        toolchain: toolchain?,
-        sim_script: sim_script,
-        physical_udid: physical_udid,
-        all_devices: all_devices?
-      })
+      case target do
+        "ios-simulator" ->
+          if toolchain? and sim_script, do: [:sim], else: []
+
+        "ios-device" ->
+          cond do
+            not toolchain? -> []
+            is_binary(physical_udid) -> [:physical]
+            true -> [:physical_missing]
+          end
+
+        _ ->
+          ios_build_targets(%{
+            toolchain: toolchain?,
+            sim_script: sim_script,
+            physical_udid: physical_udid,
+            all_devices: all_devices?
+          })
+      end
 
     cond do
+      targets == [:physical_missing] ->
+        [
+          error_result(
+            :ios,
+            :physical,
+            :config,
+            "build.ios.device.missing_device",
+            "iOS device target selected but no physical device UDID was resolved",
+            detail:
+              "Pass --device <udid> (or connect a single physical iOS device) when using --target ios-device.",
+            remediation: [
+              "Run `mix dala.devices` to find a UDID, then rerun with --target ios-device --device <udid>."
+            ]
+          )
+        ]
+
       targets != [] ->
         Enum.map(targets, fn
           :physical -> build_ios_physical(ctx, physical_udid)
@@ -1162,13 +1315,17 @@ defmodule DalaDev.NativeBuild do
   defp build_ios(%{cfg: cfg} = ctx) do
     Output.info("  Building iOS simulator app...")
 
-    with :ok <- check_path(cfg[:dala_dir], "dala_dir"),
+    with {:ok, ios_env} <- resolve_ios_env(ctx, :ios_simulator),
+         :ok <- check_path(cfg[:dala_dir], "dala_dir"),
          :ok <- check_path(cfg[:elixir_lib], "elixir_lib"),
-         {:ok, otp_root} <- ensure_otp(ctx, :ios_sim, nil) do
+         {:ok, otp_root} <- ensure_otp(ctx, :ios_sim, nil),
+         :ok <- validate_ios_sim_otp(otp_root, ios_env.arch) do
       env = [
         {"DALA_DIR", Path.expand(cfg[:dala_dir])},
         {"DALA_ELIXIR_LIB", Path.expand(cfg[:elixir_lib])},
-        {"DALA_IOS_OTP_ROOT", otp_root}
+        {"DALA_IOS_OTP_ROOT", otp_root},
+        {"DALA_BUILD_ENV", ios_env.env},
+        {"DALA_IOS_SIM_ARCH", ios_env.arch}
       ]
 
       env =
@@ -1194,7 +1351,13 @@ defmodule DalaDev.NativeBuild do
           :ok,
           :complete,
           Diagnostic.ok("build.ios.simulator.ok", "iOS simulator build completed",
-            data: %{platform: "ios", target: "simulator", stage: "complete"}
+            data: %{
+              platform: "ios",
+              target: "simulator",
+              stage: "complete",
+              env: ios_env.env,
+              arch: ios_env.arch
+            }
           ),
           log_path: result.log_path
         )
@@ -1239,7 +1402,8 @@ defmodule DalaDev.NativeBuild do
     target_label = if install?, do: "device #{udid}", else: "device (build-only)"
     Output.info("  Building iOS app for physical #{target_label}...")
 
-    with {:ok, cfg} <- check_device_signing_config(cfg),
+    with {:ok, ios_env} <- resolve_ios_env(ctx, :ios_device),
+         {:ok, cfg} <- check_device_signing_config(cfg),
          {:ok, otp_root} <- ensure_otp(ctx, :ios_device, nil) do
       script = generate_build_device_sh(cfg, otp_root)
       script_path = Path.join([ctx.project_dir, "ios", "build_device.sh"])
@@ -1248,6 +1412,7 @@ defmodule DalaDev.NativeBuild do
 
       env =
         build_device_env(cfg, otp_root) ++
+          [{"DALA_BUILD_ENV", ios_env.env}] ++
           if(install?, do: [], else: [{"DALA_IOS_SKIP_INSTALL", "1"}])
 
       args = if install?, do: [script_path, udid], else: [script_path, udid_arg]
@@ -1283,7 +1448,9 @@ defmodule DalaDev.NativeBuild do
               target: "physical",
               stage: "complete",
               device: udid,
-              install: install?
+              install: install?,
+              env: ios_env.env,
+              arch: ios_env.arch
             }
           ),
           log_path: result.log_path
@@ -1344,6 +1511,101 @@ defmodule DalaDev.NativeBuild do
   # ── iOS signing/profile helpers (unchanged public behavior) ──────────────────
 
   # Returns {:ok, cfg_with_signing} or {:error, reason}.
+  defp resolve_ios_env(ctx, kind) do
+    target =
+      case {Keyword.get(ctx.opts, :target), kind} do
+        {nil, :ios_simulator} -> nil
+        {nil, :ios_device} -> "ios-device"
+        {t, _} -> t
+      end
+
+    device =
+      case {kind, ctx.device_id} do
+        {:ios_device, id} when is_binary(id) -> id
+        _ -> ctx.device_id
+      end
+
+    case DalaDev.Build.Targets.resolve_native_env(
+           platform: :ios,
+           target: target,
+           device: device,
+           ios_devices: Keyword.get(ctx.opts, :ios_devices, default_test_devices(ctx.opts)),
+           host_arch: Keyword.get(ctx.opts, :host_arch)
+         ) do
+      {:ok, env} ->
+        if (kind == :ios_simulator and env.env != "ios-simulator") or
+             (kind == :ios_device and env.env != "ios-device") do
+          {:error,
+           error_result(
+             :ios,
+             if(kind == :ios_device, do: :physical, else: :simulator),
+             :config,
+             "build.ios.target",
+             "Invalid iOS build target selection",
+             detail: "Resolved env #{env.env} does not match requested #{kind}.",
+             remediation: ["Pass a matching --target/--device combination."]
+           )}
+        else
+          {:ok, env}
+        end
+
+      {:error, reason} ->
+        {:error,
+         error_result(
+           :ios,
+           if(kind == :ios_device, do: :physical, else: :simulator),
+           :config,
+           "build.ios.target",
+           "Invalid iOS build target selection",
+           detail: reason,
+           remediation: ["Pass a valid --target (ios-simulator, ios-device) and/or --device."]
+         )}
+    end
+  end
+
+  # Avoid probing real connected devices in injected/test contexts.
+  defp default_test_devices(opts) do
+    if Keyword.has_key?(opts, :otp_downloader) or Keyword.has_key?(opts, :exec) do
+      []
+    else
+      nil
+    end
+  end
+
+  defp validate_ios_sim_otp(otp_root, arch) do
+    case DalaDev.OtpDownloader.validate_ios_sim_arch(otp_root, arch) do
+      :ok ->
+        :ok
+
+      {:error, %{message: message, expected_include_path: expected, arch: arch}} ->
+        {:error,
+         error_result(
+           :ios,
+           :simulator,
+           :otp,
+           "build.ios.otp_arch_mismatch",
+           "iOS simulator OTP runtime architecture mismatch",
+           detail: message,
+           remediation: [
+             "Provision an iOS simulator OTP runtime that includes #{arch} (#{expected}).",
+             "Or rerun with a matching --target/arch selection."
+           ],
+           data: %{arch: arch, expected_include_path: expected, otp_root: otp_root}
+         )}
+
+      {:error, reason} when is_binary(reason) ->
+        {:error,
+         error_result(
+           :ios,
+           :simulator,
+           :otp,
+           "build.ios.otp_arch_mismatch",
+           "iOS simulator OTP runtime architecture mismatch",
+           detail: reason
+         )}
+    end
+  end
+
   defp check_device_signing_config(cfg) do
     bundle_id = cfg[:bundle_id]
 
@@ -1866,11 +2128,20 @@ defmodule DalaDev.NativeBuild do
 
   # ── OTP / commands ───────────────────────────────────────────────────────────
 
-  defp otp_opts(opts) do
-    []
-    |> maybe_put_opt(:local_tarball, opts[:otp_tarball] || opts[:local_tarball])
-    |> maybe_put_opt(:local_tarball_dir, opts[:otp_tarball_dir] || opts[:local_tarball_dir])
-    |> maybe_put_opt(:otp_source, opts[:otp_source])
+  defp otp_opts(opts, abi) do
+    base =
+      []
+      |> maybe_put_opt(:local_tarball, opts[:otp_tarball] || opts[:local_tarball])
+      |> maybe_put_opt(:local_tarball_dir, opts[:otp_tarball_dir] || opts[:local_tarball_dir])
+      |> maybe_put_opt(:otp_source, opts[:otp_source])
+
+    overrides = Keyword.get(opts, :android_otp_overrides, %{})
+
+    if is_binary(abi) and is_map(overrides) and is_binary(Map.get(overrides, abi)) do
+      Keyword.put(base, :runtime_dir, Map.get(overrides, abi))
+    else
+      base
+    end
   end
 
   defp maybe_put_opt(opts, _k, nil), do: opts
@@ -1878,7 +2149,7 @@ defmodule DalaDev.NativeBuild do
   defp maybe_put_opt(opts, k, v), do: Keyword.put(opts, k, v)
 
   defp ensure_otp(ctx, kind, abi) do
-    otp_opts = otp_opts(ctx.opts)
+    otp_opts = otp_opts(ctx.opts, abi)
 
     result =
       case {kind, abi} do

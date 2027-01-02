@@ -83,7 +83,10 @@ defmodule Mix.Tasks.Dala.ConnectTest do
   end
 
   test "run/1 validates --timeout and --name" do
-    Application.put_env(:dala_dev, :connect_task_hooks, %{app_config: fn -> :ok end, connect_all: fn _ -> {[], []} end})
+    Application.put_env(:dala_dev, :connect_task_hooks, %{
+      app_config: fn -> :ok end,
+      connect_all: fn _ -> {[], []} end
+    })
 
     assert_raise Mix.Error, ~r/Invalid --timeout/, fn ->
       Mix.Tasks.Dala.Connect.run(["--timeout", "0", "--no-iex"])
@@ -100,22 +103,35 @@ defmodule Mix.Tasks.Dala.ConnectTest do
       connect_all_report: fn opts ->
         assert opts.device == "MISSING"
         assert opts.timeout_ms == 10_000
+
         DalaDev.Connect.Report.new([
-          DalaDev.Connect.Result.new(nil, :error, :discovery,
+          DalaDev.Connect.Result.new(
+            nil,
+            :error,
+            :discovery,
             DalaDev.Diagnostic.error("connect.target.not_found", "No device matched \"MISSING\"",
               detail: "Available targets: S1",
               remediation: ["Run `mix dala.devices` to list available device IDs."],
-              data: %{device_id: "MISSING", available: ["S1"]}),
-            target: "MISSING", platform: :unknown)
+              data: %{device_id: "MISSING", available: ["S1"]}
+            ), target: "MISSING", platform: :unknown)
         ])
       end
     })
 
-    io = capture_io(:stdio, fn ->
-      assert_raise Mix.Error, ~r/No nodes connected/, fn ->
-        Mix.Tasks.Dala.Connect.run(["--json", "--device", "MISSING", "--timeout", "10", "--name", "dev@127.0.0.1"])
-      end
-    end)
+    io =
+      capture_io(:stdio, fn ->
+        assert_raise Mix.Error, ~r/No nodes connected/, fn ->
+          Mix.Tasks.Dala.Connect.run([
+            "--json",
+            "--device",
+            "MISSING",
+            "--timeout",
+            "10",
+            "--name",
+            "dev@127.0.0.1"
+          ])
+        end
+      end)
 
     decoded = Jason.decode!(String.trim(io))
     assert decoded["ok"] == false

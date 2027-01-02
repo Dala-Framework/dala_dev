@@ -62,13 +62,17 @@ defmodule DalaDev.MCP.Result do
   @spec normalize(term()) :: term()
   def normalize(%Diagnostic{} = d), do: Diagnostic.to_map(d)
   def normalize(%_{} = struct), do: struct |> Map.from_struct() |> normalize()
+
   def normalize(map) when is_map(map) do
     Map.new(map, fn {k, v} -> {normalize_key(k), normalize(v)} end)
   end
 
   def normalize(list) when is_list(list), do: Enum.map(list, &normalize/1)
   def normalize(tuple) when is_tuple(tuple), do: tuple |> Tuple.to_list() |> normalize()
-  def normalize(atom) when is_atom(atom) and atom not in [true, false, nil], do: Atom.to_string(atom)
+
+  def normalize(atom) when is_atom(atom) and atom not in [true, false, nil],
+    do: Atom.to_string(atom)
+
   def normalize(other), do: other
 
   defp normalize_key(k) when is_binary(k), do: k

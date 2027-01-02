@@ -3,11 +3,21 @@ defmodule DalaDev.Connect.Report do
   alias DalaDev.Connect.Result
   alias DalaDev.Diagnostics
 
-  defstruct results: [], connected: [], failed: [], skipped: [], diagnostics: [], preflight: [], ok: true, status: :ok
+  defstruct results: [],
+            connected: [],
+            failed: [],
+            skipped: [],
+            diagnostics: [],
+            preflight: [],
+            ok: true,
+            status: :ok
 
   def new(results, opts \\ []) do
     preflight = Keyword.get(opts, :preflight, [])
-    diagnostics = Keyword.get(opts, :diagnostics, []) ++ preflight ++ Enum.flat_map(results, & &1.diagnostics)
+
+    diagnostics =
+      Keyword.get(opts, :diagnostics, []) ++ preflight ++ Enum.flat_map(results, & &1.diagnostics)
+
     connected = Enum.filter(results, &(&1.status == :ok))
     failed = Enum.filter(results, &(&1.status == :error))
     skipped = Enum.filter(results, &(&1.status == :skipped))
@@ -15,7 +25,16 @@ defmodule DalaDev.Connect.Report do
     # Spec: zero when at least one device node is connected, non-zero when no devices found or no node connects.
     ok = connected != []
 
-    %__MODULE__{results: results, connected: connected, failed: failed, skipped: skipped, diagnostics: diagnostics, preflight: preflight, ok: ok, status: if(ok, do: :ok, else: :error)}
+    %__MODULE__{
+      results: results,
+      connected: connected,
+      failed: failed,
+      skipped: skipped,
+      diagnostics: diagnostics,
+      preflight: preflight,
+      ok: ok,
+      status: if(ok, do: :ok, else: :error)
+    }
   end
 
   def to_map(%__MODULE__{} = r) do

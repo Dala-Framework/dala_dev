@@ -37,12 +37,12 @@ defmodule DalaDev.Test.AndroidElfFixtures do
 
     header =
       <<2::16-little, 183::16-little, 1::32-little, 0::64-little, phoff::64-little, 0::64-little,
-        0::32-little, ehsize::16-little, phentsize::16-little, phnum::16-little, 0::16-little, 0::16-little,
-        0::16-little>>
+        0::32-little, ehsize::16-little, phentsize::16-little, phnum::16-little, 0::16-little,
+        0::16-little, 0::16-little>>
 
     phdr =
-      <<1::32-little, 5::32-little, 0::64-little, 0::64-little, 0::64-little, 0::64-little, 0::64-little,
-        p_align::64-little>>
+      <<1::32-little, 5::32-little, 0::64-little, 0::64-little, 0::64-little, 0::64-little,
+        0::64-little, p_align::64-little>>
 
     ident <> header <> phdr
   end
@@ -57,12 +57,12 @@ defmodule DalaDev.Test.AndroidElfFixtures do
 
     header =
       <<2::16-little, 40::16-little, 1::32-little, 0::32-little, phoff::32-little, 0::32-little,
-        0::32-little, ehsize::16-little, phentsize::16-little, phnum::16-little, 0::16-little, 0::16-little,
-        0::16-little>>
+        0::32-little, ehsize::16-little, phentsize::16-little, phnum::16-little, 0::16-little,
+        0::16-little, 0::16-little>>
 
     phdr =
-      <<1::32-little, 0::32-little, 0::32-little, 0::32-little, 0::32-little, 0::32-little, 5::32-little,
-        p_align::32-little>>
+      <<1::32-little, 0::32-little, 0::32-little, 0::32-little, 0::32-little, 0::32-little,
+        5::32-little, p_align::32-little>>
 
     ident <> header <> phdr
   end

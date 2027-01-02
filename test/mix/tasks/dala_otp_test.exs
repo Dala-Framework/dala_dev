@@ -45,7 +45,10 @@ defmodule Mix.Tasks.Dala.OtpTest do
 
   test "import requires target and tarball" do
     assert_raise Mix.Error, ~r/--target is required/, fn -> Otp.run(["import"]) end
-    assert_raise Mix.Error, ~r/--tarball PATH is required/, fn -> Otp.run(["import", "--target", "ios-sim"]) end
+
+    assert_raise Mix.Error, ~r/--tarball PATH is required/, fn ->
+      Otp.run(["import", "--target", "ios-sim"])
+    end
   end
 
   test "import dispatches to importer", %{cache: cache, tmp: tmp} do
@@ -66,7 +69,12 @@ defmodule Mix.Tasks.Dala.OtpTest do
   end
 
   test "clear all removes all otp targets", %{cache: cache} do
-    for name <- ["otp-android-73ba6e0f", "otp-android-arm32-73ba6e0f", "otp-ios-sim-73ba6e0f", "otp-ios-device-73ba6e0f"] do
+    for name <- [
+          "otp-android-73ba6e0f",
+          "otp-android-arm32-73ba6e0f",
+          "otp-ios-sim-73ba6e0f",
+          "otp-ios-device-73ba6e0f"
+        ] do
       File.mkdir_p!(Path.join([cache, name, "erts-16.1"]))
     end
 
@@ -87,18 +95,29 @@ defmodule Mix.Tasks.Dala.OtpTest do
 
     write_script(scripts, "xcompile_android.sh", "#!/bin/sh\nexit 0\n")
     write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\nexit 0\n")
-    make_tarball(out_dir, "otp-android-73ba6e0f.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
 
-    out = capture_io(fn ->
-      Otp.run([
-        "build",
-        "--target", "android-arm64",
-        "--source", otp_source,
-        "--out-dir", out_dir,
-        "--scripts-dir", scripts,
-        "--release-dir", release_dir
-      ])
-    end)
+    make_tarball(
+      out_dir,
+      "otp-android-73ba6e0f.tar.gz",
+      DalaDev.Test.AndroidElfFixtures.android_runtime_files()
+    )
+
+    out =
+      capture_io(fn ->
+        Otp.run([
+          "build",
+          "--target",
+          "android-arm64",
+          "--source",
+          otp_source,
+          "--out-dir",
+          out_dir,
+          "--scripts-dir",
+          scripts,
+          "--release-dir",
+          release_dir
+        ])
+      end)
 
     assert out =~ "Built OTP runtime for android-arm64"
     assert File.dir?(Path.join(cache, "otp-android-73ba6e0f/erts-16.1"))
@@ -119,17 +138,23 @@ defmodule Mix.Tasks.Dala.OtpTest do
     write_script(scripts, "tarball_android_arm64.sh", "#!/bin/sh\nexit 0\n")
     make_tarball(out_dir, "otp-android-73ba6e0f.tar.gz", ["erts-16.1/bin/beam.smp"])
 
-    out = capture_io(fn ->
-      Otp.run([
-        "build",
-        "--target", "android-arm64",
-        "--source", otp_source,
-        "--out-dir", out_dir,
-        "--scripts-dir", scripts,
-        "--release-dir", release_dir,
-        "--no-cache"
-      ])
-    end)
+    out =
+      capture_io(fn ->
+        Otp.run([
+          "build",
+          "--target",
+          "android-arm64",
+          "--source",
+          otp_source,
+          "--out-dir",
+          out_dir,
+          "--scripts-dir",
+          scripts,
+          "--release-dir",
+          release_dir,
+          "--no-cache"
+        ])
+      end)
 
     assert out =~ "Built OTP runtime for android-arm64 (cache install skipped)"
     assert out =~ "tarball:"

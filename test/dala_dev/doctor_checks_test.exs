@@ -611,9 +611,6 @@ defmodule DalaDev.DoctorChecksTest do
         path =
           Path.join([
             tmp,
-            "android",
-            "jni",
-            "rust",
             "target",
             target,
             "release",

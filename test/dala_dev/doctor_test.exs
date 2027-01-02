@@ -40,7 +40,11 @@ defmodule DalaDev.DoctorTest do
     assert Report.any_error?(report) == false
     refute Report.warning_only?(report)
 
-    assert Enum.all?(report.diagnostics, fn %Diagnostic{id: id, summary: summary, remediation: remediation} ->
+    assert Enum.all?(report.diagnostics, fn %Diagnostic{
+                                              id: id,
+                                              summary: summary,
+                                              remediation: remediation
+                                            } ->
              is_binary(id) and String.starts_with?(id, "doctor.") and summary != "" and
                (is_nil(remediation) or remediation == [])
            end)
@@ -80,6 +84,7 @@ defmodule DalaDev.DoctorTest do
     assert {:ok, decoded} = map |> Jason.encode!() |> Jason.decode()
     assert decoded["ok"] == true
     assert decoded["exit_code"] == 0
+
     assert Enum.all?(decoded["sections"], fn section ->
              is_binary(section["name"]) and is_list(section["diagnostics"]) and
                Enum.all?(section["diagnostics"], fn d ->

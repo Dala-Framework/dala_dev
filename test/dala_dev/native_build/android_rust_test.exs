@@ -245,7 +245,12 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
     assert issue.abi == "arm64-v8a"
     assert issue.target == "aarch64-linux-android"
     assert issue.path =~ "libdala_beam.a"
-    assert Enum.any?(issue.remediation, &String.contains?(&1, "CARGO_TARGET_DIR=target cargo build"))
+
+    assert Enum.any?(
+             issue.remediation,
+             &String.contains?(&1, "CARGO_TARGET_DIR=target cargo build")
+           )
+
     assert is_binary(issue.log_path)
   end
 
@@ -301,6 +306,52 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
              )
 
     assert File.exists?(AndroidRust.lib_path(dala_dir, "arm64-v8a", :nif))
+  end
+
+  test "device default ABI set is preserved" do
+    assert AndroidRust.required_abis() == ["arm64-v8a", "armeabi-v7a"]
+  end
+
+  test "readiness accepts emulator x86_64 ABI and names it in missing-library remediation" do
+    root = tmp_dir()
+    dala_dir = make_dala_rust_project(root, [], create_libs: false)
+    ndk_home = fake_ndk(root)
+
+    exec = fn "rustup", ["target", "list", "--installed"], _opts ->
+      {"x86_64-linux-android\n", 0}
+    end
+
+    assert {:error, issue} =
+             AndroidRust.readiness(dala_dir,
+               abis: ["x86_64"],
+               cargo: "/usr/bin/cargo",
+               rustup: "rustup",
+               ndk_home: ndk_home,
+               exec: exec,
+               log_dir: Path.join(root, "logs")
+             )
+
+    assert issue.kind == :missing_library
+    assert issue.abi == "x86_64"
+    assert issue.target == "x86_64-linux-android"
+    assert Enum.any?(issue.remediation, &String.contains?(&1, "x86_64"))
+    assert Enum.any?(issue.remediation, &String.contains?(&1, "x86_64-linux-android"))
+  end
+
+  test "unsupported ABI returns actionable error" do
+    root = tmp_dir()
+    dala_dir = make_dala_rust_project(root, [], create_libs: false)
+
+    assert {:error, issue} =
+             AndroidRust.ensure(dala_dir,
+               abis: ["mips"],
+               cargo: "/usr/bin/cargo",
+               rustup: "rustup",
+               ndk_home: fake_ndk(root)
+             )
+
+    assert issue.kind == :unsupported_abi
+    assert issue.abi == "mips"
   end
 
   defp make_dala_rust_project(root, present_abis, opts \\ []) do

@@ -159,7 +159,10 @@ defmodule Mix.Tasks.Dala.CacheTest do
       System.put_env("DALA_CACHE_DIR", tmp)
 
       on_exit(fn ->
-        if old, do: System.put_env("DALA_CACHE_DIR", old), else: System.delete_env("DALA_CACHE_DIR")
+        if old,
+          do: System.put_env("DALA_CACHE_DIR", old),
+          else: System.delete_env("DALA_CACHE_DIR")
+
         File.rm_rf(tmp)
       end)
 

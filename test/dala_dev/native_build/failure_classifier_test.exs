@@ -35,7 +35,8 @@ defmodule DalaDev.NativeBuild.FailureClassifierTest do
 
     assert Enum.any?(
              classified.remediation,
-             &(&1 =~ "CARGO_TARGET_DIR=target cargo build --manifest-path android/jni/rust/Cargo.toml")
+             &(&1 =~
+                 "CARGO_TARGET_DIR=target cargo build --manifest-path android/jni/rust/Cargo.toml")
            )
 
     assert classified.detail =~ "aarch64-linux-android/release/libdala_beam.a"

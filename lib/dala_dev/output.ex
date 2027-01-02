@@ -119,7 +119,9 @@ defmodule DalaDev.Output do
     do: unless(quiet?(), do: puts(" #{ansi(:green)}✓#{ansi(:reset)} #{msg}"))
 
   # Quiet is errors-only: warnings are informational.
-  defp emit(:warn, msg), do: unless(quiet?(), do: puts(" #{ansi(:yellow)}!#{ansi(:reset)} #{msg}"))
+  defp emit(:warn, msg),
+    do: unless(quiet?(), do: puts(" #{ansi(:yellow)}!#{ansi(:reset)} #{msg}"))
+
   defp emit(:error, msg), do: puts(" #{ansi(:red)}✗#{ansi(:reset)} #{msg}")
 
   defp emit(:hint, msg), do: puts("   #{ansi(:faint)}→#{ansi(:reset)} #{msg}")

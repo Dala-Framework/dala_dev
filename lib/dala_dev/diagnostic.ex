@@ -113,7 +113,10 @@ defmodule DalaDev.Diagnostic do
   end
 
   defp json_data(value) when is_list(value), do: Enum.map(value, &json_data/1)
-  defp json_data(value) when is_atom(value) and value not in [true, false, nil], do: Atom.to_string(value)
+
+  defp json_data(value) when is_atom(value) and value not in [true, false, nil],
+    do: Atom.to_string(value)
+
   defp json_data(value), do: value
 
   defp json_key(key) when is_binary(key), do: key

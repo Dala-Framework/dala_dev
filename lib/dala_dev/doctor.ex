@@ -1578,7 +1578,9 @@ defmodule DalaDev.Doctor do
           [
             Diagnostic.ok(
               "doctor.build.ios_scaffold",
-              "iOS build scaffold — ios/build.sh present", data: %{platform: :ios})
+              "iOS build scaffold — ios/build.sh present",
+              data: %{platform: :ios}
+            )
           ]
 
       File.dir?(path(ctx, "ios")) ->
@@ -1626,7 +1628,9 @@ defmodule DalaDev.Doctor do
               [
                 Diagnostic.ok(
                   "doctor.build.ios_signing",
-                  "iOS physical signing configuration — present", data: %{platform: :ios})
+                  "iOS physical signing configuration — present",
+                  data: %{platform: :ios}
+                )
               ]
         end
 
@@ -1927,7 +1931,9 @@ defmodule DalaDev.Doctor do
       true ->
         case OtpDownloader.validate_otp_dir(dir, name) do
           :ok ->
-            erts = dir |> Path.join("erts-*") |> Path.wildcard() |> List.first() |> Path.basename()
+            erts =
+              dir |> Path.join("erts-*") |> Path.wildcard() |> List.first() |> Path.basename()
+
             Diagnostic.ok(id, "OTP #{label} — #{name} (#{erts})", data: data)
 
           {:error, reason} ->

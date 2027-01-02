@@ -9,7 +9,11 @@ defmodule DalaDev.Diagnostics do
   @type t :: Diagnostic.t()
 
   @doc "Counts diagnostics by severity."
-  @spec counts([Diagnostic.t()]) :: %{ok: non_neg_integer(), warn: non_neg_integer(), error: non_neg_integer()}
+  @spec counts([Diagnostic.t()]) :: %{
+          ok: non_neg_integer(),
+          warn: non_neg_integer(),
+          error: non_neg_integer()
+        }
   def counts(diagnostics) when is_list(diagnostics) do
     Enum.reduce(diagnostics, %{ok: 0, warn: 0, error: 0}, fn
       %Diagnostic{severity: severity}, acc when severity in [:ok, :warn, :error] ->

@@ -62,6 +62,7 @@ defmodule Mix.Tasks.Dala.Deploy do
     device: :string,
     all: :boolean,
     ios_profile_uuid: :string,
+    target: :string,
     schedulers: :integer,
     beam_flags: :string,
     quiet: :boolean,
@@ -131,14 +132,22 @@ defmodule Mix.Tasks.Dala.Deploy do
         else: %{ok: true, status: :noop, items: [], errors: []}
 
     if prebuild.errors != [] do
-      emit_failure(%{preflight: [], build: nil, report: nil, prebuild: prebuild}, opts, "Native prebuild failed")
+      emit_failure(
+        %{preflight: [], build: nil, report: nil, prebuild: prebuild},
+        opts,
+        "Native prebuild failed"
+      )
     end
 
     preflight = run_preflight(platforms, native, opts)
     preflight_errors = Enum.filter(preflight, &(&1.severity == :error))
 
     if preflight_errors != [] do
-      emit_failure(%{preflight: preflight, build: nil, report: nil, prebuild: prebuild}, opts, "Preflight failed")
+      emit_failure(
+        %{preflight: preflight, build: nil, report: nil, prebuild: prebuild},
+        opts,
+        "Preflight failed"
+      )
     end
 
     beam_flags = resolve_beam_flags(opts, persist: true)
@@ -154,7 +163,9 @@ defmodule Mix.Tasks.Dala.Deploy do
           emit_failure(
             %{preflight: preflight, build: nil, report: nil},
             opts,
-            "Dependency fetch failed", extra_diagnostics: [diag])
+            "Dependency fetch failed",
+            extra_diagnostics: [diag]
+          )
       end
     end
 
@@ -162,6 +173,8 @@ defmodule Mix.Tasks.Dala.Deploy do
 
     build_report =
       if native do
+        validate_target_platform!(opts[:target], platforms)
+
         DalaDev.NativeBuild.build_all_report(
           native_build_opts(opts, platforms, effective_device_id, deploy_all_devices?) ++
             [explicit_platforms: explicit_platforms]
@@ -526,7 +539,8 @@ defmodule Mix.Tasks.Dala.Deploy do
     end)
   end
 
-  defp prebuild_payload(nil), do: %{"ok" => true, "status" => "skipped", "items" => [], "errors" => []}
+  defp prebuild_payload(nil),
+    do: %{"ok" => true, "status" => "skipped", "items" => [], "errors" => []}
 
   defp prebuild_payload(report) when is_map(report) do
     %{
@@ -707,14 +721,44 @@ defmodule Mix.Tasks.Dala.Deploy do
   end
 
   @doc false
+  @spec native_build_opts(keyword(), [atom()], String.t() | nil, boolean()) :: keyword()
   def native_build_opts(opts, platforms, effective_device_id, all_devices?) do
     [
       platforms: platforms,
       device: effective_device_id,
       all_devices: all_devices?,
-      ios_profile_uuid: opts[:ios_profile_uuid]
+      ios_profile_uuid: opts[:ios_profile_uuid],
+      target: opts[:target]
     ]
   end
+
+  defp validate_target_platform!(nil, _platforms), do: :ok
+
+  defp validate_target_platform!(target, platforms) do
+    case DalaDev.Build.Targets.resolve_native_env(
+           platform: target_platform_hint(target, platforms),
+           target: target,
+           android_devices: [],
+           ios_devices: [],
+           host_arch: DalaDev.Build.Targets.host_arch()
+         ) do
+      {:ok, env} ->
+        if env.platform in platforms do
+          :ok
+        else
+          Mix.raise(
+            "--target #{target} conflicts with selected platform(s): #{Enum.join(platforms, ", ")}"
+          )
+        end
+
+      {:error, reason} ->
+        Mix.raise(reason)
+    end
+  end
+
+  defp target_platform_hint("android-" <> _, _), do: :android
+  defp target_platform_hint("ios-" <> _, _), do: :ios
+  defp target_platform_hint(_, platforms), do: List.first(platforms) || :android
 
   @doc false
   @spec combine_beam_flags(pos_integer() | nil, String.t() | nil) :: String.t() | nil

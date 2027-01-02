@@ -14,6 +14,7 @@ defmodule Mix.Tasks.Dala.Prebuild do
 
     * `--android`   — prebuild Android native artifacts only
     * `--ios`       — select iOS (currently no native prebuild providers)
+    * `--target`    — canonical native build environment (`android-emulator`, `android-device`, `ios-simulator`, `ios-device`)
     * `--abis`      — comma-separated Android ABIs to prebuild (default: arm64-v8a,armeabi-v7a; supported: arm64-v8a,armeabi-v7a,x86_64,x86)
     * `--quiet`     — suppress non-essential output
     * `--verbose`   — verbose output
@@ -23,13 +24,22 @@ defmodule Mix.Tasks.Dala.Prebuild do
 
       mix dala.prebuild
       mix dala.prebuild --android
+      mix dala.prebuild --android --target android-emulator
       mix dala.prebuild --android --abis arm64-v8a,x86_64
       mix dala.prebuild --android --json
   """
 
   alias DalaDev.Prebuild
 
-  @switches [android: :boolean, ios: :boolean, quiet: :boolean, verbose: :boolean, json: :boolean, abis: :string]
+  @switches [
+    android: :boolean,
+    ios: :boolean,
+    quiet: :boolean,
+    verbose: :boolean,
+    json: :boolean,
+    abis: :string,
+    target: :string
+  ]
 
   @impl Mix.Task
   def run(args) do
@@ -65,10 +75,21 @@ defmodule Mix.Tasks.Dala.Prebuild do
 
   defp resolve_platforms(opts) do
     case Enum.filter([{:android, opts[:android]}, {:ios, opts[:ios]}], fn {_k, v} -> v end) do
-      [] -> DalaDev.Prebuild.default_platforms(File.cwd!(), [])
-      selected -> Enum.map(selected, &elem(&1, 0))
+      [] ->
+        case platform_from_target(opts[:target]) do
+          nil -> DalaDev.Prebuild.default_platforms(File.cwd!(), [])
+          platform -> [platform]
+        end
+
+      selected ->
+        Enum.map(selected, &elem(&1, 0))
     end
   end
+
+  defp platform_from_target(nil), do: nil
+  defp platform_from_target("android-" <> _), do: :android
+  defp platform_from_target("ios-" <> _), do: :ios
+  defp platform_from_target(_), do: nil
 
   defp run_prebuild(project_dir, platforms, prebuild_opts) do
     hook = Application.get_env(:dala_dev, :prebuild_task_hooks, %{})[:run]
@@ -81,18 +102,24 @@ defmodule Mix.Tasks.Dala.Prebuild do
   end
 
   defp build_prebuild_opts(opts) do
-    case opts[:abis] do
-      nil ->
-        []
+    abis_opts =
+      case opts[:abis] do
+        nil ->
+          []
 
-      abis when is_binary(abis) ->
-        parsed =
-          abis
-          |> String.split(",", trim: true)
-          |> Enum.map(&String.trim/1)
-          |> Enum.reject(&(&1 == ""))
+        abis when is_binary(abis) ->
+          parsed =
+            abis
+            |> String.split(",", trim: true)
+            |> Enum.map(&String.trim/1)
+            |> Enum.reject(&(&1 == ""))
 
-        [android_abis: parsed]
+          [android_abis: parsed]
+      end
+
+    case opts[:target] do
+      nil -> abis_opts
+      target -> Keyword.put(abis_opts, :target, target)
     end
   end
 
@@ -117,7 +144,9 @@ defmodule Mix.Tasks.Dala.Prebuild do
     Enum.each(item.remediation || [], fn line -> DalaDev.Output.hint(line) end)
   end
 
-  defp detail_suffix(%{detail: detail}) when is_binary(detail) and detail != "", do: " (#{detail})"
+  defp detail_suffix(%{detail: detail}) when is_binary(detail) and detail != "",
+    do: " (#{detail})"
+
   defp detail_suffix(_), do: ""
 
   defp report_payload(report) do

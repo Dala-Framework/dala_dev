@@ -4,7 +4,9 @@ defmodule DalaDev.DoctorRobustnessTest do
   alias DalaDev.Doctor
 
   describe "malformed project configuration" do
-    test "syntax errors in dala.exs become error diagnostics and other sections still run", %{tmp: tmp} do
+    test "syntax errors in dala.exs become error diagnostics and other sections still run", %{
+      tmp: tmp
+    } do
       make_healthy_project(tmp)
       healthy_mocks()
 

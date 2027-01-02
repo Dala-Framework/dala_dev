@@ -36,7 +36,11 @@ defmodule DalaDev.AndroidElf do
     end
   end
 
-  @spec check_otp_runtime(String.t(), keyword()) :: %{ok?: boolean(), checks: [check()], missing: [String.t()]}
+  @spec check_otp_runtime(String.t(), keyword()) :: %{
+          ok?: boolean(),
+          checks: [check()],
+          missing: [String.t()]
+        }
   def check_otp_runtime(otp_dir, opts \\ []) when is_binary(otp_dir) do
     min_align = Keyword.get(opts, :min_align, @min_align)
     required = Keyword.get(opts, :helpers, @erts_helpers)
@@ -55,8 +59,14 @@ defmodule DalaDev.AndroidElf do
 
           true ->
             case check_file(path, min_align) do
-              {:ok, check} -> {[check | checks_acc], missing_acc}
-              {:error, reason} -> {[%{path: path, ok?: false, aligns: [], min_align: min_align, error: reason} | checks_acc], missing_acc}
+              {:ok, check} ->
+                {[check | checks_acc], missing_acc}
+
+              {:error, reason} ->
+                {[
+                   %{path: path, ok?: false, aligns: [], min_align: min_align, error: reason}
+                   | checks_acc
+                 ], missing_acc}
             end
         end
       end)
@@ -89,7 +99,11 @@ defmodule DalaDev.AndroidElf do
     checks
     |> Enum.reject(& &1.ok?)
     |> Enum.map(fn check ->
-      aligns = if check.aligns == [], do: inspect(check.error || :no_pt_load), else: format_aligns(check.aligns)
+      aligns =
+        if check.aligns == [],
+          do: inspect(check.error || :no_pt_load),
+          else: format_aligns(check.aligns)
+
       "#{Path.basename(check.path)} (pt_load_align=#{aligns})"
     end)
     |> Enum.join(", ")
@@ -104,8 +118,19 @@ defmodule DalaDev.AndroidElf do
     |> Enum.uniq()
     |> Enum.map(fn path ->
       case check_file(path, min_align) do
-        {:ok, check} -> Map.merge(check, %{source: classify_source(path), remediation: remediation_for(path)})
-        {:error, reason} -> %{path: path, ok?: false, aligns: [], min_align: min_align, error: reason, source: classify_source(path), remediation: remediation_for(path)}
+        {:ok, check} ->
+          Map.merge(check, %{source: classify_source(path), remediation: remediation_for(path)})
+
+        {:error, reason} ->
+          %{
+            path: path,
+            ok?: false,
+            aligns: [],
+            min_align: min_align,
+            error: reason,
+            source: classify_source(path),
+            remediation: remediation_for(path)
+          }
       end
     end)
   end
@@ -124,7 +149,11 @@ defmodule DalaDev.AndroidElf do
   end
 
   defp format_scan_diagnostic(result) do
-    aligns = if result.aligns == [], do: inspect(result.error || :no_pt_load), else: format_aligns(result.aligns)
+    aligns =
+      if result.aligns == [],
+        do: inspect(result.error || :no_pt_load),
+        else: format_aligns(result.aligns)
+
     "#{result.path} (#{source_label(result.source)}, pt_load_align=#{aligns}, min=#{format_align(result.min_align)}) — #{result.remediation}"
   end
 
@@ -202,7 +231,12 @@ defmodule DalaDev.AndroidElf do
     "Re-provision with `mix dala.otp clear --target #{target}` then `mix dala.otp build --target #{target} --otp-source <otp>` (or import a fixed tarball with `mix dala.otp import #{target} <tarball>`), then retry."
   end
 
-  defp parse_elf(path, <<0x7F, "ELF", class, data, _version, _osabi, _abi_version, _pad::binary-size(7), _rest::binary>> = bin, min_align) do
+  defp parse_elf(
+         path,
+         <<0x7F, "ELF", class, data, _version, _osabi, _abi_version, _pad::binary-size(7),
+           _rest::binary>> = bin,
+         min_align
+       ) do
     cond do
       data != 1 -> {:error, {:unsupported_endianness, data}}
       class not in [1, 2] -> {:error, {:unsupported_class, class}}
@@ -216,9 +250,9 @@ defmodule DalaDev.AndroidElf do
     # ELF64 header starts at 0, total 64 bytes
     case bin do
       <<_ident::binary-size(16), _type::16-little, _machine::16-little, _version::32-little,
-        _entry::64-little, phoff::64-little, _shoff::64-little,
-        _flags::32-little, _ehsize::16-little, phentsize::16-little, phnum::16-little,
-        _shentsize::16-little, _shnum::16-little, _shstrndx::16-little, _::binary>> ->
+        _entry::64-little, phoff::64-little, _shoff::64-little, _flags::32-little,
+        _ehsize::16-little, phentsize::16-little, phnum::16-little, _shentsize::16-little,
+        _shnum::16-little, _shstrndx::16-little, _::binary>> ->
         read_pt_load_aligns(path, bin, :elf64, phoff, phentsize, phnum, min_align)
 
       _ ->
@@ -229,9 +263,9 @@ defmodule DalaDev.AndroidElf do
   defp parse_elf_body(path, bin, 1, min_align) do
     case bin do
       <<_ident::binary-size(16), _type::16-little, _machine::16-little, _version::32-little,
-        _entry::32-little, phoff::32-little, _shoff::32-little,
-        _flags::32-little, _ehsize::16-little, phentsize::16-little, phnum::16-little,
-        _shentsize::16-little, _shnum::16-little, _shstrndx::16-little, _::binary>> ->
+        _entry::32-little, phoff::32-little, _shoff::32-little, _flags::32-little,
+        _ehsize::16-little, phentsize::16-little, phnum::16-little, _shentsize::16-little,
+        _shnum::16-little, _shstrndx::16-little, _::binary>> ->
         read_pt_load_aligns(path, bin, :elf32, phoff, phentsize, phnum, min_align)
 
       _ ->

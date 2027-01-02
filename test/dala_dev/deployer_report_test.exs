@@ -27,11 +27,25 @@ defmodule DalaDev.DeployerReportTest do
   test "unknown --device returns structured error with available ids" do
     _output =
       capture_io(fn ->
-        send(self(), {:report, Deployer.deploy_all_report(
-          platforms: [:android],
-          device: "NOPE",
-          discover_android: fn -> [%DalaDev.Device{platform: :android, type: :physical, serial: "S1", name: "Pixel", status: :connected}] end
-        )})
+        send(
+          self(),
+          {:report,
+           Deployer.deploy_all_report(
+             platforms: [:android],
+             device: "NOPE",
+             discover_android: fn ->
+               [
+                 %DalaDev.Device{
+                   platform: :android,
+                   type: :physical,
+                   serial: "S1",
+                   name: "Pixel",
+                   status: :connected
+                 }
+               ]
+             end
+           )}
+        )
       end)
 
     assert_receive {:report, report}
@@ -43,10 +57,24 @@ defmodule DalaDev.DeployerReportTest do
   test "unauthorized device is reported as skipped and no usable targets fails" do
     _output =
       capture_io(fn ->
-        send(self(), {:report, Deployer.deploy_all_report(
-          platforms: [:android],
-          discover_android: fn -> [%DalaDev.Device{platform: :android, type: :physical, serial: "S1", name: "Pixel", status: :unauthorized}] end
-        )})
+        send(
+          self(),
+          {:report,
+           Deployer.deploy_all_report(
+             platforms: [:android],
+             discover_android: fn ->
+               [
+                 %DalaDev.Device{
+                   platform: :android,
+                   type: :physical,
+                   serial: "S1",
+                   name: "Pixel",
+                   status: :unauthorized
+                 }
+               ]
+             end
+           )}
+        )
       end)
 
     assert_receive {:report, report}

@@ -4,7 +4,9 @@ defmodule DalaDev.MCP.RuntimeTest do
   alias DalaDev.MCP.Dispatcher
 
   test "node rpc validates required args" do
-    assert {:error, err} = Dispatcher.call("dala_node_rpc", %{"module" => "Enum", "function" => "count"})
+    assert {:error, err} =
+             Dispatcher.call("dala_node_rpc", %{"module" => "Enum", "function" => "count"})
+
     assert err["error"]["id"] == "mcp.input.invalid"
   end
 
@@ -15,7 +17,9 @@ defmodule DalaDev.MCP.RuntimeTest do
 
   test "test wrapper returns unavailable for missing node/runtime" do
     # Use a non-routable node; rpc should fail with structured error.
-    result = Dispatcher.call("dala_test_screen", %{"node" => "missing@127.0.0.1", "timeout_ms" => 100})
+    result =
+      Dispatcher.call("dala_test_screen", %{"node" => "missing@127.0.0.1", "timeout_ms" => 100})
+
     assert {:error, err} = result
     assert err["ok"] == false
     assert err["error"]["id"] in ["mcp.runtime.call_failed", "mcp.runtime.unavailable"]

@@ -37,15 +37,25 @@ defmodule Mix.Tasks.Dala.Connect do
   independently without interfering with each other.
   """
 
-
-  @switches [iex: :boolean, cookie: :string, name: :string, device: :string, timeout: :integer, json: :boolean, quiet: :boolean, verbose: :boolean]
+  @switches [
+    iex: :boolean,
+    cookie: :string,
+    name: :string,
+    device: :string,
+    timeout: :integer,
+    json: :boolean,
+    quiet: :boolean,
+    verbose: :boolean
+  ]
 
   @impl Mix.Task
   def run(args) do
     if DalaDev.MixTaskHelp.maybe_print_help(args, __MODULE__) do
       :ok
     else
-      {opts, _, invalid} = DalaDev.CLI.parse(args, switches: @switches, aliases: [c: :cookie, n: :name, d: :device])
+      {opts, _, invalid} =
+        DalaDev.CLI.parse(args, switches: @switches, aliases: [c: :cookie, n: :name, d: :device])
+
       DalaDev.CLI.configure_output(opts)
 
       if invalid != [] do
@@ -67,14 +77,24 @@ defmodule Mix.Tasks.Dala.Connect do
       report =
         cond do
           is_function(Map.get(hooks, :connect_all_report), 1) ->
-            hooks.connect_all_report.(%{cookie: cookie, device: device, timeout_ms: timeout_ms, name: local_name})
+            hooks.connect_all_report.(%{
+              cookie: cookie,
+              device: device,
+              timeout_ms: timeout_ms,
+              name: local_name
+            })
 
           Map.has_key?(hooks, :connect_all) ->
             {connected, failed} = connect_all.(cookie: cookie)
             wrap_legacy(connected, failed)
 
           true ->
-            DalaDev.Connector.connect_all_report(cookie: cookie, device: device, timeout_ms: timeout_ms, name: local_name)
+            DalaDev.Connector.connect_all_report(
+              cookie: cookie,
+              device: device,
+              timeout_ms: timeout_ms,
+              name: local_name
+            )
         end
 
       emit_report(report, opts)
@@ -95,10 +115,26 @@ defmodule Mix.Tasks.Dala.Connect do
   defp wrap_legacy(connected, failed) do
     results =
       Enum.map(connected, fn d ->
-        DalaDev.Connect.Result.new(d, :ok, :wait, DalaDev.Diagnostic.ok("connect.target.ok", "Connected", data: %{target: map_get(d, :serial), node: map_get(d, :node)}))
+        DalaDev.Connect.Result.new(
+          d,
+          :ok,
+          :wait,
+          DalaDev.Diagnostic.ok("connect.target.ok", "Connected",
+            data: %{target: map_get(d, :serial), node: map_get(d, :node)}
+          )
+        )
       end) ++
         Enum.map(failed, fn d ->
-          DalaDev.Connect.Result.new(d, :error, :wait, DalaDev.Diagnostic.error("connect.target.failed", map_get(d, :error) || "Connection failed", data: %{target: map_get(d, :serial), node: map_get(d, :node)}))
+          DalaDev.Connect.Result.new(
+            d,
+            :error,
+            :wait,
+            DalaDev.Diagnostic.error(
+              "connect.target.failed",
+              map_get(d, :error) || "Connection failed",
+              data: %{target: map_get(d, :serial), node: map_get(d, :node)}
+            )
+          )
         end)
 
     DalaDev.Connect.Report.new(results, preflight: [])
@@ -112,7 +148,7 @@ defmodule Mix.Tasks.Dala.Connect do
     if opts[:json] do
       DalaDev.Output.json(DalaDev.Connect.Report.to_map(report))
     else
-      if report.connected != [] and (opts[:iex] == false) do
+      if report.connected != [] and opts[:iex] == false do
         DalaDev.Output.info("Nodes ready:")
         Enum.each(report.connected, fn r -> DalaDev.Output.info("  #{r.node || r.target}") end)
       end
@@ -125,12 +161,17 @@ defmodule Mix.Tasks.Dala.Connect do
   end
 
   defp validate_timeout!(seconds) when is_integer(seconds) and seconds > 0, do: seconds * 1000
-  defp validate_timeout!(seconds), do: Mix.raise("Invalid --timeout #{inspect(seconds)} (expected positive integer seconds)")
+
+  defp validate_timeout!(seconds),
+    do: Mix.raise("Invalid --timeout #{inspect(seconds)} (expected positive integer seconds)")
 
   defp validate_name!(name) when is_binary(name) do
     # Accept node@host shape (no spaces, exactly one @ separator with content on both sides).
     parts = String.split(name, "@")
-    valid? = length(parts) == 2 and Enum.all?(parts, fn p -> p != "" and not String.contains?(p, " ") end)
+
+    valid? =
+      length(parts) == 2 and
+        Enum.all?(parts, fn p -> p != "" and not String.contains?(p, " ") end)
 
     if valid? do
       String.to_atom(name)
@@ -138,9 +179,9 @@ defmodule Mix.Tasks.Dala.Connect do
       Mix.raise("Invalid --name #{inspect(name)} (expected node@host)")
     end
   end
+
   defp validate_name!(name) when is_atom(name), do: name
   defp validate_name!(name), do: Mix.raise("Invalid --name #{inspect(name)}")
-
 
   # ... keep existing start_iex/default_iex_start/iex_started? below
 

@@ -75,7 +75,8 @@ defmodule DalaDev.NativeBuild.AndroidRust do
   end
 
   @spec missing_libraries(String.t(), [String.t()]) :: [map()]
-  def missing_libraries(dala_dir, abis \\ @required_abis), do: missing_libraries(dala_dir, abis, :beam)
+  def missing_libraries(dala_dir, abis \\ @required_abis),
+    do: missing_libraries(dala_dir, abis, :beam)
 
   @spec missing_libraries(String.t(), [String.t()], :beam | :nif) :: [map()]
   def missing_libraries(dala_dir, abis, artifact) do
@@ -122,7 +123,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
              artifact: artifact,
              message:
                "Dala Android Rust library missing for #{first.abi} (#{first.target}); build prerequisites are available",
-             remediation: missing_remediation(dala_dir, artifact)
+             remediation: missing_remediation(dala_dir, artifact, first.abi)
            }}
         end
     end
@@ -236,19 +237,35 @@ defmodule DalaDev.NativeBuild.AndroidRust do
     end
   end
 
-  defp missing_remediation(dala_dir, :beam) do
+  defp missing_remediation(dala_dir, :beam, abi) do
+    target =
+      if(is_binary(abi),
+        do: abi_to_rust_target(abi) || "aarch64-linux-android",
+        else: "aarch64-linux-android"
+      )
+
+    abi_label = if(is_binary(abi), do: " for #{abi} (#{target})", else: "")
+
     [
-      "Run `mix dala.prebuild --android` to prebuild missing Android Rust libraries.",
+      "Run `mix dala.prebuild --android` to prebuild missing Android Rust libraries#{abi_label}.",
       "Or run `mix dala.build --android` / `mix dala.deploy --native --android` (they prebuild automatically).",
-      "Or run manually: `cd #{Path.expand(dala_dir)} && CARGO_TARGET_DIR=target cargo build --manifest-path android/jni/rust/Cargo.toml --target aarch64-linux-android --release`"
+      "Or run manually: `cd #{Path.expand(dala_dir)} && CARGO_TARGET_DIR=target cargo build --manifest-path android/jni/rust/Cargo.toml --target #{target} --release`"
     ]
   end
 
-  defp missing_remediation(dala_dir, :nif) do
+  defp missing_remediation(dala_dir, :nif, abi) do
+    target =
+      if(is_binary(abi),
+        do: abi_to_rust_target(abi) || "aarch64-linux-android",
+        else: "aarch64-linux-android"
+      )
+
+    abi_label = if(is_binary(abi), do: " for #{abi} (#{target})", else: "")
+
     [
-      "Run `mix dala.prebuild --android` to prebuild missing Android Rust libraries.",
+      "Run `mix dala.prebuild --android` to prebuild missing Android Rust libraries#{abi_label}.",
       "Or run `mix dala.deploy --native --android` (prebuild runs automatically before Gradle).",
-      "Or run manually: `cd #{Path.expand(dala_dir)} && cargo build --manifest-path native/dala_nif/Cargo.toml --target aarch64-linux-android --release --lib`"
+      "Or run manually: `cd #{Path.expand(dala_dir)} && cargo build --manifest-path native/dala_nif/Cargo.toml --target #{target} --release --lib`"
     ]
   end
 
@@ -470,7 +487,9 @@ defmodule DalaDev.NativeBuild.AndroidRust do
         {"RUSTFLAGS", rustflags()}
       ] ++ extra_env ++ Keyword.get(opts, :extra_env, [])
 
-    Output.info("  Building missing Dala Android Rust library (#{item.abi} -> #{target}, #{artifact})...")
+    Output.info(
+      "  Building missing Dala Android Rust library (#{item.abi} -> #{target}, #{artifact})..."
+    )
 
     result =
       Evidence.run(

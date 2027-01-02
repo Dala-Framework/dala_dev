@@ -37,7 +37,8 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
       File.rm_rf!(tmp)
     end)
 
-    {:ok, tmp: tmp, cache: cache, tar_dir: tar_dir, scripts_dir: scripts_dir, otp_source: otp_source}
+    {:ok,
+     tmp: tmp, cache: cache, tar_dir: tar_dir, scripts_dir: scripts_dir, otp_source: otp_source}
   end
 
   test "cache hit does not download or invoke fallback", %{cache: cache} do
@@ -63,8 +64,15 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
     end)
   end
 
-  test "enabled fallback uses local tarball when download fails", %{tar_dir: tar_dir, cache: cache} do
-    make_tarball(tar_dir, "otp-android-73ba6e0f.tar.gz", DalaDev.Test.AndroidElfFixtures.android_runtime_files())
+  test "enabled fallback uses local tarball when download fails", %{
+    tar_dir: tar_dir,
+    cache: cache
+  } do
+    make_tarball(
+      tar_dir,
+      "otp-android-73ba6e0f.tar.gz",
+      DalaDev.Test.AndroidElfFixtures.android_runtime_files()
+    )
 
     exec = fn "curl", _args, _opts -> {:ok, {"curl: (22) 404", 22}} end
 
@@ -80,7 +88,9 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
     end)
   end
 
-  test "ios device local tarball fallback works for all prebuilt targets shape", %{tar_dir: tar_dir} do
+  test "ios device local tarball fallback works for all prebuilt targets shape", %{
+    tar_dir: tar_dir
+  } do
     make_ios_device_tarball(tar_dir, "otp-ios-device-73ba6e0f.tar.gz")
 
     exec = fn "curl", _args, _opts -> {:ok, {"curl: (22) 404", 22}} end
@@ -127,7 +137,9 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
     File.write!(Path.join(otp_source, "otp_build"), "#!/bin/sh\n")
 
     exec = fn
-      "curl", _args, _opts -> {:ok, {"curl: (22) 404", 22}}
+      "curl", _args, _opts ->
+        {:ok, {"curl: (22) 404", 22}}
+
       "bash", [script], _opts ->
         if String.ends_with?(script, "xcompile_ios_sim.sh") do
           {:ok, {"boom", 7}}
@@ -222,6 +234,7 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
 
   defp make_tarball(dir, name, files) do
     root = Path.join(dir, "root_#{System.unique_integer([:positive])}")
+
     Enum.each(files, fn
       {rel, content} ->
         path = Path.join(root, rel)
@@ -233,6 +246,7 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
         File.mkdir_p!(Path.dirname(path))
         File.write!(path, "x")
     end)
+
     tar = Path.join(dir, name)
     {_, 0} = System.cmd("tar", ["czf", tar, "-C", root, "."])
     File.rm_rf!(root)
@@ -259,7 +273,11 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
     path
   end
 
-  test "selects expected end-to-end scripts per target", %{scripts_dir: scripts_dir, otp_source: otp_source, tmp: tmp} do
+  test "selects expected end-to-end scripts per target", %{
+    scripts_dir: scripts_dir,
+    otp_source: otp_source,
+    tmp: tmp
+  } do
     for script <- [
           "xcompile_android.sh",
           "tarball_android_arm64.sh",
@@ -279,9 +297,12 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
     Enum.each([release_android, release_android32, release_sim], &File.mkdir_p!/1)
 
     cases = [
-      {:android, "arm64-v8a", "xcompile_android.sh", "tarball_android_arm64.sh", [android_release_dir: release_android]},
-      {:android, "armeabi-v7a", "xcompile_android_arm32.sh", "tarball_android_arm32.sh", [android_arm32_release_dir: release_android32]},
-      {:ios_sim, nil, "xcompile_ios_sim.sh", "tarball_ios_sim.sh", [ios_sim_release_dir: release_sim]}
+      {:android, "arm64-v8a", "xcompile_android.sh", "tarball_android_arm64.sh",
+       [android_release_dir: release_android]},
+      {:android, "armeabi-v7a", "xcompile_android_arm32.sh", "tarball_android_arm32.sh",
+       [android_arm32_release_dir: release_android32]},
+      {:ios_sim, nil, "xcompile_ios_sim.sh", "tarball_ios_sim.sh",
+       [ios_sim_release_dir: release_sim]}
     ]
 
     Enum.each(cases, fn {kind, abi, xcompile_script, tarball_script, extra} ->
@@ -303,13 +324,25 @@ defmodule DalaDev.OtpDownloaderFallbackTest do
             :android ->
               OtpDownloader.ensure_android(
                 abi,
-                [exec: exec, scripts_dir: scripts_dir, otp_source: otp_source, local_tarball_dir: "/nope", local_out_dir: tmp] ++
+                [
+                  exec: exec,
+                  scripts_dir: scripts_dir,
+                  otp_source: otp_source,
+                  local_tarball_dir: "/nope",
+                  local_out_dir: tmp
+                ] ++
                   extra
               )
 
             :ios_sim ->
               OtpDownloader.ensure_ios_sim(
-                [exec: exec, scripts_dir: scripts_dir, otp_source: otp_source, local_tarball_dir: "/nope", local_out_dir: tmp] ++
+                [
+                  exec: exec,
+                  scripts_dir: scripts_dir,
+                  otp_source: otp_source,
+                  local_tarball_dir: "/nope",
+                  local_out_dir: tmp
+                ] ++
                   extra
               )
           end

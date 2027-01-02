@@ -50,7 +50,9 @@ defmodule DalaDev.Deployer do
     discover_android = Keyword.get(opts, :discover_android, fn -> Android.list_devices() end)
     discover_ios = Keyword.get(opts, :discover_ios, fn -> IOS.list_devices() end)
 
-    android_all = if :android in platforms, do: safe_discover(discover_android, :android), else: []
+    android_all =
+      if :android in platforms, do: safe_discover(discover_android, :android), else: []
+
     ios_all = if :ios in platforms, do: safe_discover(discover_ios, :ios), else: []
 
     {android_usable, android_skipped, android_filter_diag} =
@@ -72,7 +74,10 @@ defmodule DalaDev.Deployer do
       filter_diags != [] ->
         Enum.each(filter_diags, fn diag ->
           DalaDev.Output.error(diag.summary)
-          if is_binary(diag.detail) and diag.detail != "", do: DalaDev.Output.info("  #{diag.detail}")
+
+          if is_binary(diag.detail) and diag.detail != "",
+            do: DalaDev.Output.info("  #{diag.detail}")
+
           Enum.each(List.wrap(diag.remediation), &DalaDev.Output.hint/1)
         end)
 
@@ -80,7 +85,7 @@ defmodule DalaDev.Deployer do
         results =
           skipped_results ++
             Enum.map(filter_diags, fn diag ->
-              Result.new(nil, :error, :discovery, (diag.data[:platform] || :unknown), diag,
+              Result.new(nil, :error, :discovery, diag.data[:platform] || :unknown, diag,
                 target: diag.data[:device_id]
               )
             end)
@@ -91,14 +96,22 @@ defmodule DalaDev.Deployer do
         results =
           skipped_results ++
             [
-              Result.new(nil, :error, :discovery, :unknown,
+              Result.new(
+                nil,
+                :error,
+                :discovery,
+                :unknown,
                 Diagnostic.error("deploy.targets.none", "No usable deploy targets found",
-                  detail: no_usable_detail(platforms, device_id, android_all ++ ios_all, skipped_results),
+                  detail:
+                    no_usable_detail(
+                      platforms,
+                      device_id,
+                      android_all ++ ios_all,
+                      skipped_results
+                    ),
                   remediation: no_usable_remediation(platforms, device_id),
                   data: %{platforms: Enum.map(platforms, &Atom.to_string/1), device_id: device_id}
-                ),
-                target: device_id || "all"
-              )
+                ), target: device_id || "all")
             ]
 
         maybe_print_no_targets(results)
@@ -117,7 +130,15 @@ defmodule DalaDev.Deployer do
           usable
           |> Enum.with_index()
           |> Enum.map(fn {device, idx} ->
-            deploy_one(device, idx, beam_dirs, restart, dist_port_for(device, idx), dist_nodes, beam_flags)
+            deploy_one(
+              device,
+              idx,
+              beam_dirs,
+              restart,
+              dist_port_for(device, idx),
+              dist_nodes,
+              beam_flags
+            )
           end)
 
         Report.new(deploy_results ++ skipped_results)
@@ -166,12 +187,20 @@ defmodule DalaDev.Deployer do
 
         stage = if method == :dist, do: :hot_push, else: :deploy
 
-        Result.new(d, :ok, stage, d.platform,
+        Result.new(
+          d,
+          :ok,
+          stage,
+          d.platform,
           Diagnostic.ok("deploy.target.ok", "Deployed to #{d.name || d.serial}",
-            data: %{platform: d.platform, target: d.serial, stage: stage, method: method, elapsed_ms: elapsed}
-          ),
-          method: method
-        )
+            data: %{
+              platform: d.platform,
+              target: d.serial,
+              stage: stage,
+              method: method,
+              elapsed_ms: elapsed
+            }
+          ), method: method)
 
       {:error, reason} ->
         DalaDev.Output.error(
@@ -183,14 +212,24 @@ defmodule DalaDev.Deployer do
         failed_device = %{device | status: :error, error: reason}
         stage = failure_stage(reason)
 
-        Result.new(failed_device, :error, stage, device.platform,
-          Diagnostic.error("deploy.target.failed", "Deploy failed for #{device.name || device.serial}",
+        Result.new(
+          failed_device,
+          :error,
+          stage,
+          device.platform,
+          Diagnostic.error(
+            "deploy.target.failed",
+            "Deploy failed for #{device.name || device.serial}",
             detail: to_string(reason),
             remediation: remediation_for_reason(reason, device),
-            data: %{platform: device.platform, target: device.serial, stage: stage, method: method, elapsed_ms: elapsed}
-          ),
-          method: method
-        )
+            data: %{
+              platform: device.platform,
+              target: device.serial,
+              stage: stage,
+              method: method,
+              elapsed_ms: elapsed
+            }
+          ), method: method)
     end
   end
 
@@ -205,7 +244,9 @@ defmodule DalaDev.Deployer do
     case filter_by_device_id_structured(usable ++ skipped, device_id, platform) do
       {:ok, _filtered} ->
         # keep skipped only if they matched the filter (or no filter)
-        filtered_skipped = Enum.filter(skipped_results, fn r -> device_matches?(r.device, device_id) end)
+        filtered_skipped =
+          Enum.filter(skipped_results, fn r -> device_matches?(r.device, device_id) end)
+
         filtered_usable = Enum.filter(usable, &device_matches?(&1, device_id))
         {filtered_usable, filtered_skipped, nil}
 
@@ -231,8 +272,15 @@ defmodule DalaDev.Deployer do
 
         {:error,
          Diagnostic.error("deploy.target.not_found", "No device matched #{inspect(id)}",
-           detail: if(available == [], do: "No #{platform} devices were discovered.", else: "Available targets: #{Enum.join(available, ", ")}"),
-           remediation: ["Run `mix dala.devices` to list available device IDs.", "Pass a matching --device id."],
+           detail:
+             if(available == [],
+               do: "No #{platform} devices were discovered.",
+               else: "Available targets: #{Enum.join(available, ", ")}"
+             ),
+           remediation: [
+             "Run `mix dala.devices` to list available device IDs.",
+             "Pass a matching --device id."
+           ],
            data: %{platform: platform, device_id: id, available: available}
          )}
 
@@ -242,20 +290,36 @@ defmodule DalaDev.Deployer do
   end
 
   defp skipped_target_result(%Device{status: :unauthorized} = d, _platform) do
-    Result.new(%{d | status: :unauthorized}, :skipped, :discovery, d.platform,
-      Diagnostic.warn("deploy.target.unauthorized", "Device #{d.name || d.serial} is unauthorized",
+    Result.new(
+      %{d | status: :unauthorized},
+      :skipped,
+      :discovery,
+      d.platform,
+      Diagnostic.warn(
+        "deploy.target.unauthorized",
+        "Device #{d.name || d.serial} is unauthorized",
         detail: "ADB sees the device but USB debugging is not authorized.",
-        remediation: ["Accept the USB debugging prompt on the device.", "Run `adb devices` and confirm the device shows as 'device'."],
+        remediation: [
+          "Accept the USB debugging prompt on the device.",
+          "Run `adb devices` and confirm the device shows as 'device'."
+        ],
         data: %{platform: d.platform, target: d.serial, reason: "unauthorized"}
       )
     )
   end
 
   defp skipped_target_result(%Device{status: :offline} = d, _platform) do
-    Result.new(%{d | status: :offline}, :skipped, :discovery, d.platform,
+    Result.new(
+      %{d | status: :offline},
+      :skipped,
+      :discovery,
+      d.platform,
       Diagnostic.warn("deploy.target.offline", "Device #{d.name || d.serial} is offline",
         detail: "The device was discovered but is not currently usable.",
-        remediation: ["Reconnect the device and verify it is online.", "Run `mix dala.devices` to confirm status."],
+        remediation: [
+          "Reconnect the device and verify it is online.",
+          "Run `mix dala.devices` to confirm status."
+        ],
         data: %{platform: d.platform, target: d.serial, reason: "offline"}
       )
     )
@@ -264,7 +328,11 @@ defmodule DalaDev.Deployer do
   defp skipped_target_result(%Device{} = d, _platform) do
     reason = d.error || "unavailable"
 
-    Result.new(%{d | status: :skipped}, :skipped, :discovery, d.platform,
+    Result.new(
+      %{d | status: :skipped},
+      :skipped,
+      :discovery,
+      d.platform,
       Diagnostic.warn("deploy.target.skipped", "Device #{d.name || d.serial} was skipped",
         detail: to_string(reason),
         remediation: ["Run `mix dala.devices` for device details."],
@@ -316,11 +384,21 @@ defmodule DalaDev.Deployer do
     down = String.downcase(reason)
 
     cond do
-      String.contains?(down, "not installed") -> :check_app
-      String.contains?(down, "otp runtime missing") or String.contains?(down, "erts") -> :otp_check
-      String.contains?(down, "adb push") or String.contains?(down, "rsync") or String.contains?(down, "cp failed") -> :push
-      String.contains?(down, "install") -> :install
-      true -> :deploy
+      String.contains?(down, "not installed") ->
+        :check_app
+
+      String.contains?(down, "otp runtime missing") or String.contains?(down, "erts") ->
+        :otp_check
+
+      String.contains?(down, "adb push") or String.contains?(down, "rsync") or
+          String.contains?(down, "cp failed") ->
+        :push
+
+      String.contains?(down, "install") ->
+        :install
+
+      true ->
+        :deploy
     end
   end
 
@@ -340,7 +418,10 @@ defmodule DalaDev.Deployer do
         ["Ensure required tools are installed and on PATH.", "Run `mix dala.doctor`."]
 
       true ->
-        ["Run `mix dala.doctor` and retry the deploy.", "If the app is missing, run `mix dala.deploy --native --device #{device.serial}`."]
+        [
+          "Run `mix dala.doctor` and retry the deploy.",
+          "If the app is missing, run `mix dala.deploy --native --device #{device.serial}`."
+        ]
     end
   end
 

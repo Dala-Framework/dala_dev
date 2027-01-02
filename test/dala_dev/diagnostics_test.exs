@@ -48,6 +48,7 @@ defmodule DalaDev.DiagnosticsTest do
       assert map["detail"] == "exit 1\nFAILURE"
       assert map["remediation"] == ["Run mix dala.install"]
       assert map["log_path"] == ".dala/logs/gradle.log"
+
       assert map["data"] == %{
                "stage" => "gradle",
                "exit_code" => 1,

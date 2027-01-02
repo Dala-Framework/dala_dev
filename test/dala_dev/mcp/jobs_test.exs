@@ -38,6 +38,7 @@ defmodule DalaDev.MCP.JobsTest do
 
   defp eventually(fun, tries \\ 50)
   defp eventually(_fun, 0), do: flunk("condition not met")
+
   defp eventually(fun, tries) do
     if fun.() do
       :ok

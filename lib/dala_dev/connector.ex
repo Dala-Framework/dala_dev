@@ -50,7 +50,12 @@ defmodule DalaDev.Connector do
   def connect_all_report(opts \\ []) do
     cookie = Keyword.get(opts, :cookie, :dala_secret)
     device_filter = Keyword.get(opts, :device)
-    timeout_ms = normalize_timeout_ms(Keyword.get(opts, :timeout_ms, Keyword.get(opts, :timeout, @default_timeout)))
+
+    timeout_ms =
+      normalize_timeout_ms(
+        Keyword.get(opts, :timeout_ms, Keyword.get(opts, :timeout, @default_timeout))
+      )
+
     node_name = Keyword.get(opts, :name, :"dala_dev@127.0.0.1")
     node_name = normalize_node_name(node_name)
 
@@ -69,7 +74,10 @@ defmodule DalaDev.Connector do
         Enum.each(List.wrap(filter_diag.remediation), &DalaDev.Output.hint/1)
 
         Report.new([
-          Result.new(nil, :error, :discovery, filter_diag, target: device_filter, platform: :unknown)
+          Result.new(nil, :error, :discovery, filter_diag,
+            target: device_filter,
+            platform: :unknown
+          )
         ])
 
       true ->
@@ -91,7 +99,12 @@ defmodule DalaDev.Connector do
 
           Report.new(
             skipped_results ++
-              [Result.new(nil, :error, :discovery, no_target_diag, target: device_filter || "all", platform: :unknown)]
+              [
+                Result.new(nil, :error, :discovery, no_target_diag,
+                  target: device_filter || "all",
+                  platform: :unknown
+                )
+              ]
           )
         else
           preflight = run_preflight(usable, opts)
@@ -127,14 +140,17 @@ defmodule DalaDev.Connector do
     ensure_dist = Keyword.get(opts, :ensure_dist, &ensure_local_dist/1)
     dist_diag = ensure_dist_safe(ensure_dist, cookie, node_name)
 
-    enable_ax = Keyword.get(opts, :enable_accessibility, fn d -> IOS.enable_accessibility(d.serial) end)
+    enable_ax =
+      Keyword.get(opts, :enable_accessibility, fn d -> IOS.enable_accessibility(d.serial) end)
 
     restart_ok
     |> Enum.filter(&(&1.platform == :ios))
     |> Enum.each(fn d -> safe_call(fn -> enable_ax.(d) end) end)
 
     DalaDev.Output.info("\n  Waiting for nodes...")
-    wait_for_nodes_fn = Keyword.get(opts, :wait_for_nodes, fn t, c -> wait_for_nodes(t, c, timeout_ms) end)
+
+    wait_for_nodes_fn =
+      Keyword.get(opts, :wait_for_nodes, fn t, c -> wait_for_nodes(t, c, timeout_ms) end)
 
     {connected_devices, failed_wait_devices} =
       call_wait(wait_for_nodes_fn, restart_ok, cookie, timeout_ms)
@@ -143,9 +159,14 @@ defmodule DalaDev.Connector do
 
     connected_results =
       Enum.map(connected_devices, fn d ->
-        Result.new(d, :ok, :wait,
+        Result.new(
+          d,
+          :ok,
+          :wait,
           Diagnostic.ok("connect.target.ok", "Connected to #{d.node || d.name || d.serial}",
-            data: %{platform: d.platform, target: d.serial, node: d.node, phase: :wait}))
+            data: %{platform: d.platform, target: d.serial, node: d.node, phase: :wait}
+          )
+        )
       end)
 
     all_failed = tunnel_failures ++ restart_failures ++ wait_failures
@@ -165,7 +186,11 @@ defmodule DalaDev.Connector do
     end
 
     dist_diags = if dist_diag, do: [dist_diag], else: []
-    Report.new(connected_results ++ all_failed ++ skipped_results, preflight: preflight, diagnostics: dist_diags)
+
+    Report.new(connected_results ++ all_failed ++ skipped_results,
+      preflight: preflight,
+      diagnostics: dist_diags
+    )
   end
 
   defp call_wait(fun, devices, cookie, timeout_ms) do
@@ -176,26 +201,41 @@ defmodule DalaDev.Connector do
     end
   end
 
-  defp normalize_timeout_ms(timeout) when is_integer(timeout) and timeout > 0 and timeout < 1000, do: timeout * 1000
+  defp normalize_timeout_ms(timeout) when is_integer(timeout) and timeout > 0 and timeout < 1000,
+    do: timeout * 1000
+
   defp normalize_timeout_ms(timeout) when is_integer(timeout) and timeout > 0, do: timeout
   defp normalize_timeout_ms(_), do: @default_timeout
 
   defp normalize_node_name(name) when is_atom(name), do: name
+
   defp normalize_node_name(name) when is_binary(name) do
     if String.contains?(name, "@"), do: String.to_atom(name), else: :"#{name}@127.0.0.1"
   end
+
   defp normalize_node_name(_), do: :"dala_dev@127.0.0.1"
 
   defp apply_device_filter(devices, nil), do: {devices, nil}
+
   defp apply_device_filter(devices, id) do
     matched = Enum.filter(devices, &Device.match_id?(&1, id))
 
     if matched == [] do
       available = Enum.map(devices, &(&1.serial || &1.name)) |> Enum.reject(&is_nil/1)
-      {[], Diagnostic.error("connect.target.not_found", "No device matched #{inspect(id)}",
-        detail: if(available == [], do: "No devices were discovered.", else: "Available targets: #{Enum.join(available, ", ")}"),
-        remediation: ["Run `mix dala.devices` to list available device IDs.", "Pass a matching --device id."],
-        data: %{device_id: id, available: available})}
+
+      {[],
+       Diagnostic.error("connect.target.not_found", "No device matched #{inspect(id)}",
+         detail:
+           if(available == [],
+             do: "No devices were discovered.",
+             else: "Available targets: #{Enum.join(available, ", ")}"
+           ),
+         remediation: [
+           "Run `mix dala.devices` to list available device IDs.",
+           "Pass a matching --device id."
+         ],
+         data: %{device_id: id, available: available}
+       )}
     else
       {matched, nil}
     end
@@ -204,12 +244,25 @@ defmodule DalaDev.Connector do
   defp split_usable(devices) do
     Enum.reduce(devices, {[], []}, fn d, {usable, skipped} ->
       if d.status == :unauthorized do
-        {usable, skipped ++ [Result.new(d, :skipped, :discovery,
-          Diagnostic.warn("connect.target.unauthorized", "Device #{d.name || d.serial} is unauthorized",
-            detail: "ADB sees the device but USB debugging is not authorized.",
-            remediation: ["Accept the USB debugging prompt on the device.", "Run `adb devices` and confirm the device shows as 'device'."],
-            data: %{platform: d.platform, target: d.serial, phase: :discovery}
-          ))]}
+        {usable,
+         skipped ++
+           [
+             Result.new(
+               d,
+               :skipped,
+               :discovery,
+               Diagnostic.warn(
+                 "connect.target.unauthorized",
+                 "Device #{d.name || d.serial} is unauthorized",
+                 detail: "ADB sees the device but USB debugging is not authorized.",
+                 remediation: [
+                   "Accept the USB debugging prompt on the device.",
+                   "Run `adb devices` and confirm the device shows as 'device'."
+                 ],
+                 data: %{platform: d.platform, target: d.serial, phase: :discovery}
+               )
+             )
+           ]}
       else
         {usable ++ [d], skipped}
       end
@@ -217,21 +270,39 @@ defmodule DalaDev.Connector do
   end
 
   defp run_preflight(usable, opts) do
-    hook = Keyword.get(opts, :preflight) || Application.get_env(:dala_dev, :connect_task_hooks, %{})[:preflight]
+    hook =
+      Keyword.get(opts, :preflight) ||
+        Application.get_env(:dala_dev, :connect_task_hooks, %{})[:preflight]
 
     cond do
-      hook == false or Keyword.get(opts, :skip_preflight) == true -> []
-      is_list(hook) -> hook
-      is_function(hook, 1) -> hook.(usable)
-      is_function(hook, 0) -> hook.()
+      hook == false or Keyword.get(opts, :skip_preflight) == true ->
+        []
+
+      is_list(hook) ->
+        hook
+
+      is_function(hook, 1) ->
+        hook.(usable)
+
+      is_function(hook, 0) ->
+        hook.()
+
       # Preserve legacy test behavior: injected discover/setup hooks mean tests control the flow.
-      Keyword.has_key?(opts, :discover) -> []
+      Keyword.has_key?(opts, :discover) ->
+        []
+
       true ->
         platforms = usable |> Enum.map(& &1.platform) |> Enum.uniq()
         DalaDev.Doctor.preflight(platforms, [])
     end
   rescue
-    e -> [Diagnostic.error("connect.preflight.exception", "Connect preflight crashed", detail: Exception.message(e), remediation: ["Run `mix dala.doctor` manually."])]
+    e ->
+      [
+        Diagnostic.error("connect.preflight.exception", "Connect preflight crashed",
+          detail: Exception.message(e),
+          remediation: ["Run `mix dala.doctor` manually."]
+        )
+      ]
   end
 
   defp restart_devices(devices, restart_fun) do
@@ -247,12 +318,23 @@ defmodule DalaDev.Connector do
     result = safe_call(fn -> restart_fun.(device) end)
 
     case result do
-      {:ok, _} -> {:ok, device}
-      :ok -> {:ok, device}
-      {_, 0} -> {:ok, device}
-      {:error, reason} -> restart_error(device, reason)
-      {output, code} when is_integer(code) and code != 0 -> restart_error(device, %{output: output, exit_code: code})
-      other -> {:ok, other_device_or(device, other)}
+      {:ok, _} ->
+        {:ok, device}
+
+      :ok ->
+        {:ok, device}
+
+      {_, 0} ->
+        {:ok, device}
+
+      {:error, reason} ->
+        restart_error(device, reason)
+
+      {output, code} when is_integer(code) and code != 0 ->
+        restart_error(device, %{output: output, exit_code: code})
+
+      other ->
+        {:ok, other_device_or(device, other)}
     end
   end
 
@@ -264,65 +346,124 @@ defmodule DalaDev.Connector do
     phase = if(device.platform == :ios, do: :launch, else: :restart)
     bundle = if(device.platform == :ios, do: ios_bundle_id(), else: android_package())
 
-    diag = Diagnostic.error("connect.#{phase}.failed", "Failed to #{phase} app on #{device.name || device.serial}",
-      detail: detail,
-      remediation: restart_remediation(device, bundle),
-      data: %{platform: device.platform, target: device.serial, phase: phase, exit_code: exit_code, output: output_excerpt(output)}
-    )
+    diag =
+      Diagnostic.error(
+        "connect.#{phase}.failed",
+        "Failed to #{phase} app on #{device.name || device.serial}",
+        detail: detail,
+        remediation: restart_remediation(device, bundle),
+        data: %{
+          platform: device.platform,
+          target: device.serial,
+          phase: phase,
+          exit_code: exit_code,
+          output: output_excerpt(output)
+        }
+      )
 
     {:error, %{device | status: :error, error: detail}, diag}
   end
 
   defp restart_remediation(%Device{platform: :ios, type: :simulator} = d, bundle) do
-    ["Install or rebuild the app for the simulator: `mix dala.deploy --native --ios --device #{d.serial}`.",
-     "Confirm the simulator is booted and the bundle id is #{bundle}."]
+    [
+      "Install or rebuild the app for the simulator: `mix dala.deploy --native --ios --device #{d.serial}`.",
+      "Confirm the simulator is booted and the bundle id is #{bundle}."
+    ]
   end
+
   defp restart_remediation(%Device{platform: :ios} = d, bundle) do
-    ["Install or rebuild the app on the device: `mix dala.deploy --native --ios --device #{d.serial}`.",
-     "Confirm the bundle id is #{bundle} and the device is reachable (USB/WiFi/Tailscale).",
-     "If the node name depends on network state, relaunch the app on the device."]
+    [
+      "Install or rebuild the app on the device: `mix dala.deploy --native --ios --device #{d.serial}`.",
+      "Confirm the bundle id is #{bundle} and the device is reachable (USB/WiFi/Tailscale).",
+      "If the node name depends on network state, relaunch the app on the device."
+    ]
   end
+
   defp restart_remediation(%Device{} = d, bundle) do
-    ["Ensure package #{bundle} is installed: `mix dala.deploy --native --android --device #{d.serial}`.",
-     "Run `mix dala.doctor` to verify adb/device connectivity."]
+    [
+      "Ensure package #{bundle} is installed: `mix dala.deploy --native --android --device #{d.serial}`.",
+      "Run `mix dala.doctor` to verify adb/device connectivity."
+    ]
   end
 
   defp tunnel_failure_result(%Device{} = d) do
     {detail, exit_code, output} = normalize_reason(d.error)
-    Result.new(%{d | status: :error, error: detail}, :error, :tunnel,
+
+    Result.new(
+      %{d | status: :error, error: detail},
+      :error,
+      :tunnel,
       Diagnostic.error("connect.tunnel.failed", "Tunnel setup failed for #{d.name || d.serial}",
         detail: detail,
-        remediation: ["Check adb/iproxy connectivity.", "Run `mix dala.devices` and `mix dala.doctor --section Tools`."],
-        data: %{platform: d.platform, target: d.serial, phase: :tunnel, exit_code: exit_code, output: output_excerpt(output)}))
+        remediation: [
+          "Check adb/iproxy connectivity.",
+          "Run `mix dala.devices` and `mix dala.doctor --section Tools`."
+        ],
+        data: %{
+          platform: d.platform,
+          target: d.serial,
+          phase: :tunnel,
+          exit_code: exit_code,
+          output: output_excerpt(output)
+        }
+      )
+    )
   end
 
   defp wait_failure_result(%Device{} = d, timeout_ms) do
     {detail, exit_code, output} = normalize_reason(d.error || "timed out waiting for #{d.node}")
-    Result.new(%{d | status: :error, error: detail}, :error, :wait,
+
+    Result.new(
+      %{d | status: :error, error: detail},
+      :error,
+      :wait,
       Diagnostic.error("connect.wait.timeout", "Node did not connect for #{d.name || d.serial}",
         detail: detail,
         remediation: wait_remediation(d, timeout_ms),
-        data: %{platform: d.platform, target: d.serial, node: d.node, phase: :wait, timeout_ms: timeout_ms, exit_code: exit_code, output: output_excerpt(output)}))
+        data: %{
+          platform: d.platform,
+          target: d.serial,
+          node: d.node,
+          phase: :wait,
+          timeout_ms: timeout_ms,
+          exit_code: exit_code,
+          output: output_excerpt(output)
+        }
+      )
+    )
   end
 
   defp wait_remediation(%Device{platform: :android} = d, timeout_ms) do
-    ["Waited #{div(timeout_ms, 1000)}s for #{d.node}. Confirm the app is installed: `mix dala.deploy --native --android --device #{d.serial}`.",
-     "Android distribution starts a few seconds after launch; check logs with `mix dala.logs --device #{d.serial}`."]
+    [
+      "Waited #{div(timeout_ms, 1000)}s for #{d.node}. Confirm the app is installed: `mix dala.deploy --native --android --device #{d.serial}`.",
+      "Android distribution starts a few seconds after launch; check logs with `mix dala.logs --device #{d.serial}`."
+    ]
   end
+
   defp wait_remediation(%Device{platform: :ios, type: :simulator} = d, timeout_ms) do
-    ["Waited #{div(timeout_ms, 1000)}s for #{d.node}. Confirm the app is installed on the simulator: `mix dala.deploy --native --ios --device #{d.serial}`.",
-     "Ensure the simulator is booted and the bundle id is correct."]
+    [
+      "Waited #{div(timeout_ms, 1000)}s for #{d.node}. Confirm the app is installed on the simulator: `mix dala.deploy --native --ios --device #{d.serial}`.",
+      "Ensure the simulator is booted and the bundle id is correct."
+    ]
   end
+
   defp wait_remediation(%Device{platform: :ios} = d, timeout_ms) do
-    ["Waited #{div(timeout_ms, 1000)}s for #{d.node}. Check iPhone network reachability (USB/WiFi/Tailscale).",
-     "Relaunch the app on the device if network state changed, then retry `mix dala.connect`."]
+    [
+      "Waited #{div(timeout_ms, 1000)}s for #{d.node}. Check iPhone network reachability (USB/WiFi/Tailscale).",
+      "Relaunch the app on the device if network state changed, then retry `mix dala.connect`."
+    ]
   end
+
   defp wait_remediation(_d, timeout_ms) do
     ["Waited #{div(timeout_ms, 1000)}s. Run `mix dala.doctor` and retry."]
   end
 
-  defp normalize_reason(%{output: output, exit_code: code}), do: {"command exited #{code}", code, output}
-  defp normalize_reason({output, code}) when is_integer(code), do: {"command exited #{code}: #{String.trim(to_string(output))}", code, output}
+  defp normalize_reason(%{output: output, exit_code: code}),
+    do: {"command exited #{code}", code, output}
+
+  defp normalize_reason({output, code}) when is_integer(code),
+    do: {"command exited #{code}: #{String.trim(to_string(output))}", code, output}
+
   defp normalize_reason(reason) when is_binary(reason), do: {reason, nil, reason}
   defp normalize_reason(reason), do: {inspect(reason), nil, inspect(reason)}
 
@@ -333,12 +474,18 @@ defmodule DalaDev.Connector do
   defp ensure_dist_safe(ensure_dist, cookie, node_name) do
     result =
       cond do
-        is_function(ensure_dist, 2) -> ensure_dist.(cookie, node_name)
-        is_function(ensure_dist, 1) and node_name == :"dala_dev@127.0.0.1" -> ensure_dist.(cookie)
+        is_function(ensure_dist, 2) ->
+          ensure_dist.(cookie, node_name)
+
+        is_function(ensure_dist, 1) and node_name == :"dala_dev@127.0.0.1" ->
+          ensure_dist.(cookie)
+
         is_function(ensure_dist, 1) ->
           # Legacy hook doesn't accept name; start distribution ourselves so --name is honored.
           ensure_local_dist(cookie, node_name)
-        true -> ensure_local_dist(cookie, node_name)
+
+        true ->
+          ensure_local_dist(cookie, node_name)
       end
 
     case result do
@@ -366,7 +513,10 @@ defmodule DalaDev.Connector do
   end
 
   defp no_target_remediation do
-    ["Run `mix dala.devices` to diagnose connection issues.", "Connect a device or start a simulator, then retry."]
+    [
+      "Run `mix dala.devices` to diagnose connection issues.",
+      "Connect a device or start a simulator, then retry."
+    ]
   end
 
   defp safe_call(fun) do
@@ -466,12 +616,22 @@ defmodule DalaDev.Connector do
 
       Node.alive?() ->
         Node.set_cookie(cookie)
-        DalaDev.Output.warn("  Local distribution already running as #{Node.self()} (requested #{node_name}); keeping existing node.")
+
+        DalaDev.Output.warn(
+          "  Local distribution already running as #{Node.self()} (requested #{node_name}); keeping existing node."
+        )
+
         {:warn,
-         Diagnostic.warn("connect.dist.name_mismatch", "Local distribution name differs from requested name",
+         Diagnostic.warn(
+           "connect.dist.name_mismatch",
+           "Local distribution name differs from requested name",
            detail: "Running as #{Node.self()}, requested #{node_name}.",
            remediation: ["Restart the local node if you need the requested name."],
-           data: %{phase: :distribution, requested: to_string(node_name), actual: to_string(Node.self())}
+           data: %{
+             phase: :distribution,
+             requested: to_string(node_name),
+             actual: to_string(Node.self())
+           }
          )}
 
       true ->
@@ -496,7 +656,8 @@ defmodule DalaDev.Connector do
   # Public for testing.
   @doc false
   @spec handle_dist_start({:ok, term()} | {:error, term()}, atom()) :: :ok
-  def handle_dist_start(result, cookie), do: handle_dist_start(result, cookie, :"dala_dev@127.0.0.1")
+  def handle_dist_start(result, cookie),
+    do: handle_dist_start(result, cookie, :"dala_dev@127.0.0.1")
 
   @doc false
   @spec handle_dist_start({:ok, term()} | {:error, term()}, atom(), atom()) :: :ok
@@ -518,7 +679,6 @@ defmodule DalaDev.Connector do
     Run `mix dala.doctor` for a full environment diagnosis.
     """)
   end
-
 
   defp wait_for_nodes(devices, cookie, timeout_ms) do
     # Start all connection attempts in parallel so slow starters (simulators
@@ -591,5 +751,4 @@ defmodule DalaDev.Connector do
 
     DalaDev.Output.info("")
   end
-
 end

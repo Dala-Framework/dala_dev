@@ -126,7 +126,9 @@ defmodule Mix.Tasks.Dala.Install do
 
     if has_ios_project?() and match?({:unix, :darwin}, :os.type()) do
       case DalaDev.OtpDownloader.ensure_ios_sim(otp_opts) do
-        {:ok, path} -> DalaDev.Output.success("iOS OTP: #{path}")
+        {:ok, path} ->
+          DalaDev.Output.success("iOS OTP: #{path}")
+
         {:error, reason} ->
           DalaDev.Output.error("iOS OTP download failed: #{reason}")
           print_otp_help()
@@ -174,8 +176,12 @@ defmodule Mix.Tasks.Dala.Install do
   end
 
   defp render_install_prebuild_item(%{status: :ok, message: msg}), do: DalaDev.Output.success(msg)
-  defp render_install_prebuild_item(%{status: :built, message: msg}), do: DalaDev.Output.success(msg)
-  defp render_install_prebuild_item(%{status: :skipped, message: msg}), do: DalaDev.Output.info(msg)
+
+  defp render_install_prebuild_item(%{status: :built, message: msg}),
+    do: DalaDev.Output.success(msg)
+
+  defp render_install_prebuild_item(%{status: :skipped, message: msg}),
+    do: DalaDev.Output.info(msg)
 
   defp render_install_prebuild_item(%{status: :error} = item) do
     if DalaDev.Prebuild.prerequisite_issue?(item) do

@@ -34,7 +34,8 @@ defmodule DalaDev.Doctor.Report do
 
   @doc "Returns true when errors are absent and at least one warning is present."
   @spec warning_only?(t()) :: boolean()
-  def warning_only?(%__MODULE__{diagnostics: diagnostics}), do: Diagnostics.warning_only?(diagnostics)
+  def warning_only?(%__MODULE__{diagnostics: diagnostics}),
+    do: Diagnostics.warning_only?(diagnostics)
 
   @doc "Returns a JSON-ready map with string keys."
   @spec to_map(t()) :: map()

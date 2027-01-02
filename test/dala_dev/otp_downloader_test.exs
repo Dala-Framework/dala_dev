@@ -19,8 +19,22 @@ defmodule DalaDev.OtpDownloaderTest do
       assert path =~ "otp-android-arm32-"
     end
 
-    test "unknown ABI falls back to arm64 path" do
-      assert OtpDownloader.android_otp_dir("x86") == OtpDownloader.android_otp_dir("arm64-v8a")
+    test "unknown ABI raises actionable error (no arm64 fallback)" do
+      assert_raise ArgumentError, ~r/unsupported Android ABI/, fn ->
+        OtpDownloader.android_otp_dir("mips")
+      end
+    end
+
+    test "x86_64 maps to dedicated android x86_64 cache dir (no arm64 fallback)" do
+      path = OtpDownloader.android_otp_dir("x86_64")
+      assert path =~ "otp-android-x86_64-"
+      refute path == OtpDownloader.android_otp_dir("arm64-v8a")
+    end
+
+    test "x86 maps to dedicated android x86 cache dir (no arm64 fallback)" do
+      path = OtpDownloader.android_otp_dir("x86")
+      assert path =~ "otp-android-x86-"
+      refute path == OtpDownloader.android_otp_dir("arm64-v8a")
     end
 
     test "arm64 and arm32 paths are distinct" do
@@ -129,7 +143,8 @@ defmodule DalaDev.OtpDownloaderTest do
     end
 
     test "returns actionable error when explicit scripts_dir is missing" do
-      missing = Path.join(System.tmp_dir!(), "no-such-dala-scripts-#{System.unique_integer([:positive])}")
+      missing =
+        Path.join(System.tmp_dir!(), "no-such-dala-scripts-#{System.unique_integer([:positive])}")
 
       assert {:error, message} = OtpDownloader.resolve_scripts_dir(scripts_dir: missing)
       assert message =~ "local OTP build scripts dir not found"
@@ -215,5 +230,71 @@ defmodule DalaDev.OtpDownloaderTest do
     dir = Path.join(System.tmp_dir!(), "dala-#{prefix}-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     dir
+  end
+
+  describe "android_target_for_abi/1 and ensure_android/2 ABI mapping" do
+    test "maps known ABIs explicitly" do
+      assert {:ok, %{id: "android-arm64"}} = OtpDownloader.android_target_for_abi("arm64-v8a")
+      assert {:ok, %{id: "android-arm32"}} = OtpDownloader.android_target_for_abi("armeabi-v7a")
+    end
+
+    test "x86_64/x86 are supported ABIs but have no prebuilt target mapping" do
+      assert {:error, :no_prebuilt_target} = OtpDownloader.android_target_for_abi("x86_64")
+      assert {:error, :no_prebuilt_target} = OtpDownloader.android_target_for_abi("x86")
+    end
+
+    test "unsupported ABI is rejected actionably" do
+      assert {:error, msg} = OtpDownloader.android_target_for_abi("mips")
+      assert msg =~ "unsupported Android ABI"
+      assert msg =~ "mips"
+    end
+
+    test "ensure_android fails actionably for ABI without prebuilt runtime and no override" do
+      assert {:error, msg} = OtpDownloader.ensure_android("x86_64", [])
+      assert msg =~ "No prebuilt OTP runtime"
+      assert msg =~ "x86_64"
+      assert msg =~ "runtime path override"
+    end
+
+    test "ensure_android uses explicit runtime override for no-prebuilt ABI" do
+      dir = tmp_empty!("otp-override")
+      DalaDev.Test.AndroidElfFixtures.write_android_runtime!(dir)
+      assert {:ok, ^dir} = OtpDownloader.ensure_android("x86_64", runtime_dir: dir)
+    end
+
+    test "ensure_android rejects invalid override path actionably" do
+      dir = tmp_empty!("otp-bad-override")
+      File.mkdir_p!(Path.join(dir, "erts-16.1"))
+      # missing android elf helpers => invalid for android
+      assert {:error, msg} = OtpDownloader.ensure_android("x86_64", runtime_dir: dir)
+      assert msg =~ "override path is invalid"
+      assert msg =~ dir
+    end
+  end
+
+  describe "validate_ios_sim_arch/2" do
+    test "accepts when expected simulator arch include dir exists" do
+      dir = tmp_empty!("ios-sim-otp")
+      File.mkdir_p!(Path.join([dir, "usr", "include", "aarch64-apple-iossimulator"]))
+      assert :ok = OtpDownloader.validate_ios_sim_arch(dir, "arm64")
+    end
+
+    test "fails actionably when requested arch include is missing" do
+      dir = tmp_empty!("ios-sim-otp")
+      File.mkdir_p!(Path.join(dir, "erts-16.1"))
+
+      assert {:error, info} = OtpDownloader.validate_ios_sim_arch(dir, "x86_64")
+      assert info.arch == "x86_64"
+      assert info.expected_include_path =~ "x86_64-apple-iossimulator"
+      assert info.message =~ "x86_64"
+      assert info.message =~ "missing required"
+    end
+
+    test "universal requires both arches" do
+      dir = tmp_empty!("ios-sim-otp")
+      File.mkdir_p!(Path.join([dir, "usr", "include", "aarch64-apple-iossimulator"]))
+      assert {:error, info} = OtpDownloader.validate_ios_sim_arch(dir, "universal")
+      assert info.arch == "x86_64"
+    end
   end
 end

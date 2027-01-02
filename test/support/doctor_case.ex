@@ -91,6 +91,7 @@ defmodule DalaDev.DoctorCase do
 
     if Keyword.get(opts, :android, true) do
       File.mkdir_p!(Path.join(tmp, "android"))
+      File.mkdir_p!(Path.join(tmp, "sdk"))
 
       File.write!(
         Path.join(tmp, "android/local.properties"),
@@ -158,9 +159,6 @@ defmodule DalaDev.DoctorCase do
         beam_path =
           Path.join([
             tmp,
-            "android",
-            "jni",
-            "rust",
             "target",
             target,
             "release",

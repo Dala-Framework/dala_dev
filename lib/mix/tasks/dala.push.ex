@@ -79,7 +79,8 @@ defmodule Mix.Tasks.Dala.Push do
           DalaDev.Output.warn("Nothing changed.")
         else
           if pushed > 0 do
-            names = if modules == [], do: "", else: " (#{Enum.map_join(modules, ", ", &inspect/1)})"
+            names =
+              if modules == [], do: "", else: " (#{Enum.map_join(modules, ", ", &inspect/1)})"
 
             DalaDev.Output.success(
               "#{pushed} module(s) pushed to #{length(nodes)} target(s)#{names}"

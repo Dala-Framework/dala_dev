@@ -275,7 +275,10 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
             "provides a legitimate app-owned iOS background mode."
         )
       else
-        DalaDev.Output.warn("(BEAM not reachable — will use ideviceinfo only, screen must stay on)")
+        DalaDev.Output.warn(
+          "(BEAM not reachable — will use ideviceinfo only, screen must stay on)"
+        )
+
         hint_wifi_ip_on_failure(opts[:wifi_ip])
       end
 
@@ -455,7 +458,11 @@ defmodule Mix.Tasks.Dala.BatteryBenchIos do
       DalaDev.Output.info("")
       DalaDev.Output.step("Summary", describe_mode(opts))
       DalaDev.Output.info("")
-      DalaDev.Output.info("Duration: #{div(elapsed_actual, 60)} min #{rem(elapsed_actual, 60)} sec")
+
+      DalaDev.Output.info(
+        "Duration: #{div(elapsed_actual, 60)} min #{rem(elapsed_actual, 60)} sec"
+      )
+
       DalaDev.Output.info("Start:    #{format_battery(start_b, max_mah)}")
       DalaDev.Output.info("End:      #{format_battery(end_b, max_mah)}")
       DalaDev.Output.info("Drain:    #{Float.round(drain * 1.0, 1)} #{unit}")

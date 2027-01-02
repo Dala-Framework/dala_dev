@@ -83,9 +83,6 @@ defmodule Mix.Tasks.Dala.DoctorDoorsTest do
       beam_path =
         Path.join([
           tmp,
-          "android",
-          "jni",
-          "rust",
           "target",
           target,
           "release",

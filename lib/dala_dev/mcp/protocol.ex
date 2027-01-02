@@ -102,8 +102,24 @@ defmodule DalaDev.MCP.Protocol do
       end
 
     case result do
-      {:ok, job} -> ok_response(id, %{"job" => job})
-      {:error, :not_found} -> ok_response(id, %{"content" => [%{"type" => "text", "text" => JSON.encode!(Result.error("Job not found", id: "mcp.job.not_found", data: %{job_id: job_id}))}], "structuredContent" => Result.error("Job not found", id: "mcp.job.not_found", data: %{job_id: job_id}), "isError" => true})
+      {:ok, job} ->
+        ok_response(id, %{"job" => job})
+
+      {:error, :not_found} ->
+        ok_response(id, %{
+          "content" => [
+            %{
+              "type" => "text",
+              "text" =>
+                JSON.encode!(
+                  Result.error("Job not found", id: "mcp.job.not_found", data: %{job_id: job_id})
+                )
+            }
+          ],
+          "structuredContent" =>
+            Result.error("Job not found", id: "mcp.job.not_found", data: %{job_id: job_id}),
+          "isError" => true
+        })
     end
   end
 

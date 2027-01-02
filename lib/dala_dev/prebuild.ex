@@ -90,10 +90,24 @@ defmodule DalaDev.Prebuild do
 
   defp prebuild_platform(:android, project_dir, opts) do
     if has_android_project?(project_dir) or Keyword.get(opts, :force, false) do
-      [
-        prebuild_android_rust(project_dir, opts, :beam),
-        prebuild_android_rust(project_dir, opts, :nif)
-      ]
+      case resolve_android_prebuild_opts(opts) do
+        {:ok, android_opts} ->
+          [
+            prebuild_android_rust(project_dir, android_opts, :beam),
+            prebuild_android_rust(project_dir, android_opts, :nif)
+          ]
+
+        {:error, reason} ->
+          [
+            error_item(:android, :android_rust, %{
+              kind: :invalid_target,
+              message: reason,
+              remediation: [
+                "Pass a valid --target (#{Enum.join(DalaDev.Build.Targets.native_envs(), ", ")}) or a supported --abis value."
+              ]
+            })
+          ]
+      end
     else
       [
         %{
@@ -126,6 +140,31 @@ defmodule DalaDev.Prebuild do
   end
 
   defp prebuild_platform(_other, _project_dir, _opts), do: []
+
+  defp resolve_android_prebuild_opts(opts) do
+    explicit_abis = Keyword.get(opts, :android_abis)
+    target = Keyword.get(opts, :target)
+
+    cond do
+      is_list(explicit_abis) and explicit_abis != [] ->
+        {:ok, Keyword.put_new(opts, :android_abis, explicit_abis)}
+
+      is_binary(target) and target != "" ->
+        with {:ok, env} <-
+               DalaDev.Build.Targets.resolve_native_env(
+                 platform: :android,
+                 target: target,
+                 device: Keyword.get(opts, :device),
+                 android_devices: Keyword.get(opts, :android_devices, []),
+                 host_arch: Keyword.get(opts, :host_arch, DalaDev.Build.Targets.host_arch())
+               ) do
+          {:ok, Keyword.put(opts, :android_abis, env.abis)}
+        end
+
+      true ->
+        {:ok, Keyword.put_new(opts, :android_abis, AndroidRust.required_abis())}
+    end
+  end
 
   defp prebuild_android_rust(project_dir, opts, artifact) do
     dala_dir = Keyword.get(opts, :dala_dir) || load_dala_dir(project_dir)

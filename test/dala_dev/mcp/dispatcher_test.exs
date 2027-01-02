@@ -24,6 +24,7 @@ defmodule DalaDev.MCP.DispatcherTest do
     # action=show should not be blocked by confirmation gate.
     # handler may run; we only assert it was not blocked for missing confirm.
     result = Dispatcher.call("dala_env", %{})
+
     case result do
       {:error, err} -> refute err["error"]["id"] == "mcp.confirm.required"
       {:ok, _} -> :ok

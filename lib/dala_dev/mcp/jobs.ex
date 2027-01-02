@@ -94,8 +94,12 @@ defmodule DalaDev.MCP.Jobs do
 
   def handle_call({:output, id}, _from, state) do
     case Map.fetch(state.jobs, id) do
-      {:ok, job} -> {:reply, {:ok, Map.take(public(job), ["id", "status", "output", "result", "error"])}, state}
-      :error -> {:reply, {:error, :not_found}, state}
+      {:ok, job} ->
+        {:reply, {:ok, Map.take(public(job), ["id", "status", "output", "result", "error"])},
+         state}
+
+      :error ->
+        {:reply, {:error, :not_found}, state}
     end
   end
 
@@ -146,7 +150,13 @@ defmodule DalaDev.MCP.Jobs do
             job =
               case result do
                 {:ok, value} ->
-                  %{job | status: :completed, result: value, finished_at: now(), output: append_output(job.output, value)}
+                  %{
+                    job
+                    | status: :completed,
+                      result: value,
+                      finished_at: now(),
+                      output: append_output(job.output, value)
+                  }
 
                 {:error, err} ->
                   %{job | status: :failed, error: err, finished_at: now()}

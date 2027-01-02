@@ -15,6 +15,7 @@ defmodule Mix.Tasks.Dala.Build do
     * `--device <id>`           — target a specific device/UDID for device-specific builds
     * `--all`                   — build all available iOS targets when applicable
     * `--ios-profile-uuid <id>` — provisioning profile UUID override for physical iOS
+    * `--target <env>`          — canonical build environment (android-emulator, android-device, ios-simulator, ios-device)
     * `--quiet`                 — suppress non-essential output (errors only)
     * `--verbose`               — include command/build evidence
     * `--json`                  — emit machine-readable JSON summary
@@ -35,6 +36,7 @@ defmodule Mix.Tasks.Dala.Build do
     device: :string,
     all: :boolean,
     ios_profile_uuid: :string,
+    target: :string,
     quiet: :boolean,
     verbose: :boolean,
     json: :boolean
@@ -53,17 +55,28 @@ defmodule Mix.Tasks.Dala.Build do
       device_id = opts[:device]
       all? = Keyword.get(opts, :all, false)
 
+      validate_target_platform!(opts[:target], platforms)
       prebuild = run_prebuild(platforms, opts)
 
       if prebuild.errors != [] do
-        emit_failure(prebuild, preflight: [], build: nil, opts: opts, message: "Native prebuild failed")
+        emit_failure(prebuild,
+          preflight: [],
+          build: nil,
+          opts: opts,
+          message: "Native prebuild failed"
+        )
       end
 
       preflight = run_preflight(platforms)
       preflight_errors = Enum.filter(preflight, &(&1.severity == :error))
 
       if preflight_errors != [] do
-        emit_failure(prebuild, preflight: preflight, build: nil, opts: opts, message: "Native build preflight failed")
+        emit_failure(prebuild,
+          preflight: preflight,
+          build: nil,
+          opts: opts,
+          message: "Native build preflight failed"
+        )
       end
 
       report =
@@ -148,13 +161,13 @@ defmodule Mix.Tasks.Dala.Build do
       ]
   end
 
-  defp run_prebuild(platforms, _opts) do
+  defp run_prebuild(platforms, opts) do
     hook = Application.get_env(:dala_dev, :build_task_hooks, %{})[:prebuild]
 
     cond do
       is_function(hook, 1) -> hook.(platforms)
       is_function(hook, 2) -> hook.(platforms, File.cwd!())
-      true -> Prebuild.run(platforms: platforms, project_dir: File.cwd!())
+      true -> Prebuild.run(platforms: platforms, project_dir: File.cwd!(), target: opts[:target])
     end
     |> normalize_prebuild_result()
   rescue
@@ -203,7 +216,8 @@ defmodule Mix.Tasks.Dala.Build do
     }
   end
 
-  defp prebuild_payload(_), do: %{"ok" => true, "status" => "skipped", "items" => [], "errors" => []}
+  defp prebuild_payload(_),
+    do: %{"ok" => true, "status" => "skipped", "items" => [], "errors" => []}
 
   defp prebuild_item_payload(item) do
     %{
@@ -236,7 +250,8 @@ defmodule Mix.Tasks.Dala.Build do
         all_devices: all?,
         ios_profile_uuid: opts[:ios_profile_uuid],
         release: Keyword.get(opts, :release, false),
-        install: false
+        install: false,
+        target: opts[:target]
       )
     end
   end
@@ -253,6 +268,7 @@ defmodule Mix.Tasks.Dala.Build do
   defp resolve_platforms(opts) do
     android = opts[:android]
     ios = opts[:ios]
+    target = opts[:target]
 
     cond do
       android && ios ->
@@ -270,6 +286,12 @@ defmodule Mix.Tasks.Dala.Build do
               []
             )
 
+      is_binary(target) and String.starts_with?(target, "android-") ->
+        [:android]
+
+      is_binary(target) and String.starts_with?(target, "ios-") ->
+        [:ios]
+
       macos?() ->
         [:android, :ios]
 
@@ -277,6 +299,34 @@ defmodule Mix.Tasks.Dala.Build do
         [:android]
     end
   end
+
+  defp validate_target_platform!(nil, _platforms), do: :ok
+
+  defp validate_target_platform!(target, platforms) do
+    case DalaDev.Build.Targets.resolve_native_env(
+           platform: target_platform_hint(target, platforms),
+           target: target,
+           android_devices: [],
+           ios_devices: [],
+           host_arch: DalaDev.Build.Targets.host_arch()
+         ) do
+      {:ok, env} ->
+        if env.platform in platforms do
+          :ok
+        else
+          Mix.raise(
+            "--target #{target} conflicts with selected platform(s): #{Enum.join(platforms, ", ")}"
+          )
+        end
+
+      {:error, reason} ->
+        Mix.raise(reason)
+    end
+  end
+
+  defp target_platform_hint("android-" <> _, _), do: :android
+  defp target_platform_hint("ios-" <> _, _), do: :ios
+  defp target_platform_hint(_, platforms), do: List.first(platforms) || :android
 
   defp macos?, do: match?({:unix, :darwin}, :os.type())
 end

@@ -21,8 +21,18 @@ defmodule DalaDev.OtpDownloader do
   @ios_device_name "otp-ios-device-#{@otp_hash}"
 
   @targets %{
-    "android-arm64" => %{id: "android-arm64", name: @android_name, platform: :android, abi: "arm64-v8a"},
-    "android-arm32" => %{id: "android-arm32", name: @android_arm32_name, platform: :android, abi: "armeabi-v7a"},
+    "android-arm64" => %{
+      id: "android-arm64",
+      name: @android_name,
+      platform: :android,
+      abi: "arm64-v8a"
+    },
+    "android-arm32" => %{
+      id: "android-arm32",
+      name: @android_arm32_name,
+      platform: :android,
+      abi: "armeabi-v7a"
+    },
     "ios-sim" => %{id: "ios-sim", name: @ios_sim_name, platform: :ios},
     "ios-device" => %{id: "ios-device", name: @ios_device_name, platform: :ios}
   }
@@ -53,7 +63,11 @@ defmodule DalaDev.OtpDownloader do
   @doc "Returns cache status for one target or all targets."
   @spec status(target_id() | atom() | :all) :: {:ok, map() | [map()]} | {:error, String.t()}
   def status(:all) do
-    {:ok, Enum.map(@target_order, fn id -> {:ok, info} = status(id); info end)}
+    {:ok,
+     Enum.map(@target_order, fn id ->
+       {:ok, info} = status(id)
+       info
+     end)}
   end
 
   def status(target) do
@@ -65,8 +79,11 @@ defmodule DalaDev.OtpDownloader do
 
           true ->
             case validate_otp_dir(info.cache_dir, info.name) do
-              :ok -> {:valid, nil}
-              {:error, reason} -> if File.dir?(info.cache_dir), do: {:invalid, reason}, else: {:missing, nil}
+              :ok ->
+                {:valid, nil}
+
+              {:error, reason} ->
+                if File.dir?(info.cache_dir), do: {:invalid, reason}, else: {:missing, nil}
             end
         end
 
@@ -109,7 +126,8 @@ defmodule DalaDev.OtpDownloader do
   The tarball is extracted and validated for the selected target. On failure, any
   partial cache entry is removed.
   """
-  @spec import_tarball(target_id() | atom(), String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
+  @spec import_tarball(target_id() | atom(), String.t(), keyword()) ::
+          {:ok, String.t()} | {:error, term()}
   def import_tarball(target, tarball_path, _opts \\ []) do
     target_label = if is_binary(target), do: target, else: inspect(target)
 
@@ -180,16 +198,36 @@ defmodule DalaDev.OtpDownloader do
 
   defp normalize_target(target) when is_binary(target) do
     case target do
-      "all" -> {:error, "target \"all\" is only valid for status/clear commands"}
-      "android-arm64" -> {:ok, target}
-      "arm64-v8a" -> {:ok, "android-arm64"}
-      "android" -> {:ok, "android-arm64"}
-      "android-arm32" -> {:ok, target}
-      "armeabi-v7a" -> {:ok, "android-arm32"}
-      "ios-sim" -> {:ok, target}
-      "ios_sim" -> {:ok, "ios-sim"}
-      "ios-device" -> {:ok, target}
-      "ios_device" -> {:ok, "ios-device"}
+      "all" ->
+        {:error, "target \"all\" is only valid for status/clear commands"}
+
+      "android-arm64" ->
+        {:ok, target}
+
+      "arm64-v8a" ->
+        {:ok, "android-arm64"}
+
+      "android" ->
+        {:ok, "android-arm64"}
+
+      "android-arm32" ->
+        {:ok, target}
+
+      "armeabi-v7a" ->
+        {:ok, "android-arm32"}
+
+      "ios-sim" ->
+        {:ok, target}
+
+      "ios_sim" ->
+        {:ok, "ios-sim"}
+
+      "ios-device" ->
+        {:ok, target}
+
+      "ios_device" ->
+        {:ok, "ios-device"}
+
       other ->
         if Map.has_key?(@targets, other) do
           {:ok, other}
@@ -217,13 +255,35 @@ defmodule DalaDev.OtpDownloader do
 
   ## Parameters
 
-  - `abi`: Android ABI (default: "arm64-v8a"). Use "armeabi-v7a" for 32-bit ARM.
+  - `abi`: Android ABI (default: "arm64-v8a").
   """
   @spec ensure_android(String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
   def ensure_android(abi \\ "arm64-v8a", opts \\ []) do
-    case abi do
-      "armeabi-v7a" -> ensure(@android_arm32_name, tarball_name(@android_arm32_name), opts)
-      _ -> ensure(@android_name, tarball_name(@android_name), opts)
+    override = Keyword.get(opts, :runtime_dir) || Keyword.get(opts, :otp_dir_override)
+
+    with {:ok, target} <- android_target_for_abi(abi) do
+      case override do
+        dir when is_binary(dir) and dir != "" -> validate_override_dir(dir, target.name)
+        _ -> ensure(target.name, tarball_name(target.name), opts)
+      end
+    else
+      {:error, :no_prebuilt_target} ->
+        case override do
+          dir when is_binary(dir) and dir != "" ->
+            case android_name_for_abi(abi) do
+              {:ok, name} -> validate_override_dir(dir, name)
+              {:error, reason} -> {:error, reason}
+            end
+
+          _ ->
+            {:error,
+             "No prebuilt OTP runtime is available for Android ABI #{abi}. " <>
+               "Provide an explicit runtime path override (opts :runtime_dir/:otp_dir_override) " <>
+               "or build/provision a local runtime and pass its path."}
+        end
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -250,9 +310,50 @@ defmodule DalaDev.OtpDownloader do
   @doc "Returns the cached Android OTP directory path (may not exist yet)."
   @spec android_otp_dir(String.t()) :: String.t()
   def android_otp_dir(abi \\ "arm64-v8a") do
+    case android_name_for_abi(abi) do
+      {:ok, name} -> cache_dir(name)
+      {:error, reason} -> raise ArgumentError, reason
+    end
+  end
+
+  @doc false
+  @spec android_target_for_abi(String.t()) :: {:ok, map()} | {:error, term()}
+  def android_target_for_abi(abi) do
     case abi do
-      "armeabi-v7a" -> cache_dir(@android_arm32_name)
-      _ -> cache_dir(@android_name)
+      "arm64-v8a" ->
+        {:ok, %{id: "android-arm64", name: @android_name, abi: abi}}
+
+      "armeabi-v7a" ->
+        {:ok, %{id: "android-arm32", name: @android_arm32_name, abi: abi}}
+
+      "x86_64" ->
+        {:error, :no_prebuilt_target}
+
+      "x86" ->
+        {:error, :no_prebuilt_target}
+
+      other ->
+        {:error,
+         "unsupported Android ABI #{inspect(other)}. Supported ABIs: arm64-v8a, armeabi-v7a, x86_64, x86"}
+    end
+  end
+
+  @doc false
+  @spec android_name_for_abi(String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  def android_name_for_abi("arm64-v8a"), do: {:ok, @android_name}
+  def android_name_for_abi("armeabi-v7a"), do: {:ok, @android_arm32_name}
+  def android_name_for_abi("x86_64"), do: {:ok, "otp-android-x86_64-#{@otp_hash}"}
+  def android_name_for_abi("x86"), do: {:ok, "otp-android-x86-#{@otp_hash}"}
+
+  def android_name_for_abi(other),
+    do:
+      {:error,
+       "unsupported Android ABI #{inspect(other)}. Supported ABIs: arm64-v8a, armeabi-v7a, x86_64, x86"}
+
+  defp validate_override_dir(dir, name) do
+    case validate_otp_dir(dir, name) do
+      :ok -> {:ok, dir}
+      {:error, reason} -> {:error, "OTP runtime override path is invalid (#{dir}): #{reason}"}
     end
   end
 
@@ -263,6 +364,67 @@ defmodule DalaDev.OtpDownloader do
   @doc "Returns the cached iOS device OTP directory path (may not exist yet)."
   @spec ios_device_otp_dir() :: String.t()
   def ios_device_otp_dir, do: cache_dir(@ios_device_name)
+
+  @doc false
+  @spec ios_sim_arch_triple(String.t()) :: String.t() | nil
+  def ios_sim_arch_triple("arm64"), do: "aarch64-apple-iossimulator"
+  def ios_sim_arch_triple("x86_64"), do: "x86_64-apple-iossimulator"
+  def ios_sim_arch_triple(_), do: nil
+
+  @doc false
+  @spec validate_ios_sim_arch(String.t(), String.t()) :: :ok | {:error, map() | String.t()}
+  def validate_ios_sim_arch(otp_dir, "universal") do
+    with :ok <- validate_ios_sim_arch(otp_dir, "arm64"),
+         :ok <- validate_ios_sim_arch(otp_dir, "x86_64") do
+      :ok
+    end
+  end
+
+  def validate_ios_sim_arch(otp_dir, arch) when arch in ["arm64", "x86_64"] do
+    triple = ios_sim_arch_triple(arch)
+    expected = Path.join([otp_dir, "usr", "include", triple])
+
+    cond do
+      File.dir?(expected) ->
+        :ok
+
+      ios_sim_arch_present?(otp_dir, triple) ->
+        :ok
+
+      true ->
+        {:error,
+         %{
+           arch: arch,
+           triple: triple,
+           expected_include_path: expected,
+           message:
+             "iOS simulator OTP runtime is missing required #{arch} (#{triple}) includes at #{expected}. " <>
+               "Provision/select an OTP runtime built for #{arch} or pass an explicit runtime override."
+         }}
+    end
+  end
+
+  def validate_ios_sim_arch(_otp_dir, arch) do
+    {:error,
+     %{
+       arch: arch,
+       triple: nil,
+       expected_include_path: nil,
+       message:
+         "unsupported iOS simulator architecture #{inspect(arch)}. Supported: arm64, x86_64, universal"
+     }}
+  end
+
+  defp ios_sim_arch_present?(otp_dir, triple) do
+    patterns = [
+      Path.join([otp_dir, "usr", "include", triple, "*"]),
+      Path.join([otp_dir, "erts-*", "include", "*#{triple}*"]),
+      Path.join([otp_dir, "lib", "*#{triple}*"]),
+      Path.join([otp_dir, "**", "*#{triple}*"])
+    ]
+
+    Enum.any?(patterns, fn p -> Path.wildcard(p) != [] end)
+  end
 
   # ── Private ──────────────────────────────────────────────────────────────────
 
@@ -287,8 +449,11 @@ defmodule DalaDev.OtpDownloader do
         {:error, download_reason} = err ->
           if local_fallback_enabled?(opts) do
             case local_provision(name, tarball, dir, download_reason, opts) do
-              {:ok, _} = ok -> ok
-              {:error, fallback_reason} -> {:error, format_combined_error(download_reason, fallback_reason)}
+              {:ok, _} = ok ->
+                ok
+
+              {:error, fallback_reason} ->
+                {:error, format_combined_error(download_reason, fallback_reason)}
             end
           else
             err
@@ -369,6 +534,8 @@ defmodule DalaDev.OtpDownloader do
   end
 
   defp android_target_for_name("otp-android-arm32-" <> _), do: "android-arm32"
+  defp android_target_for_name("otp-android-x86_64-" <> _), do: "android-x86_64"
+  defp android_target_for_name("otp-android-x86-" <> _), do: "android-x86"
   defp android_target_for_name("otp-android-" <> _), do: "android-arm64"
   defp android_target_for_name(_), do: nil
 
@@ -465,7 +632,8 @@ defmodule DalaDev.OtpDownloader do
       end
     rescue
       e in ErlangError ->
-        {:error, "tarlz extract failed: #{Exception.message(e)}. Ensure `tarlz` (lzip) is installed."}
+        {:error,
+         "tarlz extract failed: #{Exception.message(e)}. Ensure `tarlz` (lzip) is installed."}
     after
       File.rm_rf(tmp_dir)
     end
@@ -485,7 +653,8 @@ defmodule DalaDev.OtpDownloader do
              "OTP tarball extraction produced a single top-level file #{inspect(single)}; expected a directory wrapper"}
 
           {:error, reason} ->
-            {:error, "failed to stat extracted OTP tarball entry #{inspect(single)}: #{inspect(reason)}"}
+            {:error,
+             "failed to stat extracted OTP tarball entry #{inspect(single)}: #{inspect(reason)}"}
         end
 
       {:ok, []} ->
@@ -518,12 +687,15 @@ defmodule DalaDev.OtpDownloader do
                 {:cont, :ok}
 
               {:error, reason, file} ->
-                {:halt, {:error, "failed to move extracted OTP runtime entry #{file}: #{inspect(reason)}"}}
+                {:halt,
+                 {:error,
+                  "failed to move extracted OTP runtime entry #{file}: #{inspect(reason)}"}}
             end
         end
       end)
     else
-      {:error, reason} -> {:error, "failed to list extracted OTP runtime directory: #{inspect(reason)}"}
+      {:error, reason} ->
+        {:error, "failed to list extracted OTP runtime directory: #{inspect(reason)}"}
     end
   end
 
@@ -697,8 +869,13 @@ defmodule DalaDev.OtpDownloader do
 
   defp local_build_plan(name, tarball, opts) do
     scripts_dir = resolve_scripts_dir(opts)
-    otp_source = Keyword.get(opts, :otp_source) || System.get_env("DALA_OTP_SOURCE") || Path.expand("~/code/otp")
-    out_dir = Keyword.get(opts, :local_out_dir) || System.get_env("DALA_OTP_LOCAL_OUT_DIR") || "/tmp"
+
+    otp_source =
+      Keyword.get(opts, :otp_source) || System.get_env("DALA_OTP_SOURCE") ||
+        Path.expand("~/code/otp")
+
+    out_dir =
+      Keyword.get(opts, :local_out_dir) || System.get_env("DALA_OTP_LOCAL_OUT_DIR") || "/tmp"
 
     with {:ok, scripts_dir} <- scripts_dir,
          :ok <- ensure_local_source(otp_source),
@@ -803,18 +980,28 @@ defmodule DalaDev.OtpDownloader do
 
         {:ok,
          [
-           %{script: "xcompile_android.sh", env: xcompile_env, preflight: {:otp_source, otp_source}},
+           %{
+             script: "xcompile_android.sh",
+             env: xcompile_env,
+             preflight: {:otp_source, otp_source}
+           },
            %{script: "tarball_android_arm64.sh", env: tar_env, preflight: :after_previous_step}
          ]}
 
       @android_arm32_name ->
-        release_dir = Keyword.get(opts, :android_arm32_release_dir, default_android_arm32_release_dir())
+        release_dir =
+          Keyword.get(opts, :android_arm32_release_dir, default_android_arm32_release_dir())
+
         xcompile_env = Map.merge(base_env, %{"RELEASE_ROOT" => release_dir})
         tar_env = Map.merge(base_env, %{"OTP_RELEASE" => release_dir})
 
         {:ok,
          [
-           %{script: "xcompile_android_arm32.sh", env: xcompile_env, preflight: {:otp_source, otp_source}},
+           %{
+             script: "xcompile_android_arm32.sh",
+             env: xcompile_env,
+             preflight: {:otp_source, otp_source}
+           },
            %{script: "tarball_android_arm32.sh", env: tar_env, preflight: :after_previous_step}
          ]}
 
@@ -825,7 +1012,11 @@ defmodule DalaDev.OtpDownloader do
 
         {:ok,
          [
-           %{script: "xcompile_ios_sim.sh", env: xcompile_env, preflight: {:otp_source, otp_source}},
+           %{
+             script: "xcompile_ios_sim.sh",
+             env: xcompile_env,
+             preflight: {:otp_source, otp_source}
+           },
            %{script: "tarball_ios_sim.sh", env: tar_env, preflight: :after_previous_step}
          ]}
 
@@ -836,7 +1027,11 @@ defmodule DalaDev.OtpDownloader do
 
         {:ok,
          [
-           %{script: "xcompile_ios_device.sh", env: xcompile_env, preflight: {:otp_source, otp_source}},
+           %{
+             script: "xcompile_ios_device.sh",
+             env: xcompile_env,
+             preflight: {:otp_source, otp_source}
+           },
            %{script: "tarball_ios_device.sh", env: tar_env, preflight: :after_previous_step}
          ]}
 
@@ -891,7 +1086,8 @@ defmodule DalaDev.OtpDownloader do
     end
   end
 
-  defp check_preflight({:otp_source, otp_source}, script), do: check_preflight({:ios_device_source, otp_source}, script)
+  defp check_preflight({:otp_source, otp_source}, script),
+    do: check_preflight({:ios_device_source, otp_source}, script)
 
   defp check_preflight({:ios_device_source, otp_source}, _script) do
     cond do
@@ -899,7 +1095,8 @@ defmodule DalaDev.OtpDownloader do
         {:error, "missing OTP source at #{otp_source} (set DALA_OTP_SOURCE)"}
 
       not File.exists?(Path.join(otp_source, "otp_build")) ->
-        {:error, "OTP source at #{otp_source} does not look like an OTP checkout (missing otp_build)"}
+        {:error,
+         "OTP source at #{otp_source} does not look like an OTP checkout (missing otp_build)"}
 
       true ->
         :ok
@@ -916,7 +1113,12 @@ defmodule DalaDev.OtpDownloader do
         step.env
         |> Enum.map(fn {k, v} -> {to_string(k), to_string(v)} end)
 
-      cmd_opts = [stderr_to_stdout: true, env: env, timeout: Keyword.get(opts, :script_timeout, :infinity)]
+      cmd_opts = [
+        stderr_to_stdout: true,
+        env: env,
+        timeout: Keyword.get(opts, :script_timeout, :infinity)
+      ]
+
       exec = Keyword.get(opts, :exec)
 
       result =
@@ -935,7 +1137,8 @@ defmodule DalaDev.OtpDownloader do
            "local build script #{step.script} failed (exit #{rc}) for #{plan.name}:\n#{tail_text(out)}"}
 
         {:error, reason} ->
-          {:error, "local build script #{step.script} failed for #{plan.name}: #{inspect(reason)}"}
+          {:error,
+           "local build script #{step.script} failed for #{plan.name}: #{inspect(reason)}"}
       end
     end
   end

@@ -18,7 +18,16 @@ defmodule DalaDev.MCP.Tool do
         }
 
   @enforce_keys [:name, :description, :input_schema, :handler]
-  defstruct [:name, :description, :input_schema, :handler, :command, mode: :sync, safety: :normal, group: :general]
+  defstruct [
+    :name,
+    :description,
+    :input_schema,
+    :handler,
+    :command,
+    mode: :sync,
+    safety: :normal,
+    group: :general
+  ]
 
   @spec to_mcp(t()) :: map()
   def to_mcp(%__MODULE__{} = tool) do
