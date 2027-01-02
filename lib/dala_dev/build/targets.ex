@@ -54,7 +54,7 @@ defmodule DalaDev.Build.Targets do
         ios_sim_arch: ios_sim_arch,
         android_abis_override: android_abis_override,
         android_devices: android_devices,
-        host_arch: Keyword.get(opts, :host_arch, host_arch())
+        host_arch: Keyword.get(opts, :host_arch) || host_arch()
       })
     end
   end

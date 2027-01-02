@@ -120,6 +120,23 @@ defmodule DalaDev.Build.TargetsTest do
       assert msg =~ "conflicts"
     end
 
+    test "nil host_arch falls back to detected host arch for android emulator" do
+      # regression: explicit nil must not override host-arch detection (native_build passes nil)
+      expected_abi =
+        if Targets.host_arch() in ["aarch64", "arm64"], do: "arm64-v8a", else: "x86_64"
+
+      assert {:ok, env} =
+               Targets.resolve_native_env(
+                 platform: :android,
+                 device: "emulator-5554",
+                 android_devices: [],
+                 host_arch: nil
+               )
+
+      assert env.env == "android-emulator"
+      assert env.abis == [expected_abi]
+    end
+
     test "ios simulator resolves host architecture on intel" do
       assert {:ok, env} =
                Targets.resolve_native_env(
