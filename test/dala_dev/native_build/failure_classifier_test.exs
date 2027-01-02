@@ -23,7 +23,7 @@ defmodule DalaDev.NativeBuild.FailureClassifierTest do
   test "classifies missing libdala_beam.a as rust android build issue" do
     output = """
     > Task :app:buildCMakeDebug[arm64-v8a] FAILED
-    ninja: error: '/tmp/deps/dala/android/jni/rust/target/aarch64-linux-android/release/libdala_beam.a', needed by 'libsecondapp.so', missing and no known rule to make it
+    ninja: error: '/tmp/deps/dala/target/aarch64-linux-android/release/libdala_beam.a', needed by 'libsecondapp.so', missing and no known rule to make it
     """
 
     classified =
@@ -32,7 +32,12 @@ defmodule DalaDev.NativeBuild.FailureClassifierTest do
     assert classified.data.cause == "rust_android"
     assert classified.summary =~ "libdala_beam.a"
     assert Enum.any?(classified.remediation, &(&1 =~ "rustup target add"))
-    assert Enum.any?(classified.remediation, &(&1 =~ "build_android.sh"))
+
+    assert Enum.any?(
+             classified.remediation,
+             &(&1 =~ "CARGO_TARGET_DIR=target cargo build --manifest-path android/jni/rust/Cargo.toml")
+           )
+
     assert classified.detail =~ "aarch64-linux-android/release/libdala_beam.a"
   end
 

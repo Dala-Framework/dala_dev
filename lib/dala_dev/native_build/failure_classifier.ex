@@ -273,10 +273,10 @@ defmodule DalaDev.NativeBuild.FailureClassifier do
     manual_build =
       cond do
         String.contains?(down, "libdala_nif.a") ->
-          "Build the missing Dala NIF library from your Dala source: `cd <dala_dir> && cargo build --manifest-path native/dala_nif/Cargo.toml --target aarch64-linux-android --release --lib` (or rerun `mix dala.deploy --native --android` / `mix dala.prebuild --android` to auto-build missing libraries before Gradle)."
+          "Build the missing Dala NIF library from your Dala source: `cd <dala_dir> && CARGO_TARGET_DIR=target cargo build --manifest-path native/dala_nif/Cargo.toml --target aarch64-linux-android --release --lib` (or rerun `mix dala.deploy --native --android` / `mix dala.prebuild --android` to auto-build missing libraries before Gradle)."
 
         String.contains?(down, "libdala_beam.a") ->
-          "Build the Dala Android Rust libraries from your Dala source: `cd <dala_dir>/android/jni/rust && ./build_android.sh` (or rerun `mix dala.deploy --native --android` / `mix dala.prebuild --android` to auto-build missing libraries before Gradle)."
+          "Build the Dala Android Rust libraries from your Dala source: `cd <dala_dir> && CARGO_TARGET_DIR=target cargo build --manifest-path android/jni/rust/Cargo.toml --target aarch64-linux-android --release` (or rerun `mix dala.deploy --native --android` / `mix dala.prebuild --android` to auto-build missing libraries before Gradle)."
 
         true ->
           "Build the Dala Android Rust libraries from your Dala source (or rerun `mix dala.deploy --native --android` / `mix dala.prebuild --android` to auto-build missing libraries before Gradle)."

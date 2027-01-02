@@ -16,7 +16,7 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
     path = AndroidRust.lib_path(dala_dir, "arm64-v8a")
 
     assert path ==
-             "/tmp/dala/android/jni/rust/target/aarch64-linux-android/release/libdala_beam.a"
+             "/tmp/dala/target/aarch64-linux-android/release/libdala_beam.a"
   end
 
   test "reports missing and present library status" do
@@ -131,15 +131,26 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
       "rustup", ["target", "list", "--installed"], _opts ->
         {"aarch64-linux-android\n", 0}
 
-      "/usr/bin/cargo", ["build", "--release", "--target", "aarch64-linux-android"], opts ->
+      "/usr/bin/cargo",
+      [
+        "build",
+        "--manifest-path",
+        manifest,
+        "--target",
+        "aarch64-linux-android",
+        "--release"
+      ],
+      opts ->
         # simulate cargo producing the artifact
         lib = AndroidRust.lib_path(dala_dir, "arm64-v8a")
         File.mkdir_p!(Path.dirname(lib))
         File.write!(lib, "built")
 
-        assert opts[:cd] == AndroidRust.rust_source_dir(dala_dir)
+        assert manifest == Path.join([AndroidRust.rust_source_dir(dala_dir), "Cargo.toml"])
+        assert opts[:cd] == Path.expand(dala_dir)
         env = Map.new(opts[:env])
         assert env["CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER"] == linker
+        assert env["CARGO_TARGET_DIR"] == Path.join([Path.expand(dala_dir), "target"])
         assert env["RUSTFLAGS"] =~ "-Wl,-z,max-page-size=16384"
         assert env["RUSTFLAGS"] =~ "-Wl,-z,common-page-size=16384"
         {"ok", 0}
@@ -168,15 +179,26 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
       "rustup", ["target", "list", "--installed"], _opts ->
         {"armv7-linux-androideabi\n", 0}
 
-      "/usr/bin/cargo", ["build", "--release", "--target", "armv7-linux-androideabi"], opts ->
+      "/usr/bin/cargo",
+      [
+        "build",
+        "--manifest-path",
+        manifest,
+        "--target",
+        "armv7-linux-androideabi",
+        "--release"
+      ],
+      opts ->
         lib = AndroidRust.lib_path(dala_dir, "armeabi-v7a")
         File.mkdir_p!(Path.dirname(lib))
         File.write!(lib, "built")
 
-        assert opts[:cd] == AndroidRust.rust_source_dir(dala_dir)
+        assert manifest == Path.join([AndroidRust.rust_source_dir(dala_dir), "Cargo.toml"])
+        assert opts[:cd] == Path.expand(dala_dir)
         env = Map.new(opts[:env])
         # Rust target triple uses armv7-..., but the NDK linker binary is armv7a-...
         assert env["CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER"] == linker
+        assert env["CARGO_TARGET_DIR"] == Path.join([Path.expand(dala_dir), "target"])
         assert linker =~ "armv7a-linux-androideabi24-clang"
         {"ok", 0}
     end
@@ -203,7 +225,9 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
       "rustup", ["target", "list", "--installed"], _opts ->
         {"aarch64-linux-android\n", 0}
 
-      "/usr/bin/cargo", ["build", "--release", "--target", "aarch64-linux-android"], _opts ->
+      "/usr/bin/cargo",
+      ["build", "--manifest-path", _manifest, "--target", "aarch64-linux-android", "--release"],
+      _opts ->
         {"error: linker `aarch64-linux-android-clang` not found", 101}
     end
 
@@ -221,7 +245,7 @@ defmodule DalaDev.NativeBuild.AndroidRustTest do
     assert issue.abi == "arm64-v8a"
     assert issue.target == "aarch64-linux-android"
     assert issue.path =~ "libdala_beam.a"
-    assert Enum.any?(issue.remediation, &String.contains?(&1, "build_android.sh"))
+    assert Enum.any?(issue.remediation, &String.contains?(&1, "CARGO_TARGET_DIR=target cargo build"))
     assert is_binary(issue.log_path)
   end
 

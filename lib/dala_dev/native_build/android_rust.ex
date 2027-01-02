@@ -47,7 +47,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
       target ->
         case artifact do
           :beam ->
-            Path.join([rust_source_dir(dala_dir), "target", target, "release", "libdala_beam.a"])
+            Path.join([Path.expand(dala_dir), "target", target, "release", "libdala_beam.a"])
 
           :nif ->
             Path.join([Path.expand(dala_dir), "target", target, "release", "libdala_nif.a"])
@@ -240,7 +240,7 @@ defmodule DalaDev.NativeBuild.AndroidRust do
     [
       "Run `mix dala.prebuild --android` to prebuild missing Android Rust libraries.",
       "Or run `mix dala.build --android` / `mix dala.deploy --native --android` (they prebuild automatically).",
-      "Or run manually: `cd #{rust_source_dir(dala_dir)} && ./build_android.sh`"
+      "Or run manually: `cd #{Path.expand(dala_dir)} && CARGO_TARGET_DIR=target cargo build --manifest-path android/jni/rust/Cargo.toml --target aarch64-linux-android --release`"
     ]
   end
 
@@ -515,8 +515,14 @@ defmodule DalaDev.NativeBuild.AndroidRust do
   end
 
   defp cargo_build_spec(dala_dir, target, :beam) do
-    source_dir = rust_source_dir(dala_dir)
-    {["build", "--release", "--target", target], source_dir, [], "android-rust-beam-#{target}"}
+    manifest = Path.join([rust_source_dir(dala_dir), "Cargo.toml"])
+
+    {
+      ["build", "--manifest-path", manifest, "--target", target, "--release"],
+      Path.expand(dala_dir),
+      [{"CARGO_TARGET_DIR", Path.join([Path.expand(dala_dir), "target"])}],
+      "android-rust-beam-#{target}"
+    }
   end
 
   defp cargo_build_spec(dala_dir, target, :nif) do
@@ -535,8 +541,11 @@ defmodule DalaDev.NativeBuild.AndroidRust do
 
     manual =
       case artifact do
-        :beam -> "cd #{rust_source_dir(dala_dir)} && ./build_android.sh"
-        :nif -> "cd #{Path.expand(dala_dir)} && cargo build --manifest-path native/dala_nif/Cargo.toml --target #{target} --release --lib"
+        :beam ->
+          "cd #{Path.expand(dala_dir)} && CARGO_TARGET_DIR=target cargo build --manifest-path android/jni/rust/Cargo.toml --target #{target} --release"
+
+        :nif ->
+          "cd #{Path.expand(dala_dir)} && CARGO_TARGET_DIR=target cargo build --manifest-path native/dala_nif/Cargo.toml --target #{target} --release --lib"
       end
 
     base = [

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.2] - 2027-01-02
+
+### Fixed
+
+- Fixed iOS physical-device native build script generation (`mix dala.deploy --native --device <udid>`) for the current Dala Rust-based native layout: generated `ios/build_device.sh` now builds/links `libdala_beam_ios.a` (from `ios/rust`, `aarch64-apple-ios`, `--features dala_bundle_otp`) and force-loads `libdala_nif.a` (from `native/dala_nif`), compiles required Dala ObjC bridge/capability sources when present (DalaCompat + Bluetooth/CoreML/Motion/NFC manager and C interfaces), links required Apple frameworks, and fails with actionable errors when required Rust staticlibs are missing; removed stale `dala_nif.m`/`dala_beam.m`/`driver_tab_ios.c` compile/link references.
+- Fixed iOS release build script generation (`DalaDev.Release.Script`) to use the same Rust staticlib/bridge layout for device release packaging while preserving release-only behavior (`--features dala_bundle_otp,dala_release`, no EPMD linking).
+- Fixed Android Rust prebuild/build orchestration for the Dala BEAM staticlib to build from the Dala root with `CARGO_TARGET_DIR=target` (`cargo build --manifest-path android/jni/rust/Cargo.toml --target <triple> --release`), and aligned expected artifact paths and manual/remediation commands (including `libdala_nif.a`) with that target-dir layout.
+
 ## [0.14.1] - 2027-01-01
 
 ### Added

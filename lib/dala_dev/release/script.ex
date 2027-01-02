@@ -205,20 +205,49 @@ defmodule DalaDev.Release.Script do
         "$DALA_DIR/ios/DalaRootView.swift" \
         -c -o "$BUILD_DIR/swift_dala.o"
 
-    $CC -fobjc-arc -fmodules $IFLAGS \
-        -I "$BUILD_DIR" -DSTATIC_ERLANG_NIF \
-        -c "$DALA_DIR/ios/dala_nif.m" -o "$BUILD_DIR/dala_nif.o"
+    # Release mode (-DDALA_RELEASE) is compiled via the Rust dala_release
+    # feature; no EPMD is linked for release builds.
+    # Legacy ObjC/C NIF+BEAM launcher sources were migrated to Rust.
+    # Build the iOS Rust static libraries (BEAM launcher + NIF/FFI bridge symbols).
+    RUST_IOS_LIB=""
+    if [ -d "$DALA_DIR/ios/rust" ]; then
+        echo "=== Building iOS Rust staticlib (release) ==="
+        (cd "$DALA_DIR/ios/rust" && cargo build --release --target aarch64-apple-ios --lib --features dala_bundle_otp,dala_release 2>/dev/null || cargo build --release --lib --features dala_bundle_otp,dala_release)
+        RUST_IOS_LIB=$(ls "$DALA_DIR/ios/rust/target/aarch64-apple-ios/release/libdala_beam_ios.a" \
+            "$DALA_DIR/ios/rust/target/release/libdala_beam_ios.a" 2>/dev/null | head -1 || true)
+    fi
+    if [ -z "$RUST_IOS_LIB" ] || [ ! -f "$RUST_IOS_LIB" ]; then
+        echo "ERROR: Missing required Rust staticlib libdala_beam_ios.a (expected under $DALA_DIR/ios/rust/target/...)" >&2
+        exit 1
+    fi
 
-    # DALA_RELEASE: drops -name/-setcookie/-kernel-dist BEAM args + EPMD thread.
-    $CC -fobjc-arc -fmodules $IFLAGS \
-        -DDALA_BUNDLE_OTP \
-        -DDALA_RELEASE \
-        -DERTS_VSN=\"$ERTS_VSN\" \
-        -DOTP_RELEASE=\"$OTP_RELEASE\" \
-        -c "$DALA_DIR/ios/dala_beam.m" -o "$BUILD_DIR/dala_beam.o"
+    RUST_NIF_LIB=""
+    if [ -d "$DALA_DIR/native/dala_nif" ]; then
+        echo "=== Building iOS Rust NIF staticlib (release) ==="
+        (cd "$DALA_DIR" && RUSTFLAGS="-C link-arg=-undefined -C link-arg=dynamic_lookup" cargo build --manifest-path native/dala_nif/Cargo.toml --target aarch64-apple-ios --release --lib)
+        RUST_NIF_LIB=$(ls "$DALA_DIR/native/dala_nif/target/aarch64-apple-ios/release/libdala_nif.a" \
+            "$DALA_DIR/native/dala_nif/target/release/libdala_nif.a" \
+            "$DALA_DIR/target/aarch64-apple-ios/release/libdala_nif.a" 2>/dev/null | head -1 || true)
+    fi
+    if [ -z "$RUST_NIF_LIB" ] || [ ! -f "$RUST_NIF_LIB" ]; then
+        echo "ERROR: Missing required Rust staticlib libdala_nif.a (expected under $DALA_DIR/native/dala_nif/target/...)" >&2
+        exit 1
+    fi
 
-    $CC $IFLAGS \
-        -c "$DALA_DIR/ios/driver_tab_ios.c" -o "$BUILD_DIR/driver_tab_ios.o"
+    if [ -f "$DALA_DIR/ios/DalaCompat.m" ]; then
+        $CC -fobjc-arc -fmodules $IFLAGS \
+            -c "$DALA_DIR/ios/DalaCompat.m" -o "$BUILD_DIR/DalaCompat.o"
+    fi
+    # Dala ObjC capability managers / C interfaces (Bluetooth, CoreML, Motion, NFC).
+    for src in DalaBluetoothManager.m DalaBluetoothCInterface.m \
+               DalaCoreMLManager.m DalaCoreMLCInterface.m \
+               DalaMotionManager.m DalaMotionCInterface.m \
+               DalaNFCManager.m DalaNFCCInterface.m; do
+        if [ -f "$DALA_DIR/ios/$src" ]; then
+            $CC -fobjc-arc -fmodules $IFLAGS \
+                -c "$DALA_DIR/ios/$src" -o "$BUILD_DIR/${src%.m}.o"
+        fi
+    done
 
     $CC -fobjc-arc -fmodules $IFLAGS \
         -I "$BUILD_DIR" \
@@ -228,16 +257,37 @@ defmodule DalaDev.Release.Script do
         -c ios/beam_main.m -o "$BUILD_DIR/beam_main.o"
 
     echo "=== Linking $APP_NAME (release, no EPMD) ==="
+    RUST_LINK_ARGS=""
+    if [ -n "$RUST_IOS_LIB" ] && [ -f "$RUST_IOS_LIB" ]; then
+        RUST_LINK_ARGS="$RUST_IOS_LIB"
+    fi
+    NIF_FORCE_LOAD_ARGS=""
+    if [ -n "$RUST_NIF_LIB" ] && [ -f "$RUST_NIF_LIB" ]; then
+        NIF_FORCE_LOAD_ARGS="-Xlinker -force_load -Xlinker $RUST_NIF_LIB"
+    fi
+    EXTRA_OBJS=""
+    if [ -f "$BUILD_DIR/DalaCompat.o" ]; then
+        EXTRA_OBJS="$EXTRA_OBJS $BUILD_DIR/DalaCompat.o"
+    fi
+    for src in DalaBluetoothManager.m DalaBluetoothCInterface.m \
+               DalaCoreMLManager.m DalaCoreMLCInterface.m \
+               DalaMotionManager.m DalaMotionCInterface.m \
+               DalaNFCManager.m DalaNFCCInterface.m; do
+        obj="$BUILD_DIR/${src%.m}.o"
+        if [ -f "$obj" ]; then
+            EXTRA_OBJS="$EXTRA_OBJS $obj"
+        fi
+    done
     xcrun -sdk iphoneos swiftc \
         -target arm64-apple-ios17.0 \
-        "$BUILD_DIR/driver_tab_ios.o" \
         "$BUILD_DIR/DalaNode.o" \
         "$BUILD_DIR/DalaBinaryProtocol.o" \
         "$BUILD_DIR/swift_dala.o" \
-        "$BUILD_DIR/dala_nif.o" \
-        "$BUILD_DIR/dala_beam.o" \
         "$BUILD_DIR/AppDelegate.o" \
         "$BUILD_DIR/beam_main.o" \
+        $EXTRA_OBJS \
+        $RUST_LINK_ARGS \
+        $NIF_FORCE_LOAD_ARGS \
         $LIBS \
         -lz -lc++ -lpthread \
         -Xlinker -framework -Xlinker UIKit \
@@ -245,6 +295,11 @@ defmodule DalaDev.Release.Script do
         -Xlinker -framework -Xlinker CoreGraphics \
         -Xlinker -framework -Xlinker QuartzCore \
         -Xlinker -framework -Xlinker SwiftUI \
+        -Xlinker -framework -Xlinker CoreBluetooth \
+        -Xlinker -framework -Xlinker CoreML \
+        -Xlinker -framework -Xlinker CoreMotion \
+        -Xlinker -framework -Xlinker CoreNFC \
+        -Xlinker -framework -Xlinker SystemConfiguration \
         -o "$BUILD_DIR/$APP_NAME"
 
     echo "=== Building .app bundle ==="
