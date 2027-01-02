@@ -13,7 +13,7 @@ For a short task-specific guide (summary + example) without running the task, us
 | `mix dala.doctor` | Diagnose local toolchain/config issues. | `mix dala.doctor`; `--section Build`; `--json`; `--quiet`; `--verbose` |
 | `mix dala.devices` | List connected Android/iOS devices and simulators. | `mix dala.devices` |
 | `mix dala.connect` | Tunnel + restart + connect IEx to running Dala nodes. | `mix dala.connect --device <id> --timeout 25 --name dev1@127.0.0.1`; `--no-iex`, `--cookie`, `--json`, `--quiet`, `--verbose` |
-| `mix dala.deploy` | Full build/package/install/launch to device. | `mix dala.deploy --device <id>`; `--native`; `--dry-run`; `--beam-flags/--schedulers` for runtime flags; `--json`, `--quiet`, `--verbose` |
+| `mix dala.deploy` | Full build/package/install/launch to device. | `mix dala.deploy --device <id>`; `--native`; `--dry-run`; `--skip-preflight` (local recovery/diagnosis only; still reports diagnostics); `--beam-flags/--schedulers` for runtime flags; `--json`, `--quiet`, `--verbose` |
 | `mix dala.emulators` | List/launch/stop emulators/simulators. | `mix dala.emulators launch "Pixel_6_API_33"`; `--recipe selinux-off` |
 
 ## Develop / iterate
@@ -110,7 +110,7 @@ Failures report phase/device/command details (discovery, tunnel, restart/launch,
 
 ### `mix dala.deploy`
 
-`mix dala.deploy` runs preflight checks before mutations/builds and aborts on preflight errors with remediation (use `mix dala.doctor` for the same checks). Discovered but unusable targets (unauthorized/offline/missing app) are reported as skipped with reason/remediation; unknown `--device` fails with available ids; no usable targets fails non-zero.
+`mix dala.deploy` runs preflight checks before mutations/builds and aborts on preflight errors with remediation (use `mix dala.doctor` for the same checks). `--skip-preflight` is an explicit local recovery/diagnosis override: preflight still runs and diagnostics are still reported, but preflight errors do not block the deploy; JSON includes `preflight_overridden`. It does not make incompatible runtimes compatible. Discovered but unusable targets (unauthorized/offline/missing app) are reported as skipped with reason/remediation; unknown `--device` fails with available ids; no usable targets fails non-zero.
 
 `--dry-run` is side-effect free: it does not fetch deps, compile, save `beam-flags` to `dala.exs`, build native artifacts, or run device commands. It prints the target plan (usable/skipped), native build plan, and beam-flag plan (`would save`).
 

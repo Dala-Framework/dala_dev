@@ -10,6 +10,7 @@ defmodule DalaDev.Deploy.Report do
             skipped: [],
             diagnostics: [],
             preflight: [],
+            preflight_overridden: false,
             build: nil,
             ok: true,
             status: :ok
@@ -21,6 +22,7 @@ defmodule DalaDev.Deploy.Report do
     preflight = Keyword.get(opts, :preflight, [])
     build = Keyword.get(opts, :build)
     diagnostics = Keyword.get(opts, :diagnostics, [])
+    preflight_overridden = Keyword.get(opts, :preflight_overridden, false)
 
     all_diags =
       diagnostics ++
@@ -35,6 +37,7 @@ defmodule DalaDev.Deploy.Report do
       skipped: Enum.filter(results, &(&1.status == :skipped)),
       diagnostics: all_diags,
       preflight: preflight,
+      preflight_overridden: preflight_overridden,
       build: build,
       ok: not failed?,
       status: if(failed?, do: :error, else: :ok)
@@ -51,6 +54,7 @@ defmodule DalaDev.Deploy.Report do
       "ok" => r.ok,
       "status" => Atom.to_string(r.status),
       "exit_code" => if(r.ok, do: 0, else: 1),
+      "preflight_overridden" => r.preflight_overridden,
       "preflight" => Diagnostics.to_map(r.preflight),
       "build" => build_to_map(r.build),
       "deploy" => %{

@@ -27,6 +27,7 @@ defmodule Mix.Tasks.Dala.Deploy do
     * `--ios-profile-uuid <id>` — provisioning profile UUID for physical iOS builds (overrides dala.exs for this run)
     * `--schedulers <N>`        — set BEAM scheduler count (saved to dala.exs)
     * `--beam-flags "<flags>"`  — arbitrary BEAM flags string (saved to dala.exs)
+    * `--skip-preflight`        — run preflight and report diagnostics, but continue past preflight errors (local recovery/diagnosis only; does not make incompatible runtimes compatible)
     * `--dry-run`               — show what would be deployed without deploying
     * `--quiet`                 — suppress non-essential output (errors only)
     * `--verbose`               — include command/build evidence
@@ -68,7 +69,8 @@ defmodule Mix.Tasks.Dala.Deploy do
     quiet: :boolean,
     verbose: :boolean,
     json: :boolean,
-    dry_run: :boolean
+    dry_run: :boolean,
+    skip_preflight: :boolean
   ]
 
   @impl Mix.Task
@@ -141,13 +143,34 @@ defmodule Mix.Tasks.Dala.Deploy do
 
     preflight = run_preflight(platforms, native, opts)
     preflight_errors = Enum.filter(preflight, &(&1.severity == :error))
+    skip_preflight = Keyword.get(opts, :skip_preflight, false)
+    preflight_overridden = skip_preflight and preflight_errors != []
 
-    if preflight_errors != [] do
+    if preflight_errors != [] and not skip_preflight do
       emit_failure(
-        %{preflight: preflight, build: nil, report: nil, prebuild: prebuild},
+        %{
+          preflight: preflight,
+          build: nil,
+          report: nil,
+          prebuild: prebuild,
+          preflight_overridden: false
+        },
         opts,
         "Preflight failed"
       )
+    end
+
+    if preflight_overridden do
+      DalaDev.Output.warn(
+        "Preflight reported #{length(preflight_errors)} error(s) but --skip-preflight was set; continuing (local recovery/diagnosis only)."
+      )
+
+      unless opts[:json] do
+        Diagnostics.render(
+          Enum.filter(preflight, &(&1.severity in [:error, :warn])),
+          verbose: DalaDev.Output.verbose?()
+        )
+      end
     end
 
     beam_flags = resolve_beam_flags(opts, persist: true)
@@ -161,7 +184,12 @@ defmodule Mix.Tasks.Dala.Deploy do
 
         {:error, diag} ->
           emit_failure(
-            %{preflight: preflight, build: nil, report: nil},
+            %{
+              preflight: preflight,
+              build: nil,
+              report: nil,
+              preflight_overridden: preflight_overridden
+            },
             opts,
             "Dependency fetch failed",
             extra_diagnostics: [diag]
@@ -185,7 +213,12 @@ defmodule Mix.Tasks.Dala.Deploy do
 
     if (native and build_report) && not build_report.ok do
       emit_failure(
-        %{preflight: preflight, build: build_report, report: nil},
+        %{
+          preflight: preflight,
+          build: build_report,
+          report: nil,
+          preflight_overridden: preflight_overridden
+        },
         opts,
         "Native build failed"
       )
@@ -207,6 +240,7 @@ defmodule Mix.Tasks.Dala.Deploy do
       report
       | preflight: preflight,
         build: build_report,
+        preflight_overridden: preflight_overridden,
         diagnostics: report.diagnostics ++ preflight ++ build_diags(build_report)
     }
 
@@ -284,12 +318,18 @@ defmodule Mix.Tasks.Dala.Deploy do
     end
 
     preflight = run_preflight(platforms, native, Keyword.put(opts, :dry_run, true))
+    preflight_errors = Enum.filter(preflight, &(&1.severity == :error))
+    skip_preflight = Keyword.get(opts, :skip_preflight, false)
+    preflight_overridden = skip_preflight and preflight_errors != []
+
+    blocking_preflight? = preflight_errors != [] and not skip_preflight
 
     json_payload = %{
-      "ok" => not Enum.any?(preflight, &(&1.severity == :error)),
-      "status" => if(Enum.any?(preflight, &(&1.severity == :error)), do: "error", else: "ok"),
-      "exit_code" => if(Enum.any?(preflight, &(&1.severity == :error)), do: 1, else: 0),
+      "ok" => not blocking_preflight?,
+      "status" => if(blocking_preflight?, do: "error", else: "ok"),
+      "exit_code" => if(blocking_preflight?, do: 1, else: 0),
       "dry_run" => true,
+      "preflight_overridden" => preflight_overridden,
       "platforms" => Enum.map(platforms, &Atom.to_string/1),
       "explicit_platforms" => Enum.map(explicit_platforms, &Atom.to_string/1),
       "native_build_plan" =>
@@ -317,7 +357,29 @@ defmodule Mix.Tasks.Dala.Deploy do
     if opts[:json] do
       DalaDev.Output.json(json_payload)
     else
-      DalaDev.Output.success("Dry run complete — nothing was deployed")
+      if preflight_overridden do
+        DalaDev.Output.warn(
+          "Preflight reported #{length(preflight_errors)} error(s) but --skip-preflight was set; dry-run would continue (local recovery/diagnosis only)."
+        )
+
+        Diagnostics.render(
+          Enum.filter(preflight, &(&1.severity in [:error, :warn])),
+          verbose: DalaDev.Output.verbose?()
+        )
+
+        DalaDev.Output.success("Dry run complete — nothing was deployed")
+      else
+        if blocking_preflight? do
+          Diagnostics.render(
+            Enum.filter(preflight, &(&1.severity in [:error, :warn])),
+            verbose: DalaDev.Output.verbose?()
+          )
+
+          DalaDev.Output.error("Dry run preflight failed")
+        else
+          DalaDev.Output.success("Dry run complete — nothing was deployed")
+        end
+      end
     end
 
     :ok
@@ -348,11 +410,13 @@ defmodule Mix.Tasks.Dala.Deploy do
     extra = Keyword.get(extra_opts, :extra_diagnostics, [])
     diagnostics = (preflight || []) ++ build_diags(build) ++ report_diags(report) ++ extra
     prebuild = Map.get(failure, :prebuild)
+    preflight_overridden = Map.get(failure, :preflight_overridden, false)
 
     payload = %{
       "ok" => false,
       "status" => "error",
       "exit_code" => 1,
+      "preflight_overridden" => preflight_overridden,
       "prebuild" => prebuild_payload(prebuild),
       "preflight" => Diagnostics.to_map(preflight || []),
       "build" => build_to_map(build),
@@ -384,6 +448,7 @@ defmodule Mix.Tasks.Dala.Deploy do
     DalaDev.Deploy.Report.new(report.results,
       preflight: report.preflight,
       build: report.build,
+      preflight_overridden: report.preflight_overridden,
       diagnostics: []
     )
   end

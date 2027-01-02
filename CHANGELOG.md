@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.1] - 2027-01-02
+
+### Added
+
+- Added `--skip-preflight` to `mix dala.deploy` to explicitly continue past preflight errors for local recovery/diagnosis (preflight still runs and diagnostics are still reported; JSON/report include `preflight_overridden`; does not make incompatible runtimes compatible).
+
 ## [0.15.0] - 2027-01-02
 
 ### Added
